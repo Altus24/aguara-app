@@ -37,7 +37,7 @@ import {
   actualizarClinica,
   actualizarServicio,
   actualizarStockProducto,
-  crearHorario,
+  crearHorarios,
   crearProducto,
   crearServicio,
   eliminarHorario,
@@ -174,6 +174,7 @@ function Ubicacion({ clinica, onSaved }) {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [editing, setEditing] = useState(() => !clinicaPerfilCompleto(clinica));
+  const clinicaIdRef = useRef(clinica.id);
 
   const provincias = useMemo(() => provinciasDisponibles(), []);
   const ciudades = useMemo(() => ciudadesDeProvincia(form.provincia), [form.provincia]);
@@ -191,9 +192,14 @@ function Ubicacion({ clinica, onSaved }) {
 
   useEffect(() => {
     resetFromClinica(clinica);
-    setEditing(!clinicaPerfilCompleto(clinica));
+    // Solo forzar edición al cambiar de clínica o en el primer mount si falta completar.
+    // Tras guardar, onSaved actualiza `clinica` y no debe reabrir el formulario.
+    if (clinicaIdRef.current !== clinica.id) {
+      clinicaIdRef.current = clinica.id;
+      setEditing(!clinicaPerfilCompleto(clinica));
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clinica.id, clinica.logo_url, clinica.nombre, clinica.telefono, clinica.direccion, clinica.sin_local_comercial, clinica.ciudad, clinica.provincia]);
+  }, [clinica.id, clinica.logo_url, clinica.nombre, clinica.telefono, clinica.direccion, clinica.sin_local_comercial, clinica.ciudad, clinica.provincia, clinica.zonas_cobertura, clinica.descripcion, clinica.maps_url, clinica.permite_citas_tutor]);
 
   useEffect(() => {
     return () => {
@@ -807,8 +813,9 @@ function Veterinarios({ clinicaId }) {
               onChange={(dataUrl) => setForm((f) => ({ ...f, firma_digital: dataUrl }))}
             />
             <p className="mt-1 text-xs text-stone-500">
-              Podés firmar en pantalla o subir una foto/escaneo de la firma (JPG, PNG o WebP, máx. 2
-              MB). Se usa al cerrar historias clínicas.
+              Podés firmar en pantalla o subir una foto/escaneo (JPG, PNG o WebP, máx. 2 MB). Si
+              subís una imagen, podés agrandarla o achicarla antes de guardar. Se usa al cerrar
+              historias clínicas.
             </p>
           </Field>
           {error ? <p className="text-sm text-red-700">{error}</p> : null}
@@ -905,11 +912,183 @@ function Veterinarios({ clinicaId }) {
   );
 }
 
-function VetHorariosPanel({ clinicaId, veterinarioId }) {
-  const [items, setItems] = useState([]);
+/** Días inclusivos entre desde/hasta (0–6). Si desde > hasta, cruza el fin de semana. */
+function diasEnRango(desde, hasta) {
+  const a = Number(desde);
+  const b = Number(hasta);
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return [];
+  if (a === b) return [a];
+  const out = [];
+  if (a < b) {
+    for (let d = a; d <= b; d += 1) out.push(d);
+  } else {
+    for (let d = a; d <= 6; d += 1) out.push(d);
+    for (let d = 0; d <= b; d += 1) out.push(d);
+  }
+  return out;
+}
+
+function etiquetaRangoDias(dias) {
+  if (!dias?.length) return "";
+  if (dias.length === 1) return DIAS_SEMANA[dias[0]];
+  const sorted = [...dias].sort((x, y) => x - y);
+  const contiguo =
+    sorted.length > 1 && sorted.every((d, i) => i === 0 || d === sorted[i - 1] + 1);
+  if (contiguo) {
+    return `${DIAS_SEMANA[sorted[0]]} a ${DIAS_SEMANA[sorted[sorted.length - 1]]}`;
+  }
+  return dias.map((d) => DIAS_SEMANA[d]).join(", ");
+}
+
+function HorarioFranjaForm({ confirmLabel, onSave }) {
+  const [modo, setModo] = useState("dia"); // dia | rango
   const [diaSemana, setDiaSemana] = useState("1");
+  const [diaDesde, setDiaDesde] = useState("1");
+  const [diaHasta, setDiaHasta] = useState("5");
   const [horaInicio, setHoraInicio] = useState("09:00");
   const [horaFin, setHoraFin] = useState("18:00");
+  const [saving, setSaving] = useState(false);
+
+  const dias =
+    modo === "rango" ? diasEnRango(diaDesde, diaHasta) : [Number(diaSemana)];
+  const labelDias = etiquetaRangoDias(dias);
+
+  return (
+    <form
+      className="space-y-2"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const recurso =
+          dias.length > 1
+            ? `${confirmLabel} (${labelDias}, ${horaInicio}–${horaFin})`
+            : `${confirmLabel} (${labelDias} ${horaInicio}–${horaFin})`;
+        if (!(await confirmGuardar(recurso))) return;
+        setSaving(true);
+        try {
+          await onSave({ dias, horaInicio, horaFin });
+        } catch {
+          // El panel padre ya muestra el error.
+        } finally {
+          setSaving(false);
+        }
+      }}
+    >
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          className={`${secondaryBtnClass} !px-3 !py-1.5 text-xs ${
+            modo === "dia" ? "!bg-aguara-ink !text-white" : ""
+          }`}
+          onClick={() => setModo("dia")}
+        >
+          Un día
+        </button>
+        <button
+          type="button"
+          className={`${secondaryBtnClass} !px-3 !py-1.5 text-xs ${
+            modo === "rango" ? "!bg-aguara-ink !text-white" : ""
+          }`}
+          onClick={() => setModo("rango")}
+        >
+          Rango de días
+        </button>
+      </div>
+
+      {modo === "dia" ? (
+        <div className="grid gap-2 sm:grid-cols-4">
+          <select
+            className={fieldClass}
+            value={diaSemana}
+            onChange={(e) => setDiaSemana(e.target.value)}
+            aria-label="Día"
+          >
+            {DIAS_SEMANA.map((n, i) => (
+              <option key={n} value={i}>
+                {n}
+              </option>
+            ))}
+          </select>
+          <input
+            type="time"
+            className={fieldClass}
+            value={horaInicio}
+            onChange={(e) => setHoraInicio(e.target.value)}
+            aria-label="Hora inicio"
+          />
+          <input
+            type="time"
+            className={fieldClass}
+            value={horaFin}
+            onChange={(e) => setHoraFin(e.target.value)}
+            aria-label="Hora fin"
+          />
+          <button type="submit" className={primaryBtnClass} disabled={saving}>
+            {saving ? "Guardando…" : "Agregar"}
+          </button>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          <div className="grid gap-2 sm:grid-cols-2">
+            <label className="block text-xs text-stone-600">
+              Desde
+              <select
+                className={`${fieldClass} mt-1`}
+                value={diaDesde}
+                onChange={(e) => setDiaDesde(e.target.value)}
+              >
+                {DIAS_SEMANA.map((n, i) => (
+                  <option key={n} value={i}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block text-xs text-stone-600">
+              Hasta
+              <select
+                className={`${fieldClass} mt-1`}
+                value={diaHasta}
+                onChange={(e) => setDiaHasta(e.target.value)}
+              >
+                {DIAS_SEMANA.map((n, i) => (
+                  <option key={n} value={i}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-3">
+            <input
+              type="time"
+              className={fieldClass}
+              value={horaInicio}
+              onChange={(e) => setHoraInicio(e.target.value)}
+              aria-label="Hora inicio"
+            />
+            <input
+              type="time"
+              className={fieldClass}
+              value={horaFin}
+              onChange={(e) => setHoraFin(e.target.value)}
+              aria-label="Hora fin"
+            />
+            <button type="submit" className={primaryBtnClass} disabled={saving}>
+              {saving ? "Guardando…" : `Agregar ${dias.length} día${dias.length === 1 ? "" : "s"}`}
+            </button>
+          </div>
+          <p className="text-[11px] text-stone-500">
+            Se cargará el mismo horario en: {labelDias || "—"}.
+          </p>
+        </div>
+      )}
+    </form>
+  );
+}
+
+function VetHorariosPanel({ clinicaId, veterinarioId }) {
+  const [items, setItems] = useState([]);
   const [error, setError] = useState("");
 
   async function reload() {
@@ -927,56 +1106,28 @@ function VetHorariosPanel({ clinicaId, veterinarioId }) {
       <div>
         <h5 className="text-sm font-semibold text-aguara-ink">Su agenda semanal</h5>
         <p className="text-xs text-stone-500">
-          Solo puede atender dentro del horario de apertura del local.
+          Podés cargar un día o un rango (ej. lunes a viernes) con el mismo horario. Solo dentro de
+          la apertura del local.
         </p>
       </div>
-      <form
-        className="grid gap-2 sm:grid-cols-4"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          if (!(await confirmGuardar("el horario del veterinario"))) return;
+      <HorarioFranjaForm
+        confirmLabel="el horario del veterinario"
+        onSave={async ({ dias, horaInicio, horaFin }) => {
           setError("");
           try {
-            await crearHorario(clinicaId, {
-              diaSemana,
+            await crearHorarios(clinicaId, {
+              dias,
               horaInicio,
               horaFin,
               veterinarioId,
             });
             await reload();
           } catch (err) {
-            setError(err.message);
+            setError(err instanceof Error ? err.message : "No se pudo guardar.");
+            throw err;
           }
         }}
-      >
-        <select
-          className={fieldClass}
-          value={diaSemana}
-          onChange={(e) => setDiaSemana(e.target.value)}
-        >
-          {DIAS_SEMANA.map((n, i) => (
-            <option key={n} value={i}>
-              {n}
-            </option>
-          ))}
-        </select>
-        <input
-          type="time"
-          className={fieldClass}
-          value={horaInicio}
-          onChange={(e) => setHoraInicio(e.target.value)}
-        />
-        <input
-          type="time"
-          className={fieldClass}
-          value={horaFin}
-          onChange={(e) => setHoraFin(e.target.value)}
-        />
-        <button type="submit" className={primaryBtnClass}>
-          Agregar
-        </button>
-      </form>
+      />
       {error ? <p className="text-sm text-red-700">{error}</p> : null}
       <ul className="space-y-1 text-sm">
         {items.length === 0 ? (
@@ -1350,9 +1501,6 @@ function Servicios({ clinicaId }) {
 
 function Horarios({ clinicaId }) {
   const [items, setItems] = useState([]);
-  const [diaSemana, setDiaSemana] = useState("1");
-  const [horaInicio, setHoraInicio] = useState("09:00");
-  const [horaFin, setHoraFin] = useState("18:00");
   const [error, setError] = useState("");
 
   async function reload() {
@@ -1370,57 +1518,28 @@ function Horarios({ clinicaId }) {
       <div>
         <h3 className="font-semibold text-aguara-ink">Horario de apertura del local</h3>
         <p className="text-sm text-stone-500">
-          Define cuándo está abierta la clínica. Los veterinarios cargan su propia agenda en su
-          perfil, siempre dentro de este horario.
+          Definí un día o un rango (ej. lunes a viernes) con el mismo horario. Los veterinarios
+          cargan su agenda dentro de esta apertura.
         </p>
       </div>
-      <form
-        className="grid gap-3 sm:grid-cols-4"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          if (!(await confirmGuardar("el horario de apertura del local"))) return;
+      <HorarioFranjaForm
+        confirmLabel="el horario de apertura del local"
+        onSave={async ({ dias, horaInicio, horaFin }) => {
           setError("");
           try {
-            await crearHorario(clinicaId, {
-              diaSemana,
+            await crearHorarios(clinicaId, {
+              dias,
               horaInicio,
               horaFin,
               veterinarioId: null,
             });
             await reload();
           } catch (err) {
-            setError(err.message);
+            setError(err instanceof Error ? err.message : "No se pudo guardar.");
+            throw err;
           }
         }}
-      >
-        <select
-          className={fieldClass}
-          value={diaSemana}
-          onChange={(e) => setDiaSemana(e.target.value)}
-        >
-          {DIAS_SEMANA.map((n, i) => (
-            <option key={n} value={i}>
-              {n}
-            </option>
-          ))}
-        </select>
-        <input
-          type="time"
-          className={fieldClass}
-          value={horaInicio}
-          onChange={(e) => setHoraInicio(e.target.value)}
-        />
-        <input
-          type="time"
-          className={fieldClass}
-          value={horaFin}
-          onChange={(e) => setHoraFin(e.target.value)}
-        />
-        <button type="submit" className={primaryBtnClass}>
-          Agregar
-        </button>
-      </form>
+      />
       {error ? <p className="text-sm text-red-700">{error}</p> : null}
       <ul className="space-y-2 text-sm">
         {items.length === 0 ? (

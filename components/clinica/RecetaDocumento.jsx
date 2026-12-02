@@ -248,12 +248,6 @@ const RecetaDocumento = forwardRef(function RecetaDocumento(
         ) : null}
 
         <div className="relative z-[1]">
-          {dx ? (
-            <p className="mb-5 text-[15px] leading-relaxed">
-              <span className="font-semibold">Diagnóstico:</span> {dx}
-            </p>
-          ) : null}
-
           <div className="flex items-start gap-4">
             <p
               className="shrink-0 pt-0.5 text-[34px] font-bold leading-none"
@@ -283,9 +277,14 @@ const RecetaDocumento = forwardRef(function RecetaDocumento(
         </div>
       </div>
 
-      {/* Pie: fecha + textos a la izquierda, firma a la derecha */}
+      {/* Pie: diagnóstico + fecha a la izquierda, firma a la derecha */}
       <div className="mt-6 flex items-end justify-between gap-8">
         <div className="min-w-0 max-w-[340px] space-y-2 text-[13px] leading-snug text-stone-700">
+          {dx ? (
+            <p className="text-[15px] leading-relaxed text-stone-900">
+              <span className="font-semibold">Diagnóstico:</span> {dx}
+            </p>
+          ) : null}
           <p className="text-[15px] text-stone-900">
             <span className="font-semibold">Fecha:</span> {fecha}
           </p>

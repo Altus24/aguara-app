@@ -58,6 +58,7 @@ import {
   provinciaPorDefecto,
   provinciasDisponibles,
 } from '@/lib/chapitas/ubicacionesAr';
+import AdminClinicaDetalleModal from './AdminClinicaDetalleModal';
 import AdminEditMascotaModal from './AdminEditMascotaModal';
 import QrEstiloSection from './QrEstiloSection';
 
@@ -84,6 +85,7 @@ export default function AdminDashboard() {
   const [message, setMessage] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
   const [editingMascota, setEditingMascota] = useState(null);
+  const [verClinicaId, setVerClinicaId] = useState(null);
   const [tiradaActual, setTiradaActual] = useState(1);
   const [creatingBatch, setCreatingBatch] = useState(false);
   const [zipProgress, setZipProgress] = useState(null);
@@ -118,7 +120,7 @@ export default function AdminDashboard() {
       supabase
         .from('clinicas')
         .select(
-          'id, nombre, email, telefono, direccion, ciudad, provincia, creado_en, estado_registro, solicitado_en, aprobado_en, director_tecnico_id',
+          'id, nombre, email, telefono, direccion, ciudad, provincia, descripcion, maps_url, logo_url, permite_citas_tutor, creado_en, estado_registro, solicitado_en, aprobado_en, director_tecnico_id, sin_local_comercial, zonas_cobertura',
         )
         .order('creado_en', { ascending: false }),
       supabase
@@ -257,9 +259,14 @@ export default function AdminDashboard() {
 
   const registryQ = registryQuery.trim().toLowerCase();
   const clinicasFiltradas = useMemo(() => {
-    if (!registryQ) return clinicas;
-    return clinicas.filter(
-      (c) =>
+    const sorted = [...clinicas].sort((a, b) => {
+      const ap = (a.estado_registro || '') === CLINICA_ESTADO_PENDIENTE ? 0 : 1;
+      const bp = (b.estado_registro || '') === CLINICA_ESTADO_PENDIENTE ? 0 : 1;
+      if (ap !== bp) return ap - bp;
+      return String(b.creado_en || '').localeCompare(String(a.creado_en || ''));
+    });
+    if (!registryQ) return sorted;
+    return sorted.filter(      (c) =>
         c.nombre?.toLowerCase().includes(registryQ) ||
         c.email?.toLowerCase().includes(registryQ) ||
         c.telefono?.includes(registryQuery.trim()) ||
@@ -661,6 +668,25 @@ export default function AdminDashboard() {
         onSaved={handleMascotaSaved}
       />
 
+      {verClinicaId ? (
+        <AdminClinicaDetalleModal
+          clinicaId={verClinicaId}
+          onClose={() => setVerClinicaId(null)}
+          onUpdated={(updated) => {
+            setClinicas((prev) =>
+              prev.map((item) => (item.id === updated.id ? { ...item, ...updated } : item)),
+            );
+            setSuccessMessage(
+              updated.estado_registro === CLINICA_ESTADO_PENDIENTE
+                ? `Clínica “${updated.nombre}” actualizada.`
+                : updated.estado_registro === 'rechazada'
+                  ? `Clínica “${updated.nombre}” rechazada.`
+                  : `Clínica “${updated.nombre}” aprobada.`,
+            );
+          }}
+        />
+      ) : null}
+
       {!loading && (
         <>
           <div className="mb-6 flex flex-wrap gap-2">
@@ -916,6 +942,13 @@ export default function AdminDashboard() {
                             : '—'}
                         </td>
                         <td className="p-3 space-x-2 whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => setVerClinicaId(c.id)}
+                            className="text-blue-800 underline"
+                          >
+                            Ver
+                          </button>
                           {pendiente ? (
                             <>
                               <button

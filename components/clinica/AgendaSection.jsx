@@ -119,6 +119,7 @@ export default function AgendaSection({
   clinicaId,
   focusPendientes = false,
   onFocusPendientesConsumed,
+  compactHeader = false,
 }) {
   const [weekStart, setWeekStart] = useState(() => startOfWeekMonday());
   const [vetId, setVetId] = useState("");
@@ -384,7 +385,9 @@ export default function AgendaSection({
     <div className="space-y-5">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div>
-          <h2 className="text-lg font-semibold text-aguara-ink">Agenda / Citas</h2>
+          {compactHeader ? null : (
+            <h2 className="text-lg font-semibold text-aguara-ink">Agenda / Citas</h2>
+          )}
           <p className="text-sm text-stone-500">{weekLabel}</p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -667,12 +670,12 @@ export default function AgendaSection({
           {loading ? <p className="text-sm text-stone-500">Cargando…</p> : null}
         </div>
 
-        <div className="overflow-x-auto">
+        <div className="w-full overflow-x-auto">
           <div
-            className="min-w-[860px]"
+            className="agenda-week-grid w-full min-w-0"
             style={{
               display: "grid",
-              gridTemplateColumns: `64px repeat(7, minmax(110px, 1fr))`,
+              gridTemplateColumns: "48px repeat(7, minmax(0, 1fr))",
             }}
           >
             <div className="sticky top-0 z-10 border-b border-stone-200 bg-stone-50" />
@@ -682,15 +685,15 @@ export default function AgendaSection({
               return (
                 <div
                   key={key}
-                  className={`sticky top-0 z-10 border-b border-l border-stone-200 px-2 py-2 text-center ${
+                  className={`sticky top-0 z-10 min-w-0 border-b border-l border-stone-200 px-1 py-2 text-center sm:px-2 ${
                     isToday ? "bg-aguara-cream" : "bg-stone-50"
                   }`}
                 >
-                  <p className="text-[11px] uppercase tracking-wide text-stone-500">
+                  <p className="text-[10px] uppercase tracking-wide text-stone-500 sm:text-[11px]">
                     {["dom", "lun", "mar", "mié", "jue", "vie", "sáb"][day.getDay()]}
                   </p>
                   <p
-                    className={`text-sm font-semibold ${isToday ? "text-aguara-orange" : "text-aguara-ink"}`}
+                    className={`truncate text-xs font-semibold sm:text-sm ${isToday ? "text-aguara-orange" : "text-aguara-ink"}`}
                   >
                     {formatDate(day).slice(0, 5)}
                   </p>
@@ -770,63 +773,65 @@ export default function AgendaSection({
         </div>
       </div>
 
-      <div className={cardClass}>
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="font-semibold text-aguara-ink">Lista de espera</h3>
-          <button
-            type="button"
-            className="text-sm text-aguara-orange"
-            onClick={() => {
-              setEditing({ estado: "lista_espera" });
-              setShowForm(true);
-            }}
-          >
-            + Agregar
-          </button>
+      {compactHeader ? null : (
+        <div className={cardClass}>
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="font-semibold text-aguara-ink">Lista de espera</h3>
+            <button
+              type="button"
+              className="text-sm text-aguara-orange"
+              onClick={() => {
+                setEditing({ estado: "lista_espera" });
+                setShowForm(true);
+              }}
+            >
+              + Agregar
+            </button>
+          </div>
+          {espera.length === 0 ? (
+            <p className="mt-4 text-sm text-stone-500">Vacía.</p>
+          ) : (
+            <ul className="mt-4 space-y-3">
+              {espera.map((cita) => (
+                <li key={cita.id} className="rounded-xl bg-aguara-cream/40 p-3">
+                  <p className="font-medium text-aguara-ink">
+                    {cita.clinica_pacientes?.nombre || "Sin paciente"}
+                  </p>
+                  <p className="text-sm text-stone-500">
+                    {cita.clinica_clientes?.nombre_completo || "—"} · {etiquetaEstado(cita.estado)}
+                  </p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      className="text-xs text-aguara-orange underline"
+                      onClick={() => onEstado(cita.id, "en_espera")}
+                    >
+                      Pasar a espera
+                    </button>
+                    <button
+                      type="button"
+                      className="text-xs text-aguara-orange underline"
+                      onClick={() => {
+                        setEditing(cita);
+                        setShowForm(true);
+                      }}
+                    >
+                      Asignar turno
+                    </button>
+                    <button
+                      type="button"
+                      className="text-xs text-stone-500 underline"
+                      onClick={() => onEstado(cita.id, "cancelada")}
+                    >
+                      Quitar
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
-        {espera.length === 0 ? (
-          <p className="mt-4 text-sm text-stone-500">Vacía.</p>
-        ) : (
-          <ul className="mt-4 space-y-3">
-            {espera.map((cita) => (
-              <li key={cita.id} className="rounded-xl bg-aguara-cream/40 p-3">
-                <p className="font-medium text-aguara-ink">
-                  {cita.clinica_pacientes?.nombre || "Sin paciente"}
-                </p>
-                <p className="text-sm text-stone-500">
-                  {cita.clinica_clientes?.nombre_completo || "—"} · {etiquetaEstado(cita.estado)}
-                </p>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    className="text-xs text-aguara-orange underline"
-                    onClick={() => onEstado(cita.id, "en_espera")}
-                  >
-                    Pasar a espera
-                  </button>
-                  <button
-                    type="button"
-                    className="text-xs text-aguara-orange underline"
-                    onClick={() => {
-                      setEditing(cita);
-                      setShowForm(true);
-                    }}
-                  >
-                    Asignar turno
-                  </button>
-                  <button
-                    type="button"
-                    className="text-xs text-stone-500 underline"
-                    onClick={() => onEstado(cita.id, "cancelada")}
-                  >
-                    Quitar
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+      )}
     </div>
   );
 }

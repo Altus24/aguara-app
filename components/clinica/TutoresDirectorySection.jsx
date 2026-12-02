@@ -20,7 +20,11 @@ import {
 import { listarServiciosActivos } from "@/lib/chapitas/clinicas";
 import { sincronizarMascotaCompartidaEnClinica } from "@/lib/chapitas/tutorPortal";
 
-export default function TutoresDirectorySection({ clinicaId, clinicaNombre }) {
+export default function TutoresDirectorySection({
+  clinicaId,
+  clinicaNombre,
+  compactHeader = false,
+}) {
   const [items, setItems] = useState([]);
   const [q, setQ] = useState("");
   const [loading, setLoading] = useState(true);
@@ -123,14 +127,16 @@ export default function TutoresDirectorySection({ clinicaId, clinicaNombre }) {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h2 className="text-lg font-semibold text-aguara-ink">Tutores Aguará</h2>
-        <p className="text-sm text-stone-500">
-          Por defecto solo ves el nombre del tutor y de sus mascotas. La ficha completa queda para
-          las mascotas que piden turno. Si necesitás más datos de otra mascota, pedí acceso: el
-          tutor debe aceptar.
-        </p>
-      </div>
+      {compactHeader ? null : (
+        <div>
+          <h2 className="text-lg font-semibold text-aguara-ink">Tutores Aguará</h2>
+          <p className="text-sm text-stone-500">
+            Por defecto solo ves el nombre del tutor y de sus mascotas. La ficha completa queda para
+            las mascotas que piden turno. Si necesitás más datos de otra mascota, pedí acceso: el
+            tutor debe aceptar.
+          </p>
+        </div>
+      )}
 
       {error ? (
         <p className="text-sm text-red-700" role="alert">

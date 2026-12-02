@@ -1,0 +1,265 @@
+"use client";
+
+import { useEffect } from "react";
+
+/** Panel clínica v3 — acento Aguará naranja #f37021 */
+
+export const v3PrimaryBtn =
+  "inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-[#f37021] px-4 text-sm font-medium text-white shadow-sm transition hover:bg-[#d85a12] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f37021] disabled:pointer-events-none disabled:opacity-50";
+
+export const v3SecondaryBtn =
+  "inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 shadow-sm transition hover:border-slate-300 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-400 disabled:pointer-events-none disabled:opacity-50";
+
+export const v3Field =
+  "w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm placeholder:text-slate-400 outline-none transition focus:border-[#f37021] focus:ring-2 focus:ring-[#f37021]/20";
+
+function merge(...parts) {
+  return parts.filter(Boolean).join(" ");
+}
+
+const KPI_TONE = {
+  blue: {
+    card: "bg-[#fff4eb] border-orange-100",
+    icon: "bg-orange-100 text-[#f37021]",
+  },
+  green: {
+    card: "bg-emerald-50 border-emerald-100",
+    icon: "bg-emerald-100 text-emerald-600",
+  },
+  purple: {
+    card: "bg-violet-50 border-violet-100",
+    icon: "bg-violet-100 text-violet-600",
+  },
+  red: {
+    card: "bg-red-50 border-red-100",
+    icon: "bg-red-100 text-red-600",
+  },
+  yellow: {
+    card: "bg-amber-50 border-amber-100",
+    icon: "bg-amber-100 text-amber-600",
+  },
+};
+
+const BADGE_TONE = {
+  green: "bg-emerald-50 text-emerald-700 ring-emerald-600/20",
+  yellow: "bg-amber-50 text-amber-800 ring-amber-600/20",
+  blue: "bg-[#fff4eb] text-[#d85a12] ring-[#f37021]/20",
+  red: "bg-red-50 text-red-700 ring-red-600/20",
+  gray: "bg-slate-100 text-slate-600 ring-slate-500/15",
+  orange: "bg-orange-50 text-orange-800 ring-orange-600/20",
+};
+
+const AVATAR_TONE = {
+  blue: "bg-[#fff4eb] text-[#f37021]",
+  green: "bg-emerald-50 text-emerald-600",
+  purple: "bg-violet-50 text-violet-600",
+  red: "bg-red-50 text-red-600",
+  yellow: "bg-amber-50 text-amber-700",
+  gray: "bg-slate-100 text-slate-600",
+  orange: "bg-orange-50 text-orange-700",
+};
+
+export function V3PageHeader({ title, subtitle, action }) {
+  return (
+    <div className="flex flex-wrap items-start justify-between gap-4">
+      <div className="min-w-0">
+        <h1 className="text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">{title}</h1>
+        {subtitle ? <p className="mt-1 text-sm text-slate-500">{subtitle}</p> : null}
+      </div>
+      {action ? <div className="shrink-0">{action}</div> : null}
+    </div>
+  );
+}
+
+export function V3Card({ children, className = "", title, action }) {
+  return (
+    <section
+      className={merge(
+        "rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6",
+        className,
+      )}
+    >
+      {title || action ? (
+        <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          {title ? <h2 className="text-base font-semibold text-slate-900">{title}</h2> : <span />}
+          {action ? <div className="shrink-0">{action}</div> : null}
+        </header>
+      ) : null}
+      {children}
+    </section>
+  );
+}
+
+export function V3KpiCard({ label, value, hint, tone = "blue", icon, children }) {
+  const styles = KPI_TONE[tone] || KPI_TONE.blue;
+  const iconNode = icon ?? children;
+
+  return (
+    <div
+      className={merge(
+        "flex items-start gap-4 rounded-xl border p-4 shadow-sm sm:p-5",
+        styles.card,
+      )}
+    >
+      {iconNode ? (
+        <div
+          className={merge(
+            "flex h-11 w-11 shrink-0 items-center justify-center rounded-full",
+            styles.icon,
+          )}
+          aria-hidden={!icon}
+        >
+          {iconNode}
+        </div>
+      ) : (
+        <div
+          className={merge("h-11 w-11 shrink-0 rounded-full", styles.icon)}
+          aria-hidden
+        />
+      )}
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-medium text-slate-500">{label}</p>
+        <p className="mt-1 text-2xl font-semibold tabular-nums tracking-tight text-slate-900">
+          {value}
+        </p>
+        {hint ? <p className="mt-1 text-xs text-slate-500">{hint}</p> : null}
+      </div>
+    </div>
+  );
+}
+
+export function V3Badge({ children, tone = "gray" }) {
+  const styles = BADGE_TONE[tone] || BADGE_TONE.gray;
+  return (
+    <span
+      className={merge(
+        "inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset",
+        styles,
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
+export function V3Modal({ open, title, onClose, children, footer }) {
+  useEffect(() => {
+    if (!open) return undefined;
+    function onKey(e) {
+      if (e.key === "Escape") onClose?.();
+    }
+    document.addEventListener("keydown", onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prev;
+    };
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="presentation">
+      <button
+        type="button"
+        className="absolute inset-0 bg-slate-900/40 backdrop-blur-[2px]"
+        aria-label="Close dialog"
+        onClick={() => onClose?.()}
+      />
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={title ? "v3-modal-title" : undefined}
+        className="relative z-10 w-full max-w-lg rounded-xl border border-slate-200 bg-white shadow-xl"
+      >
+        <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
+          {title ? (
+            <h2 id="v3-modal-title" className="text-lg font-semibold text-slate-900">
+              {title}
+            </h2>
+          ) : (
+            <span />
+          )}
+          <button
+            type="button"
+            onClick={() => onClose?.()}
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+            aria-label="Close"
+          >
+            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.5">
+              <path d="M6 6l12 12M18 6L6 18" strokeLinecap="round" />
+            </svg>
+          </button>
+        </div>
+        <div className="max-h-[min(70vh,32rem)] overflow-y-auto px-5 py-4 text-sm text-slate-700">
+          {children}
+        </div>
+        {footer ? (
+          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 px-5 py-4">
+            {footer}
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+export function V3Avatar({ name, tone = "blue" }) {
+  const initial = (name?.trim()?.charAt(0) || "?").toUpperCase();
+  const styles = AVATAR_TONE[tone] || AVATAR_TONE.blue;
+  return (
+    <span
+      className={merge(
+        "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-semibold",
+        styles,
+      )}
+      title={name}
+      aria-hidden={!name}
+    >
+      {initial}
+    </span>
+  );
+}
+
+export function V3Empty({ message }) {
+  return (
+    <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/80 px-6 py-12 text-center">
+      <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-slate-400">
+        <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.5">
+          <path
+            d="M4 7h16M4 12h10M4 17h6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </div>
+      <p className="max-w-sm text-sm text-slate-500">{message}</p>
+    </div>
+  );
+}
+
+export function V3Search({ value, onChange, placeholder = "Search…" }) {
+  return (
+    <div className="relative">
+      <svg
+        viewBox="0 0 24 24"
+        className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        aria-hidden
+      >
+        <circle cx="11" cy="11" r="7" />
+        <path d="M20 20l-3-3" strokeLinecap="round" />
+      </svg>
+      <input
+        type="search"
+        value={value}
+        onChange={(e) => onChange?.(e.target.value)}
+        placeholder={placeholder}
+        className={merge(v3Field, "pl-9")}
+      />
+    </div>
+  );
+}

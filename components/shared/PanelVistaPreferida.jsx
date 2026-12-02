@@ -37,17 +37,34 @@ export default function PanelVistaPreferida({
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
+  const ctxMatches =
+    audienceCtx === audience &&
+    String(audienceIdCtx || "") === String(audienceId || "");
+  const currentVista = ctxMatches
+    ? normalizePanelVista(vistaCtx)
+    : getPanelVista(audience, audienceId);
+
   useEffect(() => {
     if (!audience) return;
     if (audienceProp && audienceIdProp) {
       bindAudience?.(audienceProp, audienceIdProp);
     }
-    const stored =
-      audienceCtx === audience && vistaCtx
+    setDraft(
+      ctxMatches
         ? normalizePanelVista(vistaCtx)
-        : getPanelVista(audience, audienceId);
-    setDraft(stored);
-  }, [audience, audienceId, audienceProp, audienceIdProp, audienceCtx, vistaCtx, bindAudience]);
+        : getPanelVista(audience, audienceId),
+    );
+  }, [
+    audience,
+    audienceId,
+    audienceProp,
+    audienceIdProp,
+    audienceCtx,
+    audienceIdCtx,
+    vistaCtx,
+    bindAudience,
+    ctxMatches,
+  ]);
 
   if (!audience) {
     return (
@@ -60,7 +77,7 @@ export default function PanelVistaPreferida({
     );
   }
 
-  const dirty = normalizePanelVista(draft) !== normalizePanelVista(vistaCtx);
+  const dirty = normalizePanelVista(draft) !== currentVista;
 
   async function handleGuardar() {
     if (!(await confirmGuardar("la vista del panel"))) return;
@@ -82,7 +99,7 @@ export default function PanelVistaPreferida({
   }
 
   function handleCancelar() {
-    setDraft(normalizePanelVista(vistaCtx));
+    setDraft(currentVista);
     setMessage("");
     setError("");
   }

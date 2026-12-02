@@ -15,6 +15,9 @@ import {
   secondaryBtnClass,
 } from "@/components/clinica/ui";
 import MascotaRegistroFields, {
+  ESPECIES_MASCOTA,
+  SEXOS_MASCOTA,
+  TEMPERAMENTOS_MASCOTA,
   emptyPetFormConCabecera,
   validateMascotaRegistroForm,
 } from "@/components/mascotas/MascotaRegistroFields";
@@ -23,7 +26,9 @@ import MedicacionExtrasFields, {
   normalizeHorarios,
 } from "@/components/mascotas/MedicacionExtrasFields";
 import VacunasCatalogoList from "@/components/mascotas/VacunasCatalogoList";
+import ReadField from "@/components/shared/ReadField";
 import {
+  actualizarPaciente,
   actualizarVacuna,
   consultaPendienteCompletar,
   crearArchivosDesdeFiles,
@@ -41,9 +46,11 @@ import {
   listarTratamientosPaciente,
   listarVacunasPacienteCompletas,
   listarVeterinarios,
+  marcarPacienteFallecido,
   obtenerPaciente,
 } from "@/lib/chapitas/clinicaOps";
 import { listarServiciosActivos } from "@/lib/chapitas/clinicas";
+import { razasParaEspecie } from "@/lib/chapitas/razas";
 import { crearTratamiento } from "@/lib/chapitas/mascotaPerfil";
 import { supabase } from "@/lib/chapitas/supabaseClient";
 import { confirmGuardar } from "@/lib/confirmAction";
@@ -52,7 +59,41 @@ const MAX_PHOTO_BYTES = 4 * 1024 * 1024;
 const PHOTO_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const FICHA_NUEVO = "__nuevo__";
 
-export default function PacientesSection({ clinicaId }) {
+function castradoToForm(value) {
+  if (value === true || value === "si") return "si";
+  if (value === false || value === "no") return "no";
+  if (value === "ns" || value == null) return "ns";
+  return "";
+}
+
+function castradoLabel(value) {
+  if (value === true || value === "si") return "Sí";
+  if (value === false || value === "no") return "No";
+  if (value === "ns" || value == null) return "No sé";
+  return "—";
+}
+
+function formFromPaciente(p) {
+  return {
+    nombre: p?.nombre || "",
+    especie: p?.especie || "Perro",
+    raza: p?.raza || "",
+    sexo: p?.sexo || "",
+    castrado: castradoToForm(p?.castrado),
+    temperamento: p?.temperamento || "",
+    fecha_nacimiento: p?.fecha_nacimiento || "",
+    peso: p?.peso ?? "",
+    color: p?.color || "",
+    chip: p?.chip || "",
+    enfermedad: p?.enfermedad || "",
+    alergias: p?.alergias || "",
+    notas: p?.notas || "",
+    chapita_codigo: p?.chapita_codigo || "",
+    fallecido: Boolean(p?.fallecido),
+  };
+}
+
+export default function PacientesSection({ clinicaId, compactHeader = false }) {
   const [q, setQ] = useState("");
   const [items, setItems] = useState([]);
   const [clientes, setClientes] = useState([]);
@@ -96,10 +137,12 @@ export default function PacientesSection({ clinicaId }) {
   return (
     <div className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 className="text-lg font-semibold text-aguara-ink">Pacientes</h2>
-          <p className="text-sm text-stone-500">Listado de mascotas de la clínica</p>
-        </div>
+        {compactHeader ? null : (
+          <div>
+            <h2 className="text-lg font-semibold text-aguara-ink">Pacientes</h2>
+            <p className="text-sm text-stone-500">Listado de mascotas de la clínica</p>
+          </div>
+        )}
         <button type="button" className={primaryBtnClass} onClick={() => setShowForm((v) => !v)}>
           {showForm ? "Cerrar" : "Nueva mascota"}
         </button>
@@ -152,7 +195,14 @@ export default function PacientesSection({ clinicaId }) {
                   className="flex w-full items-center justify-between gap-3 py-3 text-left hover:bg-stone-50"
                 >
                   <div>
-                    <p className="font-medium text-aguara-ink">{p.nombre}</p>
+                    <p className="font-medium text-aguara-ink">
+                      {p.nombre}
+                      {p.fallecido ? (
+                        <span className="ml-2 rounded-full bg-stone-200 px-2 py-0.5 text-[11px] font-medium text-stone-700">
+                          fallecido/a
+                        </span>
+                      ) : null}
+                    </p>
                     <p className="text-sm text-stone-500">
                       {p.especie}
                       {p.raza ? ` · ${p.raza}` : ""} · Dueño:{" "}
@@ -434,7 +484,7 @@ function NuevoPacienteForm({ clinicaId, clientes, onCreated, onClientCreated }) 
   );
 }
 
-export function FichaPaciente({ clinicaId, pacienteId, onBack }) {
+export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = false }) {
   const [paciente, setPaciente] = useState(null);
   const [consultas, setConsultas] = useState([]);
   const [vacunas, setVacunas] = useState([]);
@@ -477,6 +527,9 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack }) {
     de_por_vida: false,
     horarios: [""],
   });
+  const [editing, setEditing] = useState(Boolean(initialEditing));
+  const [editForm, setEditForm] = useState(() => formFromPaciente(null));
+  const [savingEdit, setSavingEdit] = useState(false);
 
   function syncSeleccion(items, setCurrent) {
     setCurrent((prev) => {
@@ -502,6 +555,7 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack }) {
       listarClientes(clinicaId),
     ]);
     setPaciente(p);
+    setEditForm(formFromPaciente(p));
     setConsultas(c);
     setVacunas(v);
     setDesparas(d);
@@ -516,6 +570,59 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack }) {
     syncSeleccion(rec, setRecordatorioSel);
     syncSeleccion(trat, setTratamientoSel);
   }
+
+  function cancelEditPerfil() {
+    setEditForm(formFromPaciente(paciente));
+    setEditing(false);
+    setFichaErr("");
+  }
+
+  async function handleSavePerfil(event) {
+    event.preventDefault();
+    if (!paciente) return;
+    if (!String(editForm.nombre || "").trim()) {
+      setFichaErr("El nombre es obligatorio.");
+      return;
+    }
+    if (!(await confirmGuardar(`el perfil de “${editForm.nombre.trim()}”`))) return;
+    setSavingEdit(true);
+    setFichaErr("");
+    setFichaMsg("");
+    try {
+      const updated = await actualizarPaciente(paciente.id, {
+        nombre: editForm.nombre,
+        especie: editForm.especie,
+        raza: editForm.raza,
+        sexo: editForm.sexo,
+        castrado: editForm.castrado,
+        temperamento: editForm.temperamento,
+        fecha_nacimiento: editForm.fecha_nacimiento,
+        peso: editForm.peso,
+        color: editForm.color,
+        chip: editForm.chip,
+        enfermedad: editForm.enfermedad,
+        alergias: editForm.alergias,
+        notas: editForm.notas,
+        chapita_codigo: editForm.chapita_codigo,
+      });
+      let finalPaciente = updated;
+      if (Boolean(editForm.fallecido) !== Boolean(updated.fallecido)) {
+        finalPaciente = await marcarPacienteFallecido(paciente.id, Boolean(editForm.fallecido));
+      }
+      setPaciente((prev) => ({ ...prev, ...finalPaciente }));
+      setEditForm(formFromPaciente({ ...paciente, ...finalPaciente }));
+      setEditing(false);
+      setFichaMsg("Datos de la mascota actualizados.");
+    } catch (err) {
+      setFichaErr(err instanceof Error ? err.message : "No se pudo guardar el perfil.");
+    } finally {
+      setSavingEdit(false);
+    }
+  }
+
+  useEffect(() => {
+    setEditing(Boolean(initialEditing));
+  }, [pacienteId, initialEditing]);
 
   useEffect(() => {
     let cancelled = false;
@@ -588,26 +695,279 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack }) {
       </div>
 
       <div className={cardClass}>
-        <h2 className="text-2xl font-semibold text-aguara-ink">{paciente.nombre}</h2>
-        <p className="mt-1 text-sm text-stone-600">
-          {paciente.especie}
-          {paciente.raza ? ` · ${paciente.raza}` : ""}
-          {paciente.sexo ? ` · ${paciente.sexo}` : ""}
-          {paciente.peso ? ` · ${paciente.peso} kg` : ""}
-        </p>
-        <p className="mt-3 text-sm text-stone-700">
-          Dueño: <strong>{paciente.clinica_clientes?.nombre_completo}</strong>
-          {paciente.clinica_clientes?.telefono
-            ? ` · ${paciente.clinica_clientes.telefono}`
-            : ""}
-        </p>
-        {paciente.enfermedad ? (
-          <p className="mt-2 text-sm text-amber-800">Enfermedad: {paciente.enfermedad}</p>
-        ) : null}
-        {paciente.alergias ? (
-          <p className="mt-1 text-sm text-amber-800">Alergias: {paciente.alergias}</p>
-        ) : null}
-        {paciente.chip ? <p className="mt-1 text-sm text-stone-500">Chip: {paciente.chip}</p> : null}
+        {editing ? (
+          <form onSubmit={handleSavePerfil} className="space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="text-xl font-semibold text-aguara-ink">Editar datos de la mascota</h2>
+                <p className="mt-1 text-sm text-stone-500">
+                  Dueño: {paciente.clinica_clientes?.nombre_completo || "—"}
+                  {paciente.clinica_clientes?.telefono
+                    ? ` · ${paciente.clinica_clientes.telefono}`
+                    : ""}
+                </p>
+              </div>
+              <button
+                type="button"
+                className={secondaryBtnClass}
+                onClick={cancelEditPerfil}
+                disabled={savingEdit}
+              >
+                Cancelar
+              </button>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Nombre" id="edit-pac-nombre">
+                <input
+                  id="edit-pac-nombre"
+                  required
+                  className={fieldClass}
+                  value={editForm.nombre}
+                  onChange={(e) => setEditForm((f) => ({ ...f, nombre: e.target.value }))}
+                />
+              </Field>
+              <Field label="Especie" id="edit-pac-especie">
+                <select
+                  id="edit-pac-especie"
+                  className={fieldClass}
+                  value={editForm.especie}
+                  onChange={(e) =>
+                    setEditForm((f) => ({ ...f, especie: e.target.value, raza: "" }))
+                  }
+                >
+                  {ESPECIES_MASCOTA.map((esp) => (
+                    <option key={esp} value={esp}>
+                      {esp}
+                    </option>
+                  ))}
+                  {editForm.especie && !ESPECIES_MASCOTA.includes(editForm.especie) ? (
+                    <option value={editForm.especie}>{editForm.especie}</option>
+                  ) : null}
+                </select>
+              </Field>
+              <Field label="Raza" id="edit-pac-raza">
+                <select
+                  id="edit-pac-raza"
+                  className={fieldClass}
+                  value={editForm.raza}
+                  onChange={(e) => setEditForm((f) => ({ ...f, raza: e.target.value }))}
+                >
+                  <option value="">Sin especificar</option>
+                  {razasParaEspecie(editForm.especie || "Perro").map((r) => (
+                    <option key={r} value={r}>
+                      {r}
+                    </option>
+                  ))}
+                  {editForm.raza &&
+                  !razasParaEspecie(editForm.especie || "Perro").includes(editForm.raza) ? (
+                    <option value={editForm.raza}>{editForm.raza}</option>
+                  ) : null}
+                </select>
+              </Field>
+              <Field label="Sexo" id="edit-pac-sexo">
+                <select
+                  id="edit-pac-sexo"
+                  className={fieldClass}
+                  value={editForm.sexo}
+                  onChange={(e) => setEditForm((f) => ({ ...f, sexo: e.target.value }))}
+                >
+                  <option value="">Sin especificar</option>
+                  {SEXOS_MASCOTA.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Castrado/a" id="edit-pac-castrado">
+                <select
+                  id="edit-pac-castrado"
+                  className={fieldClass}
+                  value={editForm.castrado}
+                  onChange={(e) => setEditForm((f) => ({ ...f, castrado: e.target.value }))}
+                >
+                  <option value="si">Sí</option>
+                  <option value="no">No</option>
+                  <option value="ns">No sé</option>
+                </select>
+              </Field>
+              <Field label="Temperamento" id="edit-pac-temp">
+                <select
+                  id="edit-pac-temp"
+                  className={fieldClass}
+                  value={editForm.temperamento}
+                  onChange={(e) => setEditForm((f) => ({ ...f, temperamento: e.target.value }))}
+                >
+                  <option value="">Sin especificar</option>
+                  {TEMPERAMENTOS_MASCOTA.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Fecha de nacimiento" id="edit-pac-nac">
+                <input
+                  id="edit-pac-nac"
+                  type="date"
+                  className={fieldClass}
+                  value={editForm.fecha_nacimiento || ""}
+                  onChange={(e) =>
+                    setEditForm((f) => ({ ...f, fecha_nacimiento: e.target.value }))
+                  }
+                />
+              </Field>
+              <Field label="Peso (kg)" id="edit-pac-peso">
+                <input
+                  id="edit-pac-peso"
+                  type="number"
+                  step="0.1"
+                  min="0"
+                  className={fieldClass}
+                  value={editForm.peso}
+                  onChange={(e) => setEditForm((f) => ({ ...f, peso: e.target.value }))}
+                />
+              </Field>
+              <Field label="Color" id="edit-pac-color">
+                <input
+                  id="edit-pac-color"
+                  className={fieldClass}
+                  value={editForm.color}
+                  onChange={(e) => setEditForm((f) => ({ ...f, color: e.target.value }))}
+                />
+              </Field>
+              <Field label="Chip" id="edit-pac-chip">
+                <input
+                  id="edit-pac-chip"
+                  className={fieldClass}
+                  value={editForm.chip}
+                  onChange={(e) => setEditForm((f) => ({ ...f, chip: e.target.value }))}
+                />
+              </Field>
+              <Field label="Identificador / chapita" id="edit-pac-chapita">
+                <input
+                  id="edit-pac-chapita"
+                  className={fieldClass}
+                  value={editForm.chapita_codigo}
+                  onChange={(e) => setEditForm((f) => ({ ...f, chapita_codigo: e.target.value }))}
+                />
+              </Field>
+              <Field label="Enfermedad" id="edit-pac-enf" className="sm:col-span-2">
+                <input
+                  id="edit-pac-enf"
+                  className={fieldClass}
+                  value={editForm.enfermedad}
+                  onChange={(e) => setEditForm((f) => ({ ...f, enfermedad: e.target.value }))}
+                />
+              </Field>
+              <Field label="Alergias" id="edit-pac-alerg" className="sm:col-span-2">
+                <input
+                  id="edit-pac-alerg"
+                  className={fieldClass}
+                  value={editForm.alergias}
+                  onChange={(e) => setEditForm((f) => ({ ...f, alergias: e.target.value }))}
+                />
+              </Field>
+              <Field label="Notas" id="edit-pac-notas" className="sm:col-span-2">
+                <textarea
+                  id="edit-pac-notas"
+                  rows={2}
+                  className={fieldClass}
+                  value={editForm.notas}
+                  onChange={(e) => setEditForm((f) => ({ ...f, notas: e.target.value }))}
+                />
+              </Field>
+            </div>
+
+            <label className="flex items-start gap-3 rounded-xl border border-stone-200 bg-stone-50/80 px-3 py-3 text-sm">
+              <input
+                type="checkbox"
+                className="mt-0.5 h-4 w-4 rounded border-stone-300 text-aguara-orange focus:ring-aguara-orange"
+                checked={editForm.fallecido}
+                onChange={(e) => setEditForm((f) => ({ ...f, fallecido: e.target.checked }))}
+              />
+              <span>
+                <span className="block font-medium text-stone-800">Fallecido/a</span>
+                <span className="mt-0.5 block text-xs text-stone-500">
+                  Si está vinculado a Aguará, también se actualiza la ficha del tutor.
+                </span>
+              </span>
+            </label>
+
+            <button type="submit" disabled={savingEdit} className={primaryBtnClass}>
+              {savingEdit ? "Guardando…" : "Guardar cambios"}
+            </button>
+          </form>
+        ) : (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="text-2xl font-semibold text-aguara-ink">
+                  {paciente.nombre}
+                  {paciente.fallecido ? (
+                    <span className="ml-2 align-middle rounded-full bg-stone-200 px-2.5 py-0.5 text-xs font-semibold text-stone-700">
+                      Fallecido/a
+                    </span>
+                  ) : null}
+                </h2>
+                <p className="mt-1 text-sm text-stone-500">
+                  Datos en modo vista. Tocá Editar para modificarlos.
+                </p>
+              </div>
+              <button
+                type="button"
+                className={secondaryBtnClass}
+                onClick={() => {
+                  setEditForm(formFromPaciente(paciente));
+                  setEditing(true);
+                  setFichaMsg("");
+                  setFichaErr("");
+                }}
+              >
+                Editar
+              </button>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <ReadField label="Especie" value={paciente.especie} />
+              <ReadField label="Raza" value={paciente.raza} />
+              <ReadField label="Sexo" value={paciente.sexo} />
+              <ReadField label="Castrado/a" value={castradoLabel(paciente.castrado)} />
+              <ReadField label="Temperamento" value={paciente.temperamento} />
+              <ReadField
+                label="Fecha de nacimiento"
+                value={paciente.fecha_nacimiento ? formatDate(paciente.fecha_nacimiento) : null}
+              />
+              <ReadField
+                label="Peso"
+                value={paciente.peso != null && paciente.peso !== "" ? `${paciente.peso} kg` : null}
+              />
+              <ReadField label="Color" value={paciente.color} />
+              <ReadField label="Chip" value={paciente.chip} />
+              <ReadField label="Identificador" value={paciente.chapita_codigo} />
+              <ReadField label="Enfermedad" value={paciente.enfermedad} className="sm:col-span-2" />
+              <ReadField label="Alergias" value={paciente.alergias} className="sm:col-span-2" />
+              <ReadField label="Notas" value={paciente.notas} className="sm:col-span-2" />
+              <ReadField
+                label="Dueño"
+                value={
+                  [
+                    paciente.clinica_clientes?.nombre_completo,
+                    paciente.clinica_clientes?.telefono,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ") || null
+                }
+                className="sm:col-span-2"
+              />
+              <ReadField
+                label="Estado"
+                value={paciente.fallecido ? "Fallecido/a" : "Activo/a"}
+              />
+            </div>
+          </div>
+        )}
       </div>
 
       {citaMsg ? <p className="text-sm text-emerald-700">{citaMsg}</p> : null}

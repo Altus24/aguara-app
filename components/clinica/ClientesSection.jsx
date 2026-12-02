@@ -6,6 +6,7 @@ import CitaForm from "@/components/clinica/CitaForm";
 import { ConsultaForm } from "@/components/clinica/HistoriasSection";
 import { FichaPaciente } from "@/components/clinica/PacientesSection";
 import useClinicaCabeceraOptions from "@/components/clinica/useClinicaCabeceraOptions";
+import ReadField from "@/components/shared/ReadField";
 import {
   cardClass,
   Field,
@@ -39,7 +40,7 @@ import {
 import { listarServiciosActivos } from "@/lib/chapitas/clinicas";
 import { confirmGuardar } from "@/lib/confirmAction";
 
-export default function ClientesSection({ clinicaId, clinicaNombre }) {
+export default function ClientesSection({ clinicaId, clinicaNombre, compactHeader = false }) {
   const [q, setQ] = useState("");
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -78,10 +79,12 @@ export default function ClientesSection({ clinicaId, clinicaNombre }) {
   return (
     <div className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 className="text-lg font-semibold text-aguara-ink">Clientes (dueños)</h2>
-          <p className="text-sm text-stone-500">Contacto, mascotas y pagos</p>
-        </div>
+        {compactHeader ? null : (
+          <div>
+            <h2 className="text-lg font-semibold text-aguara-ink">Clientes (dueños)</h2>
+            <p className="text-sm text-stone-500">Contacto, mascotas y pagos</p>
+          </div>
+        )}
         <button type="button" className={primaryBtnClass} onClick={() => setShowForm((v) => !v)}>
           {showForm ? "Cerrar" : "Nuevo cliente"}
         </button>
@@ -564,7 +567,7 @@ function NuevaMascotaEnClienteForm({
   );
 }
 
-function FichaCliente({ clinicaId, clinicaNombre, clienteId, onBack }) {
+export function FichaCliente({ clinicaId, clinicaNombre, clienteId, onBack }) {
   const [cliente, setCliente] = useState(null);
   const [mascotas, setMascotas] = useState([]);
   const [pagos, setPagos] = useState([]);
@@ -640,6 +643,21 @@ function FichaCliente({ clinicaId, clinicaNombre, clienteId, onBack }) {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clinicaId, clienteId]);
+
+  function cancelEditPerfil() {
+    if (!cliente) return;
+    setForm({
+      nombre_completo: cliente.nombre_completo || "",
+      email: cliente.email || "",
+      telefono: cliente.telefono || "",
+      telefono_secundario: cliente.telefono_secundario || "",
+      direccion: cliente.direccion || "",
+      dni: cliente.dni || "",
+      notas: cliente.notas || "",
+    });
+    setEditing(false);
+    setError("");
+  }
 
   async function handleSavePerfil(event) {
     event.preventDefault();
@@ -727,54 +745,26 @@ function FichaCliente({ clinicaId, clinicaNombre, clienteId, onBack }) {
       </div>
 
       <div className={cardClass}>
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h2 className="text-2xl font-semibold text-aguara-ink">{cliente.nombre_completo}</h2>
-            <p className="mt-2 text-sm text-stone-600">
-              {cliente.telefono}
-              {cliente.telefono_secundario ? ` · ${cliente.telefono_secundario}` : ""}
-            </p>
-            {cliente.email ? <p className="text-sm text-stone-600">{cliente.email}</p> : null}
-            {cliente.dni ? <p className="text-sm text-stone-600">DNI: {cliente.dni}</p> : null}
-            {cliente.direccion ? (
-              <p className="mt-1 text-sm text-stone-500">{cliente.direccion}</p>
-            ) : null}
-            {cliente.tutor_id ? (
-              <p className="mt-2 text-xs font-medium text-emerald-700">
-                Vinculado a cuenta tutor Aguará
-              </p>
-            ) : (
-              <p className="mt-2 text-xs text-stone-500">
-                Sin cuenta tutor: los cambios se aplican solo en la clínica.
-              </p>
-            )}
-          </div>
-          <button
-            type="button"
-            className={secondaryBtnClass}
-            onClick={() => {
-              setEditing((v) => !v);
-              setMessage("");
-              setError("");
-            }}
-          >
-            {editing ? "Cancelar edición" : "Editar datos"}
-          </button>
-        </div>
-
-        {pendientes.length > 0 ? (
-          <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
-            Hay {pendientes.length} cambio{pendientes.length === 1 ? "" : "s"} esperando aceptación
-            del tutor.
-          </p>
-        ) : null}
-
         {editing ? (
-          <form onSubmit={handleSavePerfil} className="mt-4 space-y-3 border-t border-stone-100 pt-4">
-            <p className="text-sm text-stone-500">
-              Si el tutor tiene cuenta Aguará, deberá aceptar el cambio antes de que se aplique a su
-              perfil.
-            </p>
+          <form onSubmit={handleSavePerfil} className="space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="text-xl font-semibold text-aguara-ink">Editar datos del cliente</h2>
+                <p className="mt-1 text-sm text-stone-500">
+                  {cliente.tutor_id
+                    ? "Si el tutor tiene cuenta Aguará, deberá aceptar el cambio antes de que se aplique a su perfil."
+                    : "Los cambios se aplican solo en esta clínica."}
+                </p>
+              </div>
+              <button
+                type="button"
+                className={secondaryBtnClass}
+                onClick={cancelEditPerfil}
+                disabled={savingEdit}
+              >
+                Cancelar
+              </button>
+            </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Nombre completo" id="edit-nom">
                 <input
@@ -848,6 +838,55 @@ function FichaCliente({ clinicaId, clinicaNombre, clienteId, onBack }) {
                   : "Guardar datos"}
             </button>
           </form>
+        ) : (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="text-2xl font-semibold text-aguara-ink">{cliente.nombre_completo}</h2>
+                <p className="mt-1 text-sm text-stone-500">
+                  Datos guardados. Tocá Editar para modificarlos.
+                </p>
+              </div>
+              <button
+                type="button"
+                className={secondaryBtnClass}
+                onClick={() => {
+                  setEditing(true);
+                  setMessage("");
+                  setError("");
+                }}
+              >
+                Editar
+              </button>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <ReadField label="Nombre completo" value={cliente.nombre_completo} />
+              <ReadField label="Email" value={cliente.email} />
+              <ReadField label="Teléfono" value={cliente.telefono} />
+              <ReadField label="Tel. secundario" value={cliente.telefono_secundario} />
+              <ReadField label="DNI" value={cliente.dni} />
+              <ReadField label="Dirección" value={cliente.direccion} className="sm:col-span-2" />
+              <ReadField label="Notas internas" value={cliente.notas} className="sm:col-span-2" />
+            </div>
+
+            {cliente.tutor_id ? (
+              <p className="text-xs font-medium text-emerald-700">
+                Vinculado a cuenta tutor Aguará
+              </p>
+            ) : (
+              <p className="text-xs text-stone-500">
+                Sin cuenta tutor: los cambios se aplican solo en la clínica.
+              </p>
+            )}
+          </div>
+        )}
+
+        {pendientes.length > 0 ? (
+          <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
+            Hay {pendientes.length} cambio{pendientes.length === 1 ? "" : "s"} esperando aceptación
+            del tutor.
+          </p>
         ) : null}
 
         {error ? (

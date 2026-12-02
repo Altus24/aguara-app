@@ -65,6 +65,8 @@ select public._wipe_delete('public.clinica_veterinarios');
 select public._wipe_delete('public.clinica_servicios');
 select public._wipe_delete('public.clinica_horarios');
 select public._wipe_delete('public.clinica_productos');
+select public._wipe_delete('public.clinica_producto_categorias');
+select public._wipe_delete('public.clinica_proveedores');
 
 -- Núcleo
 select public._wipe_delete('public.mascotas');

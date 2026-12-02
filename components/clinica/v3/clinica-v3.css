@@ -1,0 +1,32 @@
+/* Complemento ligero para /clinica/v3 (layout VetClinic Pro) */
+.clinica-v3 {
+  --v3-orange: #f37021;
+  --v3-orange-soft: #fff4eb;
+  --v3-page: #f8fafc;
+}
+
+.clinica-v3 .v3-nav-item[data-active="true"] {
+  background: var(--v3-orange-soft);
+  color: var(--v3-orange);
+}
+
+.clinica-v3 .v3-nav-item[data-active="true"] svg {
+  color: var(--v3-orange);
+}
+
+/* Calendario semanal: ocupar el ancho útil sin scroll horizontal forzado */
+.clinica-v3 .agenda-week-grid {
+  width: 100% !important;
+  min-width: 0 !important;
+  grid-template-columns: 40px repeat(7, minmax(0, 1fr)) !important;
+}
+
+@media (min-width: 1024px) {
+  .clinica-v3 .agenda-week-grid {
+    grid-template-columns: 48px repeat(7, minmax(0, 1fr)) !important;
+  }
+}
+
+.clinica-v3 .agenda-week-grid .truncate {
+  max-width: 100%;
+}

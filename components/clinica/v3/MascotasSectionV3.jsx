@@ -1,0 +1,380 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+
+import { FichaCliente } from "@/components/clinica/ClientesSection";
+import { FichaPaciente } from "@/components/clinica/PacientesSection";
+import { formatDate } from "@/components/clinica/ui";
+import { IconEdit, IconEye, IconPlus, IconPaw, IconUser } from "@/components/clinica/v3/icons";
+import {
+  V3Avatar,
+  V3Badge,
+  V3Card,
+  V3Empty,
+  V3Modal,
+  V3PageHeader,
+  V3Search,
+  v3Field,
+  v3PrimaryBtn,
+  v3SecondaryBtn,
+} from "@/components/clinica/v3/ui";
+import { listarPacientes } from "@/lib/chapitas/clinicaOps";
+
+const actionIconBtn =
+  "inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition hover:bg-[#fff4eb] hover:text-[#f37021] disabled:pointer-events-none disabled:opacity-40";
+
+function edadAproximada(fechaNacimiento) {
+  if (!fechaNacimiento) return "—";
+  const nac = new Date(fechaNacimiento);
+  if (Number.isNaN(nac.getTime())) return "—";
+  const hoy = new Date();
+  let años = hoy.getFullYear() - nac.getFullYear();
+  const mes = hoy.getMonth() - nac.getMonth();
+  if (mes < 0 || (mes === 0 && hoy.getDate() < nac.getDate())) años -= 1;
+  if (años < 0) return "—";
+  if (años === 0) return "< 1 año";
+  return `${años} año${años === 1 ? "" : "s"}`;
+}
+
+function especieRaza(p) {
+  const especie = p.especie?.trim() || "";
+  const raza = p.raza?.trim() || "";
+  if (especie && raza) return `${especie} · ${raza}`;
+  return especie || raza || "—";
+}
+
+function clienteIdDePaciente(p) {
+  return p?.cliente_id || p?.clinica_clientes?.id || null;
+}
+
+export default function MascotasSectionV3({
+  clinicaId,
+  clinicaNombre,
+  onOpenPaciente,
+  onIrClientes,
+}) {
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [pacientes, setPacientes] = useState([]);
+  const [busqueda, setBusqueda] = useState("");
+  const [especieFiltro, setEspecieFiltro] = useState("todas");
+  const [modalNueva, setModalNueva] = useState(false);
+  const [pacienteFocusId, setPacienteFocusId] = useState(null);
+  const [pacienteInitialEditing, setPacienteInitialEditing] = useState(false);
+  const [clienteFocusId, setClienteFocusId] = useState(null);
+
+  async function reloadPacientes({ silent = false } = {}) {
+    if (!silent) setLoading(true);
+    setError("");
+    try {
+      const rows = await listarPacientes(clinicaId);
+      setPacientes(rows ?? []);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudieron cargar las mascotas.");
+    } finally {
+      if (!silent) setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    let cancelled = false;
+    async function load() {
+      setLoading(true);
+      setError("");
+      try {
+        const rows = await listarPacientes(clinicaId);
+        if (!cancelled) setPacientes(rows ?? []);
+      } catch (err) {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : "No se pudieron cargar las mascotas.");
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, [clinicaId]);
+
+  const especies = useMemo(() => {
+    const set = new Set();
+    for (const p of pacientes) {
+      const e = p.especie?.trim();
+      if (e) set.add(e);
+    }
+    return [...set].sort((a, b) => a.localeCompare(b, "es"));
+  }, [pacientes]);
+
+  const filtrados = useMemo(() => {
+    const q = busqueda.trim().toLowerCase();
+    return pacientes.filter((p) => {
+      if (especieFiltro !== "todas" && (p.especie?.trim() || "") !== especieFiltro) {
+        return false;
+      }
+      if (!q) return true;
+      const nombre = (p.nombre || "").toLowerCase();
+      const especie = (p.especie || "").toLowerCase();
+      const raza = (p.raza || "").toLowerCase();
+      const dueño = (p.clinica_clientes?.nombre_completo || "").toLowerCase();
+      return (
+        nombre.includes(q) || especie.includes(q) || raza.includes(q) || dueño.includes(q)
+      );
+    });
+  }, [pacientes, busqueda, especieFiltro]);
+
+  function verPaciente(id, { editing = false } = {}) {
+    if (typeof onOpenPaciente === "function") {
+      onOpenPaciente(id, { editing });
+      return;
+    }
+    setPacienteInitialEditing(Boolean(editing));
+    setPacienteFocusId(id);
+  }
+
+  function verTutor(clienteId) {
+    if (!clienteId) return;
+    setClienteFocusId(clienteId);
+  }
+
+  if (pacienteFocusId) {
+    return (
+      <FichaPaciente
+        clinicaId={clinicaId}
+        pacienteId={pacienteFocusId}
+        initialEditing={pacienteInitialEditing}
+        onBack={() => {
+          setPacienteFocusId(null);
+          setPacienteInitialEditing(false);
+          void reloadPacientes({ silent: true });
+        }}
+      />
+    );
+  }
+
+  if (clienteFocusId) {
+    return (
+      <FichaCliente
+        clinicaId={clinicaId}
+        clinicaNombre={clinicaNombre}
+        clienteId={clienteFocusId}
+        onBack={() => {
+          setClienteFocusId(null);
+          void reloadPacientes({ silent: true });
+        }}
+      />
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <V3PageHeader
+        title="Gestión de Mascotas"
+        subtitle="Administra el registro de todas las mascotas."
+        action={
+          <button type="button" className={v3PrimaryBtn} onClick={() => setModalNueva(true)}>
+            <IconPlus />
+            Nueva Mascota
+          </button>
+        }
+      />
+
+      <V3Card>
+        <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="w-full max-w-md">
+            <V3Search
+              value={busqueda}
+              onChange={setBusqueda}
+              placeholder="Buscar por nombre de mascota o dueño…"
+            />
+          </div>
+          <div className="flex items-center gap-2">
+            <label htmlFor="v3-filtro-especie" className="shrink-0 text-sm text-slate-500">
+              Especie
+            </label>
+            <select
+              id="v3-filtro-especie"
+              className={`${v3Field} max-w-[12rem]`}
+              value={especieFiltro}
+              onChange={(e) => setEspecieFiltro(e.target.value)}
+            >
+              <option value="todas">Todas las especies</option>
+              {especies.map((e) => (
+                <option key={e} value={e}>
+                  {e}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {loading ? (
+          <p className="text-sm text-slate-500">Cargando mascotas…</p>
+        ) : error ? (
+          <p className="text-sm text-red-600" role="alert">
+            {error}
+          </p>
+        ) : filtrados.length === 0 ? (
+          <V3Empty
+            message={
+              pacientes.length === 0
+                ? "Aún no hay mascotas registradas en esta clínica."
+                : "No hay resultados con los filtros actuales."
+            }
+          />
+        ) : (
+          <div className="overflow-x-auto -mx-5 sm:-mx-6">
+            <table className="min-w-full text-left text-sm">
+              <thead>
+                <tr className="border-b border-slate-100 text-xs font-medium uppercase tracking-wide text-slate-500">
+                  <th className="px-5 py-3 sm:px-6">Mascota</th>
+                  <th className="px-3 py-3">Especie / Raza</th>
+                  <th className="px-3 py-3">Edad</th>
+                  <th className="px-3 py-3">Dueño</th>
+                  <th className="px-3 py-3">Contacto</th>
+                  <th className="px-3 py-3">Estado</th>
+                  <th className="px-5 py-3 sm:px-6 text-right">Acciones</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {filtrados.map((p) => {
+                  const clienteId = clienteIdDePaciente(p);
+                  const dueño = p.clinica_clientes?.nombre_completo || "—";
+                  const tel = p.clinica_clientes?.telefono || "—";
+                  const nacHint = p.fecha_nacimiento ? formatDate(p.fecha_nacimiento) : null;
+                  return (
+                    <tr key={p.id} className="hover:bg-slate-50/80">
+                      <td className="px-5 py-3 sm:px-6">
+                        <div className="flex items-center gap-3">
+                          <V3Avatar name={p.nombre} tone="blue" />
+                          <div className="min-w-0">
+                            <p className="truncate font-medium text-slate-900">
+                              {p.nombre || "—"}
+                              {p.fallecido ? (
+                                <span className="ml-2 rounded-full bg-stone-200 px-2 py-0.5 text-[11px] font-medium text-stone-700">
+                                  fallecido/a
+                                </span>
+                              ) : null}
+                            </p>
+                            {nacHint ? (
+                              <p className="text-xs text-slate-500">Nac. {nacHint}</p>
+                            ) : null}
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-3 py-3 text-slate-700">{especieRaza(p)}</td>
+                      <td className="px-3 py-3 tabular-nums text-slate-700">
+                        {edadAproximada(p.fecha_nacimiento)}
+                      </td>
+                      <td className="px-3 py-3 text-slate-700">
+                        {clienteId && dueño !== "—" ? (
+                          <button
+                            type="button"
+                            className="font-medium text-[#f37021] hover:underline"
+                            onClick={() => verTutor(clienteId)}
+                          >
+                            {dueño}
+                          </button>
+                        ) : (
+                          dueño
+                        )}
+                      </td>
+                      <td className="px-3 py-3 text-slate-600">{tel}</td>
+                      <td className="px-3 py-3">
+                        {p.fallecido ? (
+                          <V3Badge tone="yellow">Fallecido/a</V3Badge>
+                        ) : (
+                          <V3Badge tone="green">Activa</V3Badge>
+                        )}
+                      </td>
+                      <td className="px-5 py-3 sm:px-6">
+                        <div className="flex items-center justify-end gap-1">
+                          <button
+                            type="button"
+                            className={actionIconBtn}
+                            title="Ver ficha"
+                            aria-label={`Ver ${p.nombre || "mascota"}`}
+                            onClick={() => verPaciente(p.id, { editing: false })}
+                          >
+                            <IconEye />
+                          </button>
+                          <button
+                            type="button"
+                            className={actionIconBtn}
+                            title="Editar ficha"
+                            aria-label={`Editar ${p.nombre || "mascota"}`}
+                            onClick={() => verPaciente(p.id, { editing: true })}
+                          >
+                            <IconEdit />
+                          </button>
+                          <button
+                            type="button"
+                            className={actionIconBtn}
+                            title="Ver perfil del tutor"
+                            aria-label={`Ver tutor de ${p.nombre || "mascota"}`}
+                            disabled={!clienteId}
+                            onClick={() => verTutor(clienteId)}
+                          >
+                            <IconUser />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </V3Card>
+
+      <p className="flex items-center gap-1.5 text-xs text-slate-500">
+        <IconPaw className="h-3.5 w-3.5 text-[#f37021]" />
+        {filtrados.length} mascota{filtrados.length === 1 ? "" : "s"} en vista
+        {!loading && pacientes.length !== filtrados.length
+          ? ` · ${pacientes.length} en total`
+          : null}
+      </p>
+
+      <V3Modal
+        open={modalNueva}
+        title="Registrar Nueva Mascota"
+        onClose={() => setModalNueva(false)}
+        footer={
+          <button type="button" className={v3SecondaryBtn} onClick={() => setModalNueva(false)}>
+            Cancelar
+          </button>
+        }
+      >
+        <p className="text-slate-600">
+          Para dar de alta una mascota con su tutor, datos de contacto y vínculo completo, usá la
+          sección{" "}
+          <strong className="font-semibold text-slate-800">Clientes</strong> del panel de la clínica
+          (flujo completo de registro).
+        </p>
+        <p className="mt-3 text-slate-600">
+          Desde aquí solo consultás el listado de mascotas ya activas; no se crea un paciente sin
+          cliente asociado.
+        </p>
+        {typeof onIrClientes === "function" ? (
+          <button
+            type="button"
+            className="mt-4 text-sm font-medium text-[#f37021] hover:underline"
+            onClick={() => {
+              setModalNueva(false);
+              onIrClientes();
+            }}
+          >
+            Ir a Clientes →
+          </button>
+        ) : (
+          <p className="mt-4 text-xs text-slate-500">
+            Abrí la pestaña <span className="font-medium text-slate-700">Clientes</span> en el menú
+            lateral del panel.
+          </p>
+        )}
+      </V3Modal>
+    </div>
+  );
+}

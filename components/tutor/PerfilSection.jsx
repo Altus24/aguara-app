@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { ClinicaLogoMark } from "@/components/clinica/ui";
 import PanelVistaPreferida from "@/components/shared/PanelVistaPreferida";
@@ -81,6 +81,8 @@ export default function PerfilSection({ tutor, onSolicitudesChange, compactHeade
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [editing, setEditing] = useState(() => !tutorPerfilCompleto(tutor));
+  /** Evita que un reload posterior al guardado vuelva a abrir el formulario. */
+  const preferViewAfterSaveRef = useRef(false);
 
   async function loadSolicitudes() {
     const [rows, shares] = await Promise.all([
@@ -94,6 +96,7 @@ export default function PerfilSection({ tutor, onSolicitudesChange, compactHeade
 
   useEffect(() => {
     let cancelled = false;
+    preferViewAfterSaveRef.current = false;
     async function load() {
       try {
         const [profile, clinics, pets, sols, shares] = await Promise.all([
@@ -121,7 +124,12 @@ export default function PerfilSection({ tutor, onSolicitudesChange, compactHeade
           return next;
         });
         setForm(emptyTutorPerfilForm(profile));
-        setEditing(!tutorPerfilCompleto(profile));
+        const completo = tutorPerfilCompleto(profile);
+        if (preferViewAfterSaveRef.current || completo) {
+          setEditing(false);
+        } else {
+          setEditing(true);
+        }
         refreshTutor({ ...tutor, ...profile });
       } catch (err) {
         if (!cancelled) {
@@ -152,6 +160,7 @@ export default function PerfilSection({ tutor, onSolicitudesChange, compactHeade
     try {
       const updated = await actualizarTutor(tutor.id, form);
       setForm(emptyTutorPerfilForm(updated));
+      preferViewAfterSaveRef.current = true;
       refreshTutor({ ...tutor, ...updated, email: tutor.email });
       setMessage("Perfil actualizado.");
       setEditing(false);

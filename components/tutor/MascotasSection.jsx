@@ -330,6 +330,11 @@ export default function MascotasSection({ tutor }) {
                   <span className="min-w-0 flex-1">
                     <span className="block font-semibold text-aguara-ink">
                       {m.nombre}
+                      {m.fallecido ? (
+                        <span className="ml-2 rounded-full bg-stone-200 px-2 py-0.5 text-[11px] font-medium text-stone-700">
+                          fallecido/a
+                        </span>
+                      ) : null}
                       {m.perdida ? (
                         <span className="ml-2 rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-medium text-red-800">
                           perdida

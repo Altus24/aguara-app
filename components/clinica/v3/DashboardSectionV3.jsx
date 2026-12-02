@@ -1,0 +1,355 @@
+"use client";
+
+import { useEffect, useState } from "react";
+
+import {
+  V3Badge,
+  V3Card,
+  V3Empty,
+  V3KpiCard,
+  V3PageHeader,
+} from "@/components/clinica/v3/ui";
+import {
+  IconCalendar,
+  IconDollar,
+  IconPaw,
+  IconTrend,
+  IconUsers,
+} from "@/components/clinica/v3/icons";
+import { formatTime } from "@/components/clinica/ui";
+import {
+  etiquetaEstado,
+  ingresosHoy,
+  listarCitasHoy,
+  listarEspera,
+  listarPacientes,
+  listarPagos,
+  money,
+} from "@/lib/chapitas/clinicaOps";
+import {
+  diasHastaVencimiento,
+  listarProductos,
+  productoProximoVencer,
+  productoStockBajo,
+  stockMinimoDe,
+} from "@/lib/chapitas/clinicas";
+
+function badgeTone(estado) {
+  if (estado === "finalizada") return "green";
+  if (estado === "en_atencion" || estado === "en_espera") return "yellow";
+  if (estado === "confirmada") return "blue";
+  if (estado === "pendiente" || estado === "lista_espera") return "gray";
+  if (estado === "cancelada" || estado === "no_asistio") return "red";
+  return "gray";
+}
+
+function inicioMesISO() {
+  const d = new Date();
+  return new Date(d.getFullYear(), d.getMonth(), 1).toISOString().slice(0, 10);
+}
+
+export default function DashboardSectionV3({ clinicaId, onNavigate }) {
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [pacientesCount, setPacientesCount] = useState(0);
+  const [citas, setCitas] = useState([]);
+  const [espera, setEspera] = useState([]);
+  const [ingresosMes, setIngresosMes] = useState(0);
+  const [ingresosDia, setIngresosDia] = useState(0);
+  const [stockBajo, setStockBajo] = useState([]);
+  const [proximosVencer, setProximosVencer] = useState([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function load() {
+      setLoading(true);
+      setError("");
+      try {
+        const hoy = new Date().toISOString().slice(0, 10);
+        const [pacientes, citasHoy, esperaRows, pagosMes, ingresoDia, productos] =
+          await Promise.all([
+            listarPacientes(clinicaId),
+            listarCitasHoy(clinicaId),
+            listarEspera(clinicaId),
+            listarPagos(clinicaId, { desde: inicioMesISO(), hasta: hoy }),
+            ingresosHoy(clinicaId),
+            listarProductos(clinicaId),
+          ]);
+        if (cancelled) return;
+        setPacientesCount(pacientes.length);
+        setCitas(
+          [...citasHoy].sort((a, b) =>
+            String(a.inicio || a.hora || "").localeCompare(String(b.inicio || b.hora || "")),
+          ),
+        );
+        setEspera(
+          (esperaRows || []).filter(
+            (c) => c.estado === "en_espera" || c.estado === "lista_espera",
+          ),
+        );
+        setIngresosMes(pagosMes.reduce((acc, p) => acc + Number(p.monto || 0), 0));
+        setIngresosDia(ingresoDia);
+        setStockBajo(productos.filter((p) => productoStockBajo(p)).slice(0, 5));
+        setProximosVencer(
+          productos
+            .filter((p) => productoProximoVencer(p))
+            .sort(
+              (a, b) =>
+                (diasHastaVencimiento(a) ?? 9999) - (diasHastaVencimiento(b) ?? 9999),
+            )
+            .slice(0, 5),
+        );
+      } catch (err) {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : "No se pudo cargar el dashboard.");
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, [clinicaId]);
+
+  if (loading) return <p className="text-sm text-slate-500">Cargando dashboard…</p>;
+  if (error) {
+    return (
+      <p className="text-sm text-red-600" role="alert">
+        {error}
+      </p>
+    );
+  }
+
+  const completadas = citas.filter((c) => c.estado === "finalizada").length;
+  const enSala = espera.filter((c) => c.estado === "en_espera").length;
+  const enLista = espera.filter((c) => c.estado === "lista_espera").length;
+
+  return (
+    <div className="space-y-6">
+      <V3PageHeader
+        title="Dashboard"
+        subtitle="Resumen general de la clínica veterinaria"
+        action={
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              title="Mascotas"
+              aria-label="Ir a mascotas"
+              onClick={() => onNavigate("mascotas")}
+              className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-[#f37021] shadow-sm transition hover:border-[#f37021]/40 hover:bg-[#fff4eb]"
+            >
+              <IconPaw className="h-5 w-5" />
+            </button>
+            <button
+              type="button"
+              title="Tutores"
+              aria-label="Ir a tutores"
+              onClick={() => onNavigate("tutores")}
+              className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-sm transition hover:border-slate-300 hover:bg-slate-50 hover:text-[#f37021]"
+            >
+              <IconUsers className="h-5 w-5" />
+            </button>
+          </div>
+        }
+      />
+
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <V3KpiCard
+          tone="blue"
+          label="Mascotas registradas"
+          value={String(pacientesCount)}
+          hint="Activas en la clínica"
+          icon={<IconPaw className="h-5 w-5" />}
+        />
+        <V3KpiCard
+          tone="green"
+          label="Citas hoy"
+          value={String(citas.length)}
+          hint={`${completadas} completadas`}
+          icon={<IconCalendar className="h-5 w-5" />}
+        />
+        <V3KpiCard
+          tone="yellow"
+          label="Lista de espera"
+          value={String(espera.length)}
+          hint={`${enSala} en sala · ${enLista} en lista`}
+          icon={<IconPaw className="h-5 w-5" />}
+        />
+        <V3KpiCard
+          tone="purple"
+          label="Ingresos del mes"
+          value={money(ingresosMes)}
+          hint={`Hoy: ${money(ingresosDia)}`}
+          icon={<IconDollar className="h-5 w-5" />}
+        />
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <V3Card
+          title="Citas de hoy"
+          action={
+            <button
+              type="button"
+              className="text-sm font-medium text-[#f37021] hover:underline"
+              onClick={() => onNavigate("citas")}
+            >
+              Ver todas
+            </button>
+          }
+        >
+          {citas.length === 0 ? (
+            <V3Empty message="No hay citas programadas para hoy." />
+          ) : (
+            <ul className="divide-y divide-slate-100">
+              {citas.slice(0, 6).map((cita) => {
+                const mascota = cita.clinica_pacientes?.nombre || "Paciente";
+                const dueño = cita.clinica_clientes?.nombre_completo || "—";
+                const hora = formatTime(cita.hora || cita.inicio) || "—";
+                return (
+                  <li key={cita.id} className="flex items-center gap-3 py-3">
+                    <span className="grid h-10 w-10 place-items-center rounded-full bg-[#fff4eb] text-[#f37021]">
+                      <IconPaw className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold text-slate-900">{mascota}</p>
+                      <p className="truncate text-xs text-slate-500">{dueño}</p>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-sm font-medium tabular-nums text-slate-700">{hora}</p>
+                      <div className="mt-1 flex justify-end">
+                        <V3Badge tone={badgeTone(cita.estado)}>
+                          {etiquetaEstado(cita.estado)}
+                        </V3Badge>
+                      </div>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </V3Card>
+
+        <V3Card
+          title="Lista de espera"
+          action={
+            <button
+              type="button"
+              className="text-sm font-medium text-[#f37021] hover:underline"
+              onClick={() => onNavigate("citas")}
+            >
+              Gestionar en citas
+            </button>
+          }
+        >
+          {espera.length === 0 ? (
+            <V3Empty message="Nadie en espera ni en lista ahora." />
+          ) : (
+            <ul className="divide-y divide-slate-100">
+              {espera.slice(0, 8).map((cita) => {
+                const mascota = cita.clinica_pacientes?.nombre || "Sin paciente";
+                const dueño = cita.clinica_clientes?.nombre_completo || "—";
+                const hora = formatTime(cita.hora || cita.inicio);
+                return (
+                  <li key={cita.id} className="flex items-center gap-3 py-3">
+                    <span className="grid h-10 w-10 place-items-center rounded-full bg-amber-50 text-amber-700">
+                      <IconPaw className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold text-slate-900">{mascota}</p>
+                      <p className="truncate text-xs text-slate-500">
+                        {dueño}
+                        {hora ? ` · ${hora}` : ""}
+                      </p>
+                    </div>
+                    <V3Badge tone={badgeTone(cita.estado)}>
+                      {etiquetaEstado(cita.estado)}
+                    </V3Badge>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </V3Card>
+      </div>
+
+      <V3Card
+        title="Alertas de inventario"
+        action={
+          <button
+            type="button"
+            className="text-sm font-medium text-[#f37021] hover:underline"
+            onClick={() => onNavigate("inventario")}
+          >
+            Ver inventario
+          </button>
+        }
+      >
+        {stockBajo.length === 0 && proximosVencer.length === 0 ? (
+          <V3Empty message="Sin alertas de stock ni vencimientos." />
+        ) : (
+          <ul className="grid gap-3 sm:grid-cols-2">
+            {stockBajo.map((p) => {
+              const stock = Number(p.stock) || 0;
+              const min = stockMinimoDe(p);
+              const pct = Math.min(100, Math.round((stock / Math.max(min, 1)) * 100));
+              return (
+                <li
+                  key={`stock-${p.id}`}
+                  className="rounded-xl border border-red-100 bg-red-50/70 px-4 py-3"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="text-sm font-semibold text-slate-900">{p.nombre}</p>
+                    <V3Badge tone="red">Bajo stock</V3Badge>
+                  </div>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Stock actual: {stock} {p.unidad || "u"} · Mínimo: {min}
+                  </p>
+                  <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-red-100">
+                    <div
+                      className="h-full rounded-full bg-red-500"
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                </li>
+              );
+            })}
+            {proximosVencer.map((p) => {
+              const dias = diasHastaVencimiento(p);
+              const label =
+                dias == null
+                  ? "Vencimiento"
+                  : dias < 0
+                    ? `Vencido hace ${Math.abs(dias)} d`
+                    : dias === 0
+                      ? "Vence hoy"
+                      : `Vence en ${dias} d`;
+              return (
+                <li
+                  key={`venc-${p.id}`}
+                  className="rounded-xl border border-amber-100 bg-amber-50/70 px-4 py-3"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="text-sm font-semibold text-slate-900">{p.nombre}</p>
+                    <V3Badge tone={dias != null && dias < 0 ? "red" : "yellow"}>
+                      {label}
+                    </V3Badge>
+                  </div>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Stock: {Number(p.stock) || 0} {p.unidad || "u"}
+                  </p>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </V3Card>
+
+      <p className="flex items-center gap-1.5 text-xs text-emerald-600">
+        <IconTrend className="h-3.5 w-3.5" />
+        Datos en vivo de tu clínica Aguará
+      </p>
+    </div>
+  );
+}

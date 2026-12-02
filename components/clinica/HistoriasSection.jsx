@@ -51,7 +51,7 @@ import { proximaFechaDesdeAplicacion, vacunasParaEspecie } from "@/lib/chapitas/
 import { confirmGuardar } from "@/lib/confirmAction";
 import { formatDate } from "@/lib/dateFormat";
 
-export default function HistoriasSection({ clinicaId }) {
+export default function HistoriasSection({ clinicaId, compactHeader = false }) {
   const [consultas, setConsultas] = useState([]);
   const [pacientes, setPacientes] = useState([]);
   const [clientes, setClientes] = useState([]);
@@ -104,12 +104,14 @@ export default function HistoriasSection({ clinicaId }) {
   return (
     <div className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 className="text-lg font-semibold text-aguara-ink">Historias clínicas</h2>
-          <p className="text-sm text-stone-500">
-            Consultas, diagnósticos, vacunas, desparasitaciones y archivos
-          </p>
-        </div>
+        {compactHeader ? null : (
+          <div>
+            <h2 className="text-lg font-semibold text-aguara-ink">Historias clínicas</h2>
+            <p className="text-sm text-stone-500">
+              Consultas, diagnósticos, vacunas, desparasitaciones y archivos
+            </p>
+          </div>
+        )}
         <button type="button" className={primaryBtnClass} onClick={() => setShowForm((v) => !v)}>
           {showForm ? "Cerrar" : "Nueva consulta"}
         </button>

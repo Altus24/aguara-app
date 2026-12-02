@@ -72,6 +72,7 @@ export default function TutorMascotaPerfil() {
   const [fechaNacimiento, setFechaNacimiento] = useState("");
   const [peso, setPeso] = useState("");
   const [castrado, setCastrado] = useState("");
+  const [fallecido, setFallecido] = useState(false);
   const [temperamento, setTemperamento] = useState("");
   const [enfermedad, setEnfermedad] = useState("");
   const [medicacion, setMedicacion] = useState("");
@@ -139,6 +140,7 @@ export default function TutorMascotaPerfil() {
       setFechaNacimiento(data.fecha_nacimiento || "");
       setPeso(data.peso != null ? String(data.peso) : "");
       setCastrado(data.castrado === true ? "si" : data.castrado === false ? "no" : "ns");
+      setFallecido(Boolean(data.fallecido));
       setTemperamento(data.temperamento || "");
       setEnfermedad(data.enfermedad || "");
       setMedicacion(data.medicacion || "");
@@ -209,6 +211,7 @@ export default function TutorMascotaPerfil() {
         clinica_ref_nombre: clinicaRefNombre,
         clinica_ref_direccion: clinicaRefDireccion,
         clinica_ref_telefono: clinicaRefTelefono,
+        fallecido,
       });
       setEditing(false);
       await reload();
@@ -420,6 +423,7 @@ export default function TutorMascotaPerfil() {
     setFechaNacimiento(perfil.fecha_nacimiento || "");
     setPeso(perfil.peso != null ? String(perfil.peso) : "");
     setCastrado(perfil.castrado === true ? "si" : perfil.castrado === false ? "no" : "ns");
+    setFallecido(Boolean(perfil.fallecido));
     setTemperamento(perfil.temperamento || "");
     setEnfermedad(perfil.enfermedad || "");
     setMedicacion(perfil.medicacion || "");
@@ -661,6 +665,20 @@ export default function TutorMascotaPerfil() {
                     className={fieldClass}
                   />
                 </label>
+                <label className="flex items-start gap-3 rounded-xl border border-stone-200 bg-stone-50/70 px-3 py-3 text-sm sm:col-span-2">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 h-4 w-4 rounded border-stone-300 text-aguara-orange focus:ring-aguara-orange"
+                    checked={fallecido}
+                    onChange={(e) => setFallecido(e.target.checked)}
+                  />
+                  <span>
+                    <span className="block font-medium text-stone-800">Fallecido/a</span>
+                    <span className="mt-0.5 block text-xs text-stone-500">
+                      Marcá esta opción si la mascota ya no está. Se verá en su ficha.
+                    </span>
+                  </span>
+                </label>
                 <label className="block text-sm sm:col-span-2">
                   <span className="mb-1 block font-medium text-stone-700">
                     Clínica de cabecera{" "}
@@ -757,6 +775,11 @@ export default function TutorMascotaPerfil() {
               </div>
               <h1 className="mt-1 text-3xl font-semibold tracking-tight text-aguara-ink">
                 {perfil.nombre}
+                {perfil.fallecido ? (
+                  <span className="ml-2 align-middle rounded-full bg-stone-200 px-2.5 py-0.5 text-xs font-semibold text-stone-700">
+                    Fallecido/a
+                  </span>
+                ) : null}
               </h1>
               <p className="mt-2 text-sm text-stone-600">
                 {[perfil.especie, perfil.raza, perfil.sexo].filter(Boolean).join(" · ") ||

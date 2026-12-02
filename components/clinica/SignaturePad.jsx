@@ -6,12 +6,19 @@ import { secondaryBtnClass } from "@/components/clinica/ui";
 
 const PHOTO_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
+const SCALE_MIN = 40;
+const SCALE_MAX = 200;
+const SCALE_STEP = 5;
 
 export default function SignaturePad({ value, onChange, height = 160 }) {
   const canvasRef = useRef(null);
   const fileInputRef = useRef(null);
   const drawing = useRef(false);
+  const imageSourceRef = useRef(null);
+  const scalePctRef = useRef(100);
   const [hasStroke, setHasStroke] = useState(Boolean(value));
+  const [imageSource, setImageSource] = useState(null);
+  const [scalePct, setScalePct] = useState(100);
   const [uploadError, setUploadError] = useState("");
   const inputId = useId();
 
@@ -32,21 +39,24 @@ export default function SignaturePad({ value, onChange, height = 160 }) {
     return { canvas, ctx, width };
   }
 
-  function paintImage(src) {
+  function paintImage(src, scalePercent = 100, { emitChange = true } = {}) {
     const setup = setupCanvas();
     if (!setup) return;
     const { ctx, width } = setup;
     const img = new Image();
     img.onload = () => {
-      const scale = Math.min(width / img.width, height / img.height, 1);
+      const fit = Math.min(width / img.width, height / img.height);
+      const scale = fit * (scalePercent / 100);
       const dw = img.width * scale;
       const dh = img.height * scale;
       const dx = (width - dw) / 2;
       const dy = (height - dh) / 2;
       ctx.drawImage(img, dx, dy, dw, dh);
       setHasStroke(true);
-      const dataUrl = canvasRef.current.toDataURL("image/png");
-      onChange?.(dataUrl);
+      if (emitChange) {
+        const dataUrl = canvasRef.current.toDataURL("image/png");
+        onChange?.(dataUrl);
+      }
     };
     img.onerror = () => {
       setUploadError("No se pudo leer la imagen de la firma.");
@@ -55,24 +65,35 @@ export default function SignaturePad({ value, onChange, height = 160 }) {
   }
 
   useEffect(() => {
+    imageSourceRef.current = imageSource;
+  }, [imageSource]);
+
+  useEffect(() => {
+    scalePctRef.current = scalePct;
+  }, [scalePct]);
+
+  useEffect(() => {
     const setup = setupCanvas();
     if (!setup) return;
     if (value) {
-      const img = new Image();
-      img.onload = () => {
-        const { ctx, width } = setup;
-        const scale = Math.min(width / img.width, height / img.height, 1);
-        const dw = img.width * scale;
-        const dh = img.height * scale;
-        const dx = (width - dw) / 2;
-        const dy = (height - dh) / 2;
-        ctx.drawImage(img, dx, dy, dw, dh);
-        setHasStroke(true);
-      };
-      img.src = value;
+      // Valor inicial: tratarlo como imagen ajustable.
+      imageSourceRef.current = value;
+      setImageSource(value);
+      scalePctRef.current = 100;
+      setScalePct(100);
+      paintImage(value, 100, { emitChange: false });
+      setHasStroke(true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- redraw on size only; value applied once on mount
   }, [height]);
+
+  function applyScale(nextPct) {
+    const clamped = Math.min(SCALE_MAX, Math.max(SCALE_MIN, nextPct));
+    setScalePct(clamped);
+    scalePctRef.current = clamped;
+    const src = imageSourceRef.current;
+    if (src) paintImage(src, clamped, { emitChange: true });
+  }
 
   function pointFromEvent(event) {
     const canvas = canvasRef.current;
@@ -85,6 +106,14 @@ export default function SignaturePad({ value, onChange, height = 160 }) {
   }
 
   function start(event) {
+    // Si hay imagen cargada, el dibujo manual la reemplaza.
+    if (imageSourceRef.current) {
+      imageSourceRef.current = null;
+      setImageSource(null);
+      setScalePct(100);
+      scalePctRef.current = 100;
+      setupCanvas();
+    }
     event.preventDefault();
     drawing.current = true;
     const ctx = canvasRef.current.getContext("2d");
@@ -114,6 +143,10 @@ export default function SignaturePad({ value, onChange, height = 160 }) {
     setupCanvas();
     setHasStroke(false);
     setUploadError("");
+    setImageSource(null);
+    imageSourceRef.current = null;
+    setScalePct(100);
+    scalePctRef.current = 100;
     if (fileInputRef.current) fileInputRef.current.value = "";
     onChange?.("");
   }
@@ -139,7 +172,11 @@ export default function SignaturePad({ value, onChange, height = 160 }) {
         setUploadError("No se pudo leer el archivo.");
         return;
       }
-      paintImage(result);
+      imageSourceRef.current = result;
+      setImageSource(result);
+      setScalePct(100);
+      scalePctRef.current = 100;
+      paintImage(result, 100, { emitChange: true });
     };
     reader.onerror = () => {
       setUploadError("No se pudo leer el archivo.");
@@ -163,10 +200,53 @@ export default function SignaturePad({ value, onChange, height = 160 }) {
           onTouchEnd={end}
         />
       </div>
+      {imageSource ? (
+        <div className="rounded-xl border border-stone-200 bg-stone-50 px-3 py-2.5">
+          <div className="mb-1.5 flex items-center justify-between gap-2">
+            <p className="text-xs font-medium text-stone-700">Tamaño de la firma</p>
+            <span className="tabular-nums text-xs text-stone-500">{scalePct}%</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              className={`${secondaryBtnClass} !px-2.5 !py-1 text-sm`}
+              aria-label="Achicar firma"
+              onClick={() => applyScale(scalePct - SCALE_STEP)}
+              disabled={scalePct <= SCALE_MIN}
+            >
+              −
+            </button>
+            <input
+              type="range"
+              min={SCALE_MIN}
+              max={SCALE_MAX}
+              step={SCALE_STEP}
+              value={scalePct}
+              onChange={(e) => applyScale(Number(e.target.value))}
+              className="h-2 w-full accent-aguara-ink"
+              aria-label="Ajustar tamaño de la firma"
+            />
+            <button
+              type="button"
+              className={`${secondaryBtnClass} !px-2.5 !py-1 text-sm`}
+              aria-label="Agrandar firma"
+              onClick={() => applyScale(scalePct + SCALE_STEP)}
+              disabled={scalePct >= SCALE_MAX}
+            >
+              +
+            </button>
+          </div>
+          <p className="mt-1.5 text-[11px] text-stone-500">
+            Agrandá o achicá la imagen para que se vea bien en la receta.
+          </p>
+        </div>
+      ) : null}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-stone-500">
           {hasStroke
-            ? "Firma lista (dibujada o subida)"
+            ? imageSource
+              ? "Firma lista — ajustá el tamaño si hace falta"
+              : "Firma lista (dibujada o subida)"
             : "Dibujá la firma o subí una imagen PNG/JPG/WebP"}
         </p>
         <div className="flex flex-wrap gap-2">
