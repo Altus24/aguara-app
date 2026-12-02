@@ -21,6 +21,8 @@ const emptyForm = {
   password: "",
   telefono: "",
   direccion: "",
+  sin_local_comercial: false,
+  zonas_cobertura: [],
   ciudad: "",
   provincia: provinciaPorDefecto(),
   descripcion: "",
@@ -56,11 +58,27 @@ export default function ClinicaRegistro() {
             ...prev,
             provincia: value,
             ciudad: nextCiudades.includes(prev.ciudad) ? prev.ciudad : "",
+            zonas_cobertura: (prev.zonas_cobertura || []).filter((z) =>
+              nextCiudades.includes(z),
+            ),
           };
         }
         return { ...prev, [key]: value };
       });
     };
+  }
+
+  function toggleZona(departamento) {
+    setForm((prev) => {
+      const current = prev.zonas_cobertura || [];
+      const exists = current.includes(departamento);
+      return {
+        ...prev,
+        zonas_cobertura: exists
+          ? current.filter((z) => z !== departamento)
+          : [...current, departamento],
+      };
+    });
   }
 
   async function handleSubmit(event) {
@@ -164,39 +182,98 @@ export default function ClinicaRegistro() {
           />
         </div>
         <div>
-          <label htmlFor="reg-direccion" className="mb-1 block text-sm font-medium text-stone-800">
-            Dirección
+          <label className="flex items-start gap-2 text-sm text-stone-800">
+            <input
+              type="checkbox"
+              className="mt-1"
+              checked={form.sin_local_comercial}
+              onChange={(e) =>
+                setForm((prev) => ({
+                  ...prev,
+                  sin_local_comercial: e.target.checked,
+                  direccion: e.target.checked ? "" : prev.direccion,
+                  zonas_cobertura: e.target.checked
+                    ? prev.ciudad
+                      ? [prev.ciudad]
+                      : prev.zonas_cobertura || []
+                    : [],
+                  ciudad: e.target.checked ? "" : prev.ciudad,
+                }))
+              }
+            />
+            <span>
+              <span className="font-medium">Sin local comercial</span>
+              <span className="mt-0.5 block text-xs text-stone-500">
+                Para servicio a domicilio. No se pide dirección; los departamentos son las zonas
+                de cobertura.
+              </span>
+            </span>
           </label>
-          <input
-            id="reg-direccion"
-            required
-            value={form.direccion}
-            onChange={updateField("direccion")}
-            className={fieldClass}
-          />
         </div>
-        <div className="grid gap-4 sm:grid-cols-2">
+        {!form.sin_local_comercial ? (
           <div>
-            <label
-              htmlFor="reg-provincia"
-              className="mb-1 block text-sm font-medium text-stone-800"
-            >
-              Provincia
+            <label htmlFor="reg-direccion" className="mb-1 block text-sm font-medium text-stone-800">
+              Dirección
             </label>
-            <select
-              id="reg-provincia"
+            <input
+              id="reg-direccion"
               required
-              value={form.provincia}
-              onChange={updateField("provincia")}
+              value={form.direccion}
+              onChange={updateField("direccion")}
               className={fieldClass}
-            >
-              {provincias.map((p) => (
-                <option key={p} value={p}>
-                  {p}
-                </option>
-              ))}
-            </select>
+            />
           </div>
+        ) : null}
+        <div>
+          <label
+            htmlFor="reg-provincia"
+            className="mb-1 block text-sm font-medium text-stone-800"
+          >
+            Provincia
+          </label>
+          <select
+            id="reg-provincia"
+            required
+            value={form.provincia}
+            onChange={updateField("provincia")}
+            className={fieldClass}
+          >
+            {provincias.map((p) => (
+              <option key={p} value={p}>
+                {p}
+              </option>
+            ))}
+          </select>
+        </div>
+        {form.sin_local_comercial ? (
+          <div>
+            <p className="mb-1 text-sm font-medium text-stone-800">Zonas de cobertura</p>
+            <p className="mb-2 text-xs text-stone-500">
+              Marcá los departamentos donde ofrecés atención a domicilio.
+            </p>
+            <div className="grid max-h-56 gap-2 overflow-y-auto rounded-xl border border-stone-200 bg-stone-50 p-3 sm:grid-cols-2">
+              {ciudades.map((departamento) => {
+                const checked = (form.zonas_cobertura || []).includes(departamento);
+                return (
+                  <label
+                    key={departamento}
+                    className="flex items-center gap-2 text-sm text-stone-800"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggleZona(departamento)}
+                    />
+                    {departamento}
+                  </label>
+                );
+              })}
+            </div>
+            {!form.zonas_cobertura?.length ? (
+              <p className="mt-1.5 text-xs text-amber-800">Elegí al menos un departamento.</p>
+            ) : null}
+          </div>
+        ) : (
           <div>
             <label htmlFor="reg-ciudad" className="mb-1 block text-sm font-medium text-stone-800">
               Ciudad / departamento
@@ -217,7 +294,7 @@ export default function ClinicaRegistro() {
               ))}
             </select>
           </div>
-        </div>
+        )}
         <div>
           <label
             htmlFor="reg-descripcion"

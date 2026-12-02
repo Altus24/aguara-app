@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { ClinicaLogoMark } from "@/components/clinica/ui";
+import PanelVistaPreferida from "@/components/shared/PanelVistaPreferida";
+import ReadField from "@/components/shared/ReadField";
 import {
   Field,
   cardClass,
@@ -16,6 +18,7 @@ import { confirmAccion, confirmGuardar } from "@/lib/confirmAction";
 import {
   ANTICIPACION_OPTS,
   CANAL_OPTS,
+  componerDireccion,
   emptyTutorPerfilForm,
   pedirPermisoNotificacionesMobile,
 } from "@/lib/chapitas/tutorPerfilPrefs";
@@ -51,7 +54,19 @@ function toggleInList(list, id) {
   return list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
 }
 
-export default function PerfilSection({ tutor, onSolicitudesChange }) {
+function tutorPerfilCompleto(tutor) {
+  return Boolean(
+    String(tutor?.nombre_completo || "").trim() && String(tutor?.telefono || "").trim(),
+  );
+}
+
+function labelsFromOpts(ids, opts) {
+  const set = new Set(Array.isArray(ids) ? ids : []);
+  const labels = opts.filter((o) => set.has(o.id)).map((o) => o.label);
+  return labels.length ? labels.join(" · ") : "—";
+}
+
+export default function PerfilSection({ tutor, onSolicitudesChange, compactHeader = false }) {
   const { refreshTutor } = useTutorAuth();
   const [clinicas, setClinicas] = useState([]);
   const [tieneChapita, setTieneChapita] = useState(true);
@@ -65,6 +80,7 @@ export default function PerfilSection({ tutor, onSolicitudesChange }) {
   const [resolvingId, setResolvingId] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [editing, setEditing] = useState(() => !tutorPerfilCompleto(tutor));
 
   async function loadSolicitudes() {
     const [rows, shares] = await Promise.all([
@@ -105,6 +121,7 @@ export default function PerfilSection({ tutor, onSolicitudesChange }) {
           return next;
         });
         setForm(emptyTutorPerfilForm(profile));
+        setEditing(!tutorPerfilCompleto(profile));
         refreshTutor({ ...tutor, ...profile });
       } catch (err) {
         if (!cancelled) {
@@ -119,6 +136,13 @@ export default function PerfilSection({ tutor, onSolicitudesChange }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tutor.id]);
 
+  function cancelEdit() {
+    setForm(emptyTutorPerfilForm(tutor));
+    setError("");
+    setMessage("");
+    setEditing(false);
+  }
+
   async function handleSubmit(event) {
     event.preventDefault();
     if (!(await confirmGuardar("el perfil del tutor"))) return;
@@ -130,6 +154,7 @@ export default function PerfilSection({ tutor, onSolicitudesChange }) {
       setForm(emptyTutorPerfilForm(updated));
       refreshTutor({ ...tutor, ...updated, email: tutor.email });
       setMessage("Perfil actualizado.");
+      setEditing(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo guardar.");
     } finally {
@@ -187,12 +212,14 @@ export default function PerfilSection({ tutor, onSolicitudesChange }) {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h2 className="text-lg font-semibold text-aguara-ink">Perfil / Datos</h2>
-        <p className="text-sm text-stone-500">
-          Datos personales, dirección detallada, notificaciones y recordatorios
-        </p>
-      </div>
+      {compactHeader ? null : (
+        <div>
+          <h2 className="text-lg font-semibold text-aguara-ink">Perfil / Datos</h2>
+          <p className="text-sm text-stone-500">
+            Datos personales, dirección detallada, notificaciones y recordatorios
+          </p>
+        </div>
+      )}
 
       {compartir.length > 0 ? (
         <div className="space-y-3">
@@ -382,222 +409,83 @@ export default function PerfilSection({ tutor, onSolicitudesChange }) {
         </div>
       ) : null}
 
-      <form onSubmit={handleSubmit} className={`${cardClass} space-y-5`}>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Nombre completo" id="tu-nombre">
-            <input
-              id="tu-nombre"
-              required
-              className={fieldClass}
-              value={form.nombre_completo}
-              onChange={(e) => setForm((f) => ({ ...f, nombre_completo: e.target.value }))}
-            />
-          </Field>
-          <Field label="Email" id="tu-email">
-            <input
-              id="tu-email"
-              disabled
-              className={`${fieldClass} bg-stone-50 text-stone-500`}
-              value={tutor.email}
-            />
-          </Field>
-          <Field label="Teléfono" id="tu-tel">
-            <input
-              id="tu-tel"
-              required
-              className={fieldClass}
-              value={form.telefono}
-              onChange={(e) => setForm((f) => ({ ...f, telefono: e.target.value }))}
-            />
-          </Field>
-          <Field label="Teléfono secundario" id="tu-tel2">
-            <input
-              id="tu-tel2"
-              className={fieldClass}
-              value={form.telefono_secundario}
-              onChange={(e) => setForm((f) => ({ ...f, telefono_secundario: e.target.value }))}
-            />
-          </Field>
-          <Field label="DNI" id="tu-dni">
-            <input
-              id="tu-dni"
-              inputMode="numeric"
-              autoComplete="off"
-              className={fieldClass}
-              value={form.dni}
-              onChange={(e) => setForm((f) => ({ ...f, dni: e.target.value }))}
-            />
-          </Field>
-        </div>
+      <PanelVistaPreferida audience="tutor" audienceId={tutor.id} />
 
-        <div className="space-y-3 border-t border-stone-100 pt-4">
-          <h3 className="text-sm font-semibold text-aguara-ink">Dirección</h3>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Calle" id="tu-calle">
-              <input
-                id="tu-calle"
-                className={fieldClass}
-                value={form.calle}
-                onChange={(e) => setForm((f) => ({ ...f, calle: e.target.value }))}
-                placeholder="Ej. Av. San Martín"
-              />
-            </Field>
-            <Field label="Numeración" id="tu-num">
-              <input
-                id="tu-num"
-                className={fieldClass}
-                value={form.numeracion}
-                onChange={(e) => setForm((f) => ({ ...f, numeracion: e.target.value }))}
-                placeholder="Ej. 1234"
-              />
-            </Field>
-            <Field label="Casa o edificio" id="tu-vivienda">
-              <select
-                id="tu-vivienda"
-                className={fieldClass}
-                value={form.tipo_vivienda}
-                onChange={(e) => setForm((f) => ({ ...f, tipo_vivienda: e.target.value }))}
-              >
-                <option value="">Seleccionar…</option>
-                <option value="casa">Casa</option>
-                <option value="edificio">Edificio</option>
-              </select>
-            </Field>
-            <Field label="Piso / departamento" id="tu-piso">
-              <input
-                id="tu-piso"
-                className={fieldClass}
-                value={form.piso_depto}
-                onChange={(e) => setForm((f) => ({ ...f, piso_depto: e.target.value }))}
-                placeholder={form.tipo_vivienda === "edificio" ? "Ej. 3° B" : "Opcional"}
-              />
-            </Field>
-            <Field label="Localidad" id="tu-localidad">
-              <input
-                id="tu-localidad"
-                className={fieldClass}
-                value={form.localidad}
-                onChange={(e) => setForm((f) => ({ ...f, localidad: e.target.value }))}
-                placeholder="Ej. Godoy Cruz"
-              />
-            </Field>
-            <Field label="Provincia" id="tu-provincia">
-              <input
-                id="tu-provincia"
-                className={fieldClass}
-                value={form.provincia}
-                onChange={(e) => setForm((f) => ({ ...f, provincia: e.target.value }))}
-                placeholder="Ej. Mendoza"
-              />
-            </Field>
-            <Field label="Link de ubicación (Google Maps)" id="tu-maps" className="sm:col-span-2">
-              <input
-                id="tu-maps"
-                type="url"
-                className={fieldClass}
-                value={form.maps_url}
-                onChange={(e) => setForm((f) => ({ ...f, maps_url: e.target.value }))}
-                placeholder="https://maps.google.com/… (pegar enlace de Maps)"
-              />
-            </Field>
+      {!editing ? (
+        <div className={`${cardClass} space-y-4`}>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h3 className="font-semibold text-aguara-ink">Tus datos</h3>
+              <p className="mt-1 text-sm text-stone-500">
+                Información actual. Tocá Editar para modificarla.
+              </p>
+            </div>
+            <button type="button" className={secondaryBtnClass} onClick={() => setEditing(true)}>
+              Editar
+            </button>
           </div>
-        </div>
 
-        <div className="space-y-3 border-t border-stone-100 pt-4">
-          <h3 className="text-sm font-semibold text-aguara-ink">Notificaciones</h3>
-          <label className="flex items-start gap-3 rounded-xl border border-stone-200 bg-stone-50/60 p-3 text-sm text-aguara-ink">
-            <input
-              type="checkbox"
-              className="mt-0.5"
-              checked={form.notif_push_mobile}
-              disabled={enablingNotif}
-              onChange={(e) => handleToggleNotifMobile(e.target.checked)}
-            />
-              <span>
-              <span className="font-medium">Activar notificaciones push</span>
-              <span className="mt-0.5 block text-stone-500">
-                Avisos con sonido aunque la app esté cerrada (turnos, escaneos, recordatorios).
-                En iPhone hace falta instalar Aguará en Inicio.
-                {enablingNotif ? " Activando…" : ""}
-              </span>
-            </span>
-          </label>
-        </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <ReadField label="Nombre completo" value={tutor.nombre_completo} />
+            <ReadField label="Email" value={tutor.email} />
+            <ReadField label="Teléfono" value={tutor.telefono} />
+            <ReadField label="Teléfono secundario" value={tutor.telefono_secundario} />
+            <ReadField label="DNI" value={tutor.dni} />
+          </div>
 
-        <div className="space-y-3 border-t border-stone-100 pt-4">
-          <h3 className="text-sm font-semibold text-aguara-ink">Recordatorios</h3>
-          <p className="text-sm text-stone-500">
-            Elegí cuánto antes avisarte y por qué canales (podés marcar varios).
-          </p>
-          <fieldset>
-            <legend className="mb-2 text-sm font-medium text-aguara-ink">Anticipación</legend>
-            <div className="grid gap-2 sm:grid-cols-2">
-              {ANTICIPACION_OPTS.map((opt) => (
-                <label
-                  key={opt.id}
-                  className="flex items-center gap-2 rounded-lg border border-stone-200 px-3 py-2 text-sm text-aguara-ink"
-                >
-                  <input
-                    type="checkbox"
-                    checked={form.recordatorio_anticipacion.includes(opt.id)}
-                    onChange={() =>
-                      setForm((f) => ({
-                        ...f,
-                        recordatorio_anticipacion: toggleInList(f.recordatorio_anticipacion, opt.id),
-                      }))
-                    }
-                  />
-                  {opt.label}
-                </label>
-              ))}
+          <div className="space-y-3 border-t border-stone-100 pt-4">
+            <h3 className="text-sm font-semibold text-aguara-ink">Dirección</h3>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <ReadField
+                label="Dirección"
+                value={componerDireccion(tutor) || tutor.direccion}
+                className="sm:col-span-2"
+              />
+              <ReadField label="Google Maps" className="sm:col-span-2">
+                {tutor.maps_url ? (
+                  <a
+                    href={tutor.maps_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="break-all text-sm text-aguara-orange underline-offset-2 hover:underline"
+                  >
+                    {tutor.maps_url}
+                  </a>
+                ) : (
+                  <p className="text-sm text-aguara-ink">—</p>
+                )}
+              </ReadField>
             </div>
-          </fieldset>
-          <fieldset>
-            <legend className="mb-2 text-sm font-medium text-aguara-ink">Canales</legend>
-            <div className="grid gap-2 sm:grid-cols-1">
-              {CANAL_OPTS.map((opt) => (
-                <label
-                  key={opt.id}
-                  className="flex items-center gap-2 rounded-lg border border-stone-200 px-3 py-2 text-sm text-aguara-ink"
-                >
-                  <input
-                    type="checkbox"
-                    checked={form.recordatorio_canales.includes(opt.id)}
-                    onChange={() =>
-                      setForm((f) => ({
-                        ...f,
-                        recordatorio_canales: toggleInList(f.recordatorio_canales, opt.id),
-                      }))
-                    }
-                  />
-                  {opt.label}
-                </label>
-              ))}
-            </div>
-          </fieldset>
-        </div>
+          </div>
 
-        <div className="border-t border-stone-100 pt-4">
-          <Field label="Sucursal de preferencia" id="tu-suc">
-            <select
-              id="tu-suc"
-              className={fieldClass}
-              value={form.clinica_preferida_id}
-              onChange={(e) => setForm((f) => ({ ...f, clinica_preferida_id: e.target.value }))}
-            >
-              <option value="">Sin preferencia</option>
-              {clinicas.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.nombre}
-                  {c.ciudad ? ` · ${c.ciudad}` : ""}
-                </option>
-              ))}
-            </select>
+          <div className="space-y-3 border-t border-stone-100 pt-4">
+            <h3 className="text-sm font-semibold text-aguara-ink">Notificaciones y recordatorios</h3>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <ReadField
+                label="Push en el celular"
+                value={tutor.notif_push_mobile ? "Activadas" : "Desactivadas"}
+              />
+              <ReadField
+                label="Anticipación"
+                value={labelsFromOpts(tutor.recordatorio_anticipacion, ANTICIPACION_OPTS)}
+              />
+              <ReadField
+                label="Canales"
+                value={labelsFromOpts(tutor.recordatorio_canales, CANAL_OPTS)}
+                className="sm:col-span-2"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-3 border-t border-stone-100 pt-4">
+            <h3 className="text-sm font-semibold text-aguara-ink">Sucursal de preferencia</h3>
             {(() => {
-              const preferida = clinicas.find((c) => c.id === form.clinica_preferida_id);
-              if (!preferida) return null;
+              const preferida = clinicas.find((c) => c.id === tutor.clinica_preferida_id);
+              if (!preferida) {
+                return <p className="text-sm text-stone-500">Sin preferencia</p>;
+              }
               return (
-                <div className="mt-2 flex items-center gap-3 rounded-xl border border-stone-200 bg-stone-50/80 px-3 py-2">
+                <div className="flex items-center gap-3 rounded-xl border border-stone-200 bg-stone-50/80 px-3 py-2">
                   <ClinicaLogoMark
                     logoUrl={preferida.logo_url}
                     nombre={preferida.nombre}
@@ -612,15 +500,280 @@ export default function PerfilSection({ tutor, onSolicitudesChange }) {
                 </div>
               );
             })()}
-          </Field>
+          </div>
         </div>
+      ) : (
+        <form onSubmit={handleSubmit} className={`${cardClass} space-y-5`}>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h3 className="font-semibold text-aguara-ink">Editar perfil</h3>
+              <p className="mt-1 text-sm text-stone-500">Modificá los datos y guardá los cambios.</p>
+            </div>
+            {tutorPerfilCompleto(tutor) ? (
+              <button
+                type="button"
+                className={secondaryBtnClass}
+                onClick={cancelEdit}
+                disabled={saving}
+              >
+                Cancelar
+              </button>
+            ) : null}
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Nombre completo" id="tu-nombre">
+              <input
+                id="tu-nombre"
+                required
+                className={fieldClass}
+                value={form.nombre_completo}
+                onChange={(e) => setForm((f) => ({ ...f, nombre_completo: e.target.value }))}
+              />
+            </Field>
+            <Field label="Email" id="tu-email">
+              <input
+                id="tu-email"
+                disabled
+                className={`${fieldClass} bg-stone-50 text-stone-500`}
+                value={tutor.email}
+              />
+            </Field>
+            <Field label="Teléfono" id="tu-tel">
+              <input
+                id="tu-tel"
+                required
+                className={fieldClass}
+                value={form.telefono}
+                onChange={(e) => setForm((f) => ({ ...f, telefono: e.target.value }))}
+              />
+            </Field>
+            <Field label="Teléfono secundario" id="tu-tel2">
+              <input
+                id="tu-tel2"
+                className={fieldClass}
+                value={form.telefono_secundario}
+                onChange={(e) => setForm((f) => ({ ...f, telefono_secundario: e.target.value }))}
+              />
+            </Field>
+            <Field label="DNI" id="tu-dni">
+              <input
+                id="tu-dni"
+                inputMode="numeric"
+                autoComplete="off"
+                className={fieldClass}
+                value={form.dni}
+                onChange={(e) => setForm((f) => ({ ...f, dni: e.target.value }))}
+              />
+            </Field>
+          </div>
 
-        {error ? <p className="text-sm text-red-700">{error}</p> : null}
-        {message ? <p className="text-sm text-emerald-700">{message}</p> : null}
-        <button type="submit" disabled={saving} className={primaryBtnClass}>
-          {saving ? "Guardando…" : "Guardar perfil"}
-        </button>
-      </form>
+          <div className="space-y-3 border-t border-stone-100 pt-4">
+            <h3 className="text-sm font-semibold text-aguara-ink">Dirección</h3>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Calle" id="tu-calle">
+                <input
+                  id="tu-calle"
+                  className={fieldClass}
+                  value={form.calle}
+                  onChange={(e) => setForm((f) => ({ ...f, calle: e.target.value }))}
+                  placeholder="Ej. Av. San Martín"
+                />
+              </Field>
+              <Field label="Numeración" id="tu-num">
+                <input
+                  id="tu-num"
+                  className={fieldClass}
+                  value={form.numeracion}
+                  onChange={(e) => setForm((f) => ({ ...f, numeracion: e.target.value }))}
+                  placeholder="Ej. 1234"
+                />
+              </Field>
+              <Field label="Casa o edificio" id="tu-vivienda">
+                <select
+                  id="tu-vivienda"
+                  className={fieldClass}
+                  value={form.tipo_vivienda}
+                  onChange={(e) => setForm((f) => ({ ...f, tipo_vivienda: e.target.value }))}
+                >
+                  <option value="">Seleccionar…</option>
+                  <option value="casa">Casa</option>
+                  <option value="edificio">Edificio</option>
+                </select>
+              </Field>
+              <Field label="Piso / departamento" id="tu-piso">
+                <input
+                  id="tu-piso"
+                  className={fieldClass}
+                  value={form.piso_depto}
+                  onChange={(e) => setForm((f) => ({ ...f, piso_depto: e.target.value }))}
+                  placeholder={form.tipo_vivienda === "edificio" ? "Ej. 3° B" : "Opcional"}
+                />
+              </Field>
+              <Field label="Localidad" id="tu-localidad">
+                <input
+                  id="tu-localidad"
+                  className={fieldClass}
+                  value={form.localidad}
+                  onChange={(e) => setForm((f) => ({ ...f, localidad: e.target.value }))}
+                  placeholder="Ej. Godoy Cruz"
+                />
+              </Field>
+              <Field label="Provincia" id="tu-provincia">
+                <input
+                  id="tu-provincia"
+                  className={fieldClass}
+                  value={form.provincia}
+                  onChange={(e) => setForm((f) => ({ ...f, provincia: e.target.value }))}
+                  placeholder="Ej. Mendoza"
+                />
+              </Field>
+              <Field label="Link de ubicación (Google Maps)" id="tu-maps" className="sm:col-span-2">
+                <input
+                  id="tu-maps"
+                  type="url"
+                  className={fieldClass}
+                  value={form.maps_url}
+                  onChange={(e) => setForm((f) => ({ ...f, maps_url: e.target.value }))}
+                  placeholder="https://maps.google.com/… (pegar enlace de Maps)"
+                />
+              </Field>
+            </div>
+          </div>
+
+          <div className="space-y-3 border-t border-stone-100 pt-4">
+            <h3 className="text-sm font-semibold text-aguara-ink">Notificaciones</h3>
+            <label className="flex items-start gap-3 rounded-xl border border-stone-200 bg-stone-50/60 p-3 text-sm text-aguara-ink">
+              <input
+                type="checkbox"
+                className="mt-0.5"
+                checked={form.notif_push_mobile}
+                disabled={enablingNotif}
+                onChange={(e) => handleToggleNotifMobile(e.target.checked)}
+              />
+              <span>
+                <span className="font-medium">Activar notificaciones push</span>
+                <span className="mt-0.5 block text-stone-500">
+                  Avisos con sonido aunque la app esté cerrada (turnos, escaneos, recordatorios).
+                  En iPhone hace falta instalar Aguará en Inicio.
+                  {enablingNotif ? " Activando…" : ""}
+                </span>
+              </span>
+            </label>
+          </div>
+
+          <div className="space-y-3 border-t border-stone-100 pt-4">
+            <h3 className="text-sm font-semibold text-aguara-ink">Recordatorios</h3>
+            <p className="text-sm text-stone-500">
+              Elegí cuánto antes avisarte y por qué canales (podés marcar varios).
+            </p>
+            <fieldset>
+              <legend className="mb-2 text-sm font-medium text-aguara-ink">Anticipación</legend>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {ANTICIPACION_OPTS.map((opt) => (
+                  <label
+                    key={opt.id}
+                    className="flex items-center gap-2 rounded-lg border border-stone-200 px-3 py-2 text-sm text-aguara-ink"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={form.recordatorio_anticipacion.includes(opt.id)}
+                      onChange={() =>
+                        setForm((f) => ({
+                          ...f,
+                          recordatorio_anticipacion: toggleInList(
+                            f.recordatorio_anticipacion,
+                            opt.id,
+                          ),
+                        }))
+                      }
+                    />
+                    {opt.label}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend className="mb-2 text-sm font-medium text-aguara-ink">Canales</legend>
+              <div className="grid gap-2 sm:grid-cols-1">
+                {CANAL_OPTS.map((opt) => (
+                  <label
+                    key={opt.id}
+                    className="flex items-center gap-2 rounded-lg border border-stone-200 px-3 py-2 text-sm text-aguara-ink"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={form.recordatorio_canales.includes(opt.id)}
+                      onChange={() =>
+                        setForm((f) => ({
+                          ...f,
+                          recordatorio_canales: toggleInList(f.recordatorio_canales, opt.id),
+                        }))
+                      }
+                    />
+                    {opt.label}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          </div>
+
+          <div className="border-t border-stone-100 pt-4">
+            <Field label="Sucursal de preferencia" id="tu-suc">
+              <select
+                id="tu-suc"
+                className={fieldClass}
+                value={form.clinica_preferida_id}
+                onChange={(e) => setForm((f) => ({ ...f, clinica_preferida_id: e.target.value }))}
+              >
+                <option value="">Sin preferencia</option>
+                {clinicas.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nombre}
+                    {c.ciudad ? ` · ${c.ciudad}` : ""}
+                  </option>
+                ))}
+              </select>
+              {(() => {
+                const preferida = clinicas.find((c) => c.id === form.clinica_preferida_id);
+                if (!preferida) return null;
+                return (
+                  <div className="mt-2 flex items-center gap-3 rounded-xl border border-stone-200 bg-stone-50/80 px-3 py-2">
+                    <ClinicaLogoMark
+                      logoUrl={preferida.logo_url}
+                      nombre={preferida.nombre}
+                      size={40}
+                    />
+                    <div className="min-w-0 text-sm">
+                      <p className="font-medium text-aguara-ink">{preferida.nombre}</p>
+                      {preferida.ciudad ? (
+                        <p className="text-stone-500">{preferida.ciudad}</p>
+                      ) : null}
+                    </div>
+                  </div>
+                );
+              })()}
+            </Field>
+          </div>
+
+          {error ? <p className="text-sm text-red-700">{error}</p> : null}
+          {message ? <p className="text-sm text-emerald-700">{message}</p> : null}
+          <div className="flex flex-wrap gap-2">
+            <button type="submit" disabled={saving} className={primaryBtnClass}>
+              {saving ? "Guardando…" : "Guardar perfil"}
+            </button>
+            {tutorPerfilCompleto(tutor) ? (
+              <button
+                type="button"
+                className={secondaryBtnClass}
+                onClick={cancelEdit}
+                disabled={saving}
+              >
+                Cancelar
+              </button>
+            ) : null}
+          </div>
+        </form>
+      )}
     </div>
   );
 }

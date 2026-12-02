@@ -11,6 +11,7 @@ import {
   primaryBtnClass,
   secondaryBtnClass,
 } from "@/components/clinica/ui";
+import ReadField from "@/components/shared/ReadField";
 import { confirmGuardar } from "@/lib/confirmAction";
 import { actualizarClinica } from "@/lib/chapitas/clinicas";
 import {
@@ -27,15 +28,17 @@ const LOGO_OPTIONS = [
 ];
 
 const PREVIEW_PACIENTE = {
-  nombre: "Firulais",
-  fecha_nacimiento: "2020-03-15",
+  nombre: "Toby",
+  especie: "Perro",
+  fecha_nacimiento: "2022-08-15",
   sexo: "Macho",
   raza: "Mestizo",
+  peso: 12.5,
 };
 
 const PREVIEW_CLIENTE = {
-  nombre_completo: "Ana Pérez",
-  direccion: "San Martín 123",
+  nombre_completo: "Francisco Baldo",
+  direccion: "Las Acacias 367, Luján",
   dni: "30111222",
 };
 
@@ -43,33 +46,47 @@ const PREVIEW_MEDICACION = JSON.stringify([
   {
     medicamento: "Prednisolona",
     dosis: "20 mg",
-    tiempo: "1 vez al día, por 10 días",
-    indicaciones: "Dar con comida",
+    tiempo: "1 comprimido, cada 24 h por 5 días",
+    indicaciones: "Luego dar la mitad por 5 días más",
   },
 ]);
 
+function siNo(value) {
+  return value ? "Sí" : "No";
+}
+
 export default function RecetaConfigPanel({ clinica, onSaved }) {
-  const [form, setForm] = useState(() => normalizeRecetaConfig(clinica?.receta_config));
+  const savedConfig = useMemo(
+    () => normalizeRecetaConfig(clinica?.receta_config),
+    [clinica?.receta_config],
+  );
+  const [form, setForm] = useState(() => savedConfig);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [editing, setEditing] = useState(false);
 
   useEffect(() => {
-    setForm(normalizeRecetaConfig(clinica?.receta_config));
+    setForm(savedConfig);
     setMessage("");
     setError("");
-  }, [clinica?.id, clinica?.receta_config]);
+    setEditing(false);
+  }, [clinica?.id, savedConfig]);
 
-  const previewClinica = useMemo(
-    () => ({
-      ...clinica,
-      receta_config: form,
-    }),
-    [clinica, form],
-  );
+  const displayConfig = editing ? form : savedConfig;
+  const logoLabel =
+    LOGO_OPTIONS.find((o) => o.value === displayConfig.logo_tamano)?.label ||
+    `${displayConfig.logo_tamano}px`;
 
   function setField(key, value) {
     setForm((f) => ({ ...f, [key]: value }));
+  }
+
+  function cancelEdit() {
+    setForm(savedConfig);
+    setError("");
+    setMessage("");
+    setEditing(false);
   }
 
   async function handleSubmit(event) {
@@ -85,6 +102,7 @@ export default function RecetaConfigPanel({ clinica, onSaved }) {
       setForm(normalizeRecetaConfig(updated.receta_config));
       onSaved?.(updated);
       setMessage("Personalización de receta guardada.");
+      setEditing(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo guardar.");
     } finally {
@@ -93,14 +111,74 @@ export default function RecetaConfigPanel({ clinica, onSaved }) {
   }
 
   return (
-    <div className="space-y-5">
-      <form onSubmit={handleSubmit} className={`${cardClass} space-y-4`}>
-        <div>
-          <h3 className="font-semibold text-aguara-ink">Personalización de receta</h3>
-          <p className="mt-1 text-sm text-stone-500">
-            Definí el membrete de las recetas JPEG. El logo y el teléfono se toman del perfil de
-            la clínica.
-          </p>
+    <div className="panel-split-receta grid gap-5 lg:grid-cols-[minmax(280px,400px)_minmax(0,1fr)] lg:items-start">
+      {!editing ? (
+        <div className={`panel-split-receta__form ${cardClass} space-y-4 lg:sticky lg:top-4`}>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h3 className="font-semibold text-aguara-ink">Personalización de receta</h3>
+              <p className="mt-1 text-sm text-stone-500">
+                Configuración actual. Tocá Editar para cambiarla.
+              </p>
+            </div>
+            <button type="button" className={secondaryBtnClass} onClick={() => setEditing(true)}>
+              Editar
+            </button>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <ReadField label="Color de acento">
+              <div className="flex items-center gap-2">
+                <span
+                  className="inline-block h-6 w-6 rounded border border-stone-200"
+                  style={{ background: displayConfig.color_acento }}
+                />
+                <span className="text-sm text-aguara-ink">{displayConfig.color_acento}</span>
+              </div>
+            </ReadField>
+            <ReadField label="Tamaño del logo" value={logoLabel} />
+            <ReadField label="Mostrar logo" value={siNo(displayConfig.mostrar_logo)} />
+            <ReadField label="Mostrar teléfono" value={siNo(displayConfig.mostrar_telefono)} />
+            <ReadField
+              label="Mostrar nombre"
+              value={siNo(displayConfig.mostrar_nombre_clinica)}
+            />
+            <ReadField
+              label="Mostrar dirección"
+              value={siNo(displayConfig.mostrar_direccion)}
+            />
+            <ReadField
+              label="Marca de agua"
+              value={siNo(displayConfig.mostrar_marca_agua)}
+            />
+            <ReadField
+              label="USO VETERINARIO"
+              value={siNo(displayConfig.leyenda_uso_veterinario)}
+            />
+            <ReadField
+              label="Etiqueta bajo la firma"
+              value={displayConfig.etiqueta_profesional}
+              className="sm:col-span-2"
+            />
+            <ReadField
+              label="Texto de pie"
+              value={displayConfig.texto_pie}
+              className="sm:col-span-2"
+            />
+          </div>
+        </div>
+      ) : (
+      <form onSubmit={handleSubmit} className={`panel-split-receta__form ${cardClass} space-y-4 lg:sticky lg:top-4`}>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h3 className="font-semibold text-aguara-ink">Editar personalización</h3>
+            <p className="mt-1 text-sm text-stone-500">
+              La vista previa se actualiza al instante. El logo y el teléfono salen del perfil de la
+              clínica.
+            </p>
+          </div>
+          <button type="button" className={secondaryBtnClass} onClick={cancelEdit} disabled={saving}>
+            Cancelar
+          </button>
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
@@ -169,10 +247,27 @@ export default function RecetaConfigPanel({ clinica, onSaved }) {
               checked={form.mostrar_direccion}
               onChange={(e) => setField("mostrar_direccion", e.target.checked)}
             />
-            Mostrar dirección
+            Mostrar dirección / cobertura
+          </label>
+          <label className="flex items-center gap-2 text-sm text-stone-700">
+            <input
+              type="checkbox"
+              checked={form.mostrar_marca_agua}
+              onChange={(e) => setField("mostrar_marca_agua", e.target.checked)}
+              disabled={!clinica?.logo_url}
+            />
+            Logo como marca de agua
+          </label>
+          <label className="flex items-center gap-2 text-sm text-stone-700">
+            <input
+              type="checkbox"
+              checked={form.leyenda_uso_veterinario}
+              onChange={(e) => setField("leyenda_uso_veterinario", e.target.checked)}
+            />
+            Incluir leyenda “USO VETERINARIO”
           </label>
 
-          <Field label="Etiqueta bajo la firma" id="receta-etiqueta">
+          <Field label="Etiqueta bajo la firma" id="receta-etiqueta" className="sm:col-span-2">
             <input
               id="receta-etiqueta"
               className={fieldClass}
@@ -212,6 +307,9 @@ export default function RecetaConfigPanel({ clinica, onSaved }) {
           >
             Restaurar valores por defecto
           </button>
+          <button type="button" className={secondaryBtnClass} onClick={cancelEdit} disabled={saving}>
+            Cancelar
+          </button>
         </div>
 
         {error ? (
@@ -220,30 +318,36 @@ export default function RecetaConfigPanel({ clinica, onSaved }) {
           </p>
         ) : null}
         {message ? <p className="text-sm text-emerald-700">{message}</p> : null}
+        {!clinica?.logo_url ? (
+          <p className="text-xs text-stone-500">
+            Para la marca de agua, cargá un logo en Configuración → Perfil.
+          </p>
+        ) : null}
       </form>
+      )}
 
-      <div className={cardClass}>
-        <h3 className="font-semibold text-aguara-ink">Vista previa</h3>
+      <div className={`${cardClass} min-w-0`}>
+        <h3 className="font-semibold text-aguara-ink">
+          {editing ? "Vista previa en tiempo real" : "Vista previa"}
+        </h3>
         <p className="mt-1 text-sm text-stone-500">
-          Ejemplo con datos ficticios. Los cambios se ven al instante; guardá para aplicarlos a las
-          recetas reales.
+          {editing
+            ? "Ejemplo con datos ficticios. Guardá para aplicar los cambios a las recetas reales."
+            : "Así se ven las recetas con la configuración guardada."}
         </p>
-        <div className="mt-4 overflow-x-auto rounded-xl bg-stone-100 p-3 sm:p-5">
-          <div
-            className="mx-auto origin-top"
-            style={{ width: 794, transform: "scale(0.72)", transformOrigin: "top center" }}
-          >
-            <div className="shadow-md" style={{ width: 794 }}>
+        <div className="receta-preview-frame mt-4 overflow-x-auto rounded-xl bg-stone-100 p-2 sm:p-4">
+          <div className="receta-preview-stage mx-auto">
+            <div className="receta-preview-doc shadow-md">
               <RecetaDocumento
-                clinica={previewClinica}
+                clinica={{ ...clinica, receta_config: displayConfig }}
                 paciente={PREVIEW_PACIENTE}
                 cliente={PREVIEW_CLIENTE}
                 medicacion={PREVIEW_MEDICACION}
                 diagnostico=""
                 firmaImagen={null}
-                firmadoPor="Dra. Ejemplo · Mat. 12345"
+                firmadoPor="Lucia · Mat. 7656"
                 fechaHoy={formatDate(new Date())}
-                config={form}
+                config={displayConfig}
               />
             </div>
           </div>

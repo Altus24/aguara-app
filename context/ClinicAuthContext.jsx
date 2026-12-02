@@ -105,13 +105,29 @@ export function ClinicAuthProvider({ children }) {
       throw new Error("Solo veterinarios matriculados pueden crear una cuenta. Ingresá la matrícula del director técnico.");
     }
 
+    const sinLocal = Boolean(payload.sin_local_comercial);
+    const zonas = Array.isArray(payload.zonas_cobertura)
+      ? payload.zonas_cobertura
+      : [];
+    if (!sinLocal && !String(payload.direccion || "").trim()) {
+      throw new Error("Ingresá la dirección del local o marcá “Sin local comercial”.");
+    }
+    if (sinLocal && !zonas.length) {
+      throw new Error("Seleccioná al menos un departamento como zona de cobertura.");
+    }
+    if (!sinLocal && !String(payload.ciudad || "").trim()) {
+      throw new Error("Seleccioná la ciudad / departamento.");
+    }
+
     const data = await crearClinicaConDirectorTecnico({
       clinica: {
         nombre: payload.nombre,
         email: emailNorm,
         telefono: payload.telefono,
-        direccion: payload.direccion,
-        ciudad: payload.ciudad,
+        direccion: sinLocal ? "" : payload.direccion,
+        sin_local_comercial: sinLocal,
+        zonas_cobertura: sinLocal ? zonas : [],
+        ciudad: sinLocal ? "" : payload.ciudad,
         provincia: payload.provincia,
         descripcion: payload.descripcion,
       },

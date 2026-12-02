@@ -1,8 +1,21 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
+import {
+  DashboardOcultosTab,
+  DashboardPanelChrome,
+} from "@/components/clinica/DashboardPanelChrome";
 import { cardClass, EstadoBadge, formatDate, formatTime, primaryBtnClass } from "@/components/clinica/ui";
+import {
+  getDashboardPrefs,
+  hiddenPanels,
+  hidePanel,
+  movePanel,
+  setDashboardPrefs,
+  showPanel,
+  visiblePanels,
+} from "@/lib/chapitas/dashboardPrefs";
 import {
   alertasProximas,
   etiquetaEstado,
@@ -28,6 +41,16 @@ export default function DashboardSection({ clinicaId, onNavigate }) {
   });
   const [stockBajo, setStockBajo] = useState([]);
   const [slotsHoy, setSlotsHoy] = useState(0);
+  const [prefs, setPrefs] = useState(() => getDashboardPrefs(clinicaId));
+
+  useEffect(() => {
+    setPrefs(getDashboardPrefs(clinicaId));
+  }, [clinicaId]);
+
+  function updatePrefs(next) {
+    const saved = setDashboardPrefs(clinicaId, next);
+    setPrefs(saved);
+  }
 
   async function load() {
     setLoading(true);
@@ -65,13 +88,185 @@ export default function DashboardSection({ clinicaId, onNavigate }) {
   const activas = citas.filter((c) =>
     ["confirmada", "en_espera", "en_atencion"].includes(c.estado),
   );
-  const finalizadas = citas.filter((c) => c.estado === "finalizada").length;
-  const ocupacion =
-    citas.length === 0 ? 0 : Math.round((finalizadas / Math.max(citas.length, 1)) * 100);
+  const visibles = useMemo(() => visiblePanels(prefs), [prefs]);
+  const ocultos = useMemo(() => hiddenPanels(prefs), [prefs]);
 
   if (loading) {
     return <p className="text-sm text-stone-500">Cargando dashboard…</p>;
   }
+
+  function wrap(id, node) {
+    const idx = visibles.indexOf(id);
+    if (idx < 0) return null;
+    return (
+      <DashboardPanelChrome
+        key={id}
+        id={id}
+        canUp={idx > 0}
+        canDown={idx < visibles.length - 1}
+        onMoveUp={() => updatePrefs(movePanel(prefs, id, "up"))}
+        onMoveDown={() => updatePrefs(movePanel(prefs, id, "down"))}
+        onHide={() => updatePrefs(hidePanel(prefs, id))}
+      >
+        {node}
+      </DashboardPanelChrome>
+    );
+  }
+
+  const panels = {
+    kpis: (
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Stat title="Citas del día" value={String(citas.length)} hint={`${activas.length} activas`} />
+        <Stat title="Pendientes" value={String(pendientes.length)} hint="Por confirmar" />
+        <Stat title="En espera" value={String(espera.length)} hint="Sala / lista" />
+        <Stat title="Ingresos hoy" value={money(ingresos)} hint={`${slotsHoy} franjas hoy`} />
+      </div>
+    ),
+    acciones: (
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className={primaryBtnClass} onClick={() => onNavigate("agenda")}>
+          Nueva cita
+        </button>
+        <button type="button" className={primaryBtnClass} onClick={() => onNavigate("historias")}>
+          Nueva consulta
+        </button>
+        <button type="button" className={primaryBtnClass} onClick={() => onNavigate("pacientes")}>
+          Nuevo paciente
+        </button>
+        <button type="button" className={primaryBtnClass} onClick={() => onNavigate("clientes")}>
+          Registrar pago
+        </button>
+      </div>
+    ),
+    citas_hoy: (
+      <div className={cardClass}>
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-lg font-semibold text-aguara-ink">Citas de hoy</h2>
+          <button
+            type="button"
+            className="text-sm font-medium text-aguara-orange"
+            onClick={() => onNavigate("agenda")}
+          >
+            Ver agenda
+          </button>
+        </div>
+        {citas.length === 0 ? (
+          <p className="mt-4 text-sm text-stone-500">No hay citas para hoy.</p>
+        ) : (
+          <ul className="mt-4 divide-y divide-stone-100">
+            {citas.slice(0, 8).map((cita) => (
+              <li key={cita.id} className="flex items-center justify-between gap-3 py-3">
+                <div className="min-w-0">
+                  <p className="truncate font-medium text-aguara-ink">
+                    {cita.clinica_pacientes?.nombre || "Sin paciente"}
+                  </p>
+                  <p className="text-sm text-stone-500">
+                    {formatTime(cita.inicio)} · {cita.clinica_veterinarios?.nombre || "Sin vet"}
+                  </p>
+                </div>
+                <EstadoBadge estado={cita.estado} label={etiquetaEstado(cita.estado)} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    ),
+    en_espera: (
+      <div className={cardClass}>
+        <h2 className="text-lg font-semibold text-aguara-ink">Pacientes en espera</h2>
+        {espera.length === 0 ? (
+          <p className="mt-4 text-sm text-stone-500">Nadie en espera ahora.</p>
+        ) : (
+          <ul className="mt-4 divide-y divide-stone-100">
+            {espera.map((cita) => (
+              <li key={cita.id} className="flex items-center justify-between gap-3 py-3">
+                <div>
+                  <p className="font-medium text-aguara-ink">
+                    {cita.clinica_pacientes?.nombre || "Sin paciente"}
+                  </p>
+                  <p className="text-sm text-stone-500">
+                    {cita.clinica_clientes?.nombre_completo || "—"} · {etiquetaEstado(cita.estado)}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="text-sm text-aguara-orange underline"
+                  onClick={() => onNavigate("agenda")}
+                >
+                  Gestionar
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    ),
+    alertas: (
+      <div className={cardClass}>
+        <h2 className="text-lg font-semibold text-aguara-ink">Alertas</h2>
+        <p className="mt-1 text-sm text-stone-500">Vencimientos de los próximos 5 días</p>
+        <div className="mt-4 space-y-3">
+          {alertas.vacunas.length === 0 &&
+          alertas.desparasitaciones.length === 0 &&
+          (alertas.recordatorios?.length || 0) === 0 &&
+          stockBajo.length === 0 ? (
+            <p className="text-sm text-stone-500">Sin vencimientos en los próximos 5 días.</p>
+          ) : null}
+          {alertas.vacunas.map((v) => (
+            <p key={`vac-${v.id}`} className="text-sm text-stone-700">
+              Vacuna <strong>{v.nombre}</strong> · {v.clinica_pacientes?.nombre || "Paciente"}
+              {v.clinica_pacientes?.clinica_clientes?.nombre_completo
+                ? ` (${v.clinica_pacientes.clinica_clientes.nombre_completo})`
+                : ""}{" "}
+              · vence {formatDate(v.proxima_fecha)}
+            </p>
+          ))}
+          {alertas.desparasitaciones.map((d) => (
+            <p key={`desp-${d.id}`} className="text-sm text-stone-700">
+              Desparasitación <strong>{d.producto}</strong> ·{" "}
+              {d.clinica_pacientes?.nombre || "Paciente"}
+              {d.clinica_pacientes?.clinica_clientes?.nombre_completo
+                ? ` (${d.clinica_pacientes.clinica_clientes.nombre_completo})`
+                : ""}{" "}
+              · vence {formatDate(d.proxima_fecha)}
+            </p>
+          ))}
+          {(alertas.recordatorios || []).map((r) => (
+            <p key={`rec-${r.id}`} className="text-sm text-stone-700">
+              Recordatorio <strong>{r.titulo}</strong> · {r.clinica_pacientes?.nombre || "Paciente"}
+              {r.clinica_clientes?.nombre_completo ||
+              r.clinica_pacientes?.clinica_clientes?.nombre_completo
+                ? ` (${
+                    r.clinica_clientes?.nombre_completo ||
+                    r.clinica_pacientes?.clinica_clientes?.nombre_completo
+                  })`
+                : ""}{" "}
+              · vence {formatDate(r.fecha_proxima)}
+            </p>
+          ))}
+          {stockBajo.map((p) => (
+            <p key={p.id} className="text-sm text-amber-800">
+              Stock bajo: <strong>{p.nombre}</strong> ({p.stock} {p.unidad})
+            </p>
+          ))}
+        </div>
+      </div>
+    ),
+    ingresos: (
+      <div className={cardClass}>
+        <h2 className="text-lg font-semibold text-aguara-ink">Ingresos rápidos</h2>
+        <p className="mt-3 text-3xl font-semibold text-aguara-ink">{money(ingresos)}</p>
+        <p className="mt-1 text-sm text-stone-500">Total cobrado hoy</p>
+        <button
+          type="button"
+          className={`${primaryBtnClass} mt-5`}
+          onClick={() => onNavigate("clientes")}
+        >
+          Cargar cobro
+        </button>
+      </div>
+    ),
+  };
 
   return (
     <div className="space-y-6">
@@ -98,154 +293,18 @@ export default function DashboardSection({ clinicaId, onNavigate }) {
         </div>
       ) : null}
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat title="Citas del día" value={String(citas.length)} hint={`${activas.length} activas`} />
-        <Stat title="Pendientes" value={String(pendientes.length)} hint="Por confirmar" />
-        <Stat title="En espera" value={String(espera.length)} hint="Sala / lista" />
-        <Stat title="Ingresos hoy" value={money(ingresos)} hint={`${slotsHoy} franjas hoy`} />
-      </div>
+      <DashboardOcultosTab
+        hiddenIds={ocultos}
+        onShow={(id) => updatePrefs(showPanel(prefs, id))}
+        onReset={() => updatePrefs({ order: prefs.order, hidden: [] })}
+      />
 
-      <div className="flex flex-wrap gap-2">
-        <button type="button" className={primaryBtnClass} onClick={() => onNavigate("agenda")}>
-          Nueva cita
-        </button>
-        <button type="button" className={primaryBtnClass} onClick={() => onNavigate("historias")}>
-          Nueva consulta
-        </button>
-        <button type="button" className={primaryBtnClass} onClick={() => onNavigate("pacientes")}>
-          Nuevo paciente
-        </button>
-        <button type="button" className={primaryBtnClass} onClick={() => onNavigate("clientes")}>
-          Registrar pago
-        </button>
-      </div>
-
-      <div className="grid gap-6 lg:grid-cols-2">
-        <div className={cardClass}>
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="text-lg font-semibold text-aguara-ink">Citas de hoy</h2>
-            <button
-              type="button"
-              className="text-sm font-medium text-aguara-orange"
-              onClick={() => onNavigate("agenda")}
-            >
-              Ver agenda
-            </button>
-          </div>
-          {citas.length === 0 ? (
-            <p className="mt-4 text-sm text-stone-500">No hay citas para hoy.</p>
-          ) : (
-            <ul className="mt-4 divide-y divide-stone-100">
-              {citas.slice(0, 8).map((cita) => (
-                <li key={cita.id} className="flex items-center justify-between gap-3 py-3">
-                  <div className="min-w-0">
-                    <p className="truncate font-medium text-aguara-ink">
-                      {cita.clinica_pacientes?.nombre || "Sin paciente"}
-                    </p>
-                    <p className="text-sm text-stone-500">
-                      {formatTime(cita.inicio)} · {cita.clinica_veterinarios?.nombre || "Sin vet"}
-                    </p>
-                  </div>
-                  <EstadoBadge estado={cita.estado} label={etiquetaEstado(cita.estado)} />
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-
-        <div className={cardClass}>
-          <h2 className="text-lg font-semibold text-aguara-ink">Pacientes en espera</h2>
-          {espera.length === 0 ? (
-            <p className="mt-4 text-sm text-stone-500">Nadie en espera ahora.</p>
-          ) : (
-            <ul className="mt-4 divide-y divide-stone-100">
-              {espera.map((cita) => (
-                <li key={cita.id} className="flex items-center justify-between gap-3 py-3">
-                  <div>
-                    <p className="font-medium text-aguara-ink">
-                      {cita.clinica_pacientes?.nombre || "Sin paciente"}
-                    </p>
-                    <p className="text-sm text-stone-500">
-                      {cita.clinica_clientes?.nombre_completo || "—"} ·{" "}
-                      {etiquetaEstado(cita.estado)}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    className="text-sm text-aguara-orange underline"
-                    onClick={() => onNavigate("agenda")}
-                  >
-                    Gestionar
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-
-        <div className={cardClass}>
-          <h2 className="text-lg font-semibold text-aguara-ink">Alertas</h2>
-          <p className="mt-1 text-sm text-stone-500">Vencimientos de los próximos 5 días</p>
-          <div className="mt-4 space-y-3">
-            {alertas.vacunas.length === 0 &&
-            alertas.desparasitaciones.length === 0 &&
-            (alertas.recordatorios?.length || 0) === 0 &&
-            stockBajo.length === 0 ? (
-              <p className="text-sm text-stone-500">Sin vencimientos en los próximos 5 días.</p>
-            ) : null}
-            {alertas.vacunas.map((v) => (
-              <p key={`vac-${v.id}`} className="text-sm text-stone-700">
-                Vacuna <strong>{v.nombre}</strong> · {v.clinica_pacientes?.nombre || "Paciente"}
-                {v.clinica_pacientes?.clinica_clientes?.nombre_completo
-                  ? ` (${v.clinica_pacientes.clinica_clientes.nombre_completo})`
-                  : ""}{" "}
-                · vence {formatDate(v.proxima_fecha)}
-              </p>
-            ))}
-            {alertas.desparasitaciones.map((d) => (
-              <p key={`desp-${d.id}`} className="text-sm text-stone-700">
-                Desparasitación <strong>{d.producto}</strong> ·{" "}
-                {d.clinica_pacientes?.nombre || "Paciente"}
-                {d.clinica_pacientes?.clinica_clientes?.nombre_completo
-                  ? ` (${d.clinica_pacientes.clinica_clientes.nombre_completo})`
-                  : ""}{" "}
-                · vence {formatDate(d.proxima_fecha)}
-              </p>
-            ))}
-            {(alertas.recordatorios || []).map((r) => (
-              <p key={`rec-${r.id}`} className="text-sm text-stone-700">
-                Recordatorio <strong>{r.titulo}</strong> ·{" "}
-                {r.clinica_pacientes?.nombre || "Paciente"}
-                {r.clinica_clientes?.nombre_completo ||
-                r.clinica_pacientes?.clinica_clientes?.nombre_completo
-                  ? ` (${
-                      r.clinica_clientes?.nombre_completo ||
-                      r.clinica_pacientes?.clinica_clientes?.nombre_completo
-                    })`
-                  : ""}{" "}
-                · vence {formatDate(r.fecha_proxima)}
-              </p>
-            ))}
-            {stockBajo.map((p) => (
-              <p key={p.id} className="text-sm text-amber-800">
-                Stock bajo: <strong>{p.nombre}</strong> ({p.stock} {p.unidad})
-              </p>
-            ))}
-          </div>
-        </div>
-
-        <div className={cardClass}>
-          <h2 className="text-lg font-semibold text-aguara-ink">Ingresos rápidos</h2>
-          <p className="mt-3 text-3xl font-semibold text-aguara-ink">{money(ingresos)}</p>
-          <p className="mt-1 text-sm text-stone-500">Total cobrado hoy</p>
-          <button
-            type="button"
-            className={`${primaryBtnClass} mt-5`}
-            onClick={() => onNavigate("clientes")}
-          >
-            Cargar cobro
-          </button>
-        </div>
+      <div className="space-y-6">
+        {visibles.map((id) => {
+          const node = panels[id];
+          if (!node) return null;
+          return wrap(id, node);
+        })}
       </div>
     </div>
   );

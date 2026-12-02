@@ -2,8 +2,10 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { confirmEliminar } from "@/lib/confirmAction";
 import SignaturePad from "@/components/clinica/SignaturePad";
+import PanelVistaPreferida from "@/components/shared/PanelVistaPreferida";
+import ReadField from "@/components/shared/ReadField";
+import { confirmEliminar } from "@/lib/confirmAction";
 import {
   Field,
   cardClass,
@@ -26,6 +28,7 @@ import {
 import { confirmGuardar } from "@/lib/confirmAction";
 import {
   ciudadesDeProvincia,
+  normalizeZonasCobertura,
   provinciaPorDefecto,
   provinciasDisponibles,
 } from "@/lib/chapitas/ubicacionesAr";
@@ -74,7 +77,7 @@ function readConfigTab() {
   }
 }
 
-export default function ConfigSection({ clinica, onSaved }) {
+export default function ConfigSection({ clinica, onSaved, compactHeader = false }) {
   const [tab, setTab] = useState(readConfigTab);
 
   function selectTab(next) {
@@ -88,10 +91,12 @@ export default function ConfigSection({ clinica, onSaved }) {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h2 className="text-lg font-semibold text-aguara-ink">Configuración</h2>
-        <p className="text-sm text-stone-500">Datos del local, equipo, servicios y stock</p>
-      </div>
+      {compactHeader ? null : (
+        <div>
+          <h2 className="text-lg font-semibold text-aguara-ink">Configuración</h2>
+          <p className="text-sm text-stone-500">Datos del local, equipo, servicios y stock</p>
+        </div>
+      )}
       <div className="flex flex-wrap gap-2">
         {SUBTABS.map((item) => (
           <button
@@ -118,17 +123,47 @@ export default function ConfigSection({ clinica, onSaved }) {
   );
 }
 
-function Ubicacion({ clinica, onSaved }) {
-  const [form, setForm] = useState({
+function buildClinicaPerfilForm(clinica) {
+  const sinLocal = Boolean(clinica.sin_local_comercial);
+  return {
     nombre: clinica.nombre || "",
     telefono: clinica.telefono || "",
     direccion: clinica.direccion || "",
+    sin_local_comercial: sinLocal,
+    zonas_cobertura: normalizeZonasCobertura(
+      clinica.zonas_cobertura?.length
+        ? clinica.zonas_cobertura
+        : sinLocal && clinica.ciudad
+          ? clinica.ciudad.split(",")
+          : [],
+    ),
     ciudad: clinica.ciudad || "",
     provincia: clinica.provincia || provinciaPorDefecto(),
     descripcion: clinica.descripcion || "",
     maps_url: clinica.maps_url || "",
     permite_citas_tutor: clinica.permite_citas_tutor !== false,
-  });
+  };
+}
+
+function clinicaPerfilCompleto(clinica) {
+  if (!String(clinica?.nombre || "").trim() || !String(clinica?.telefono || "").trim()) {
+    return false;
+  }
+  if (clinica.sin_local_comercial) {
+    const zonas = normalizeZonasCobertura(
+      clinica.zonas_cobertura?.length
+        ? clinica.zonas_cobertura
+        : clinica.ciudad
+          ? String(clinica.ciudad).split(",")
+          : [],
+    );
+    return zonas.length > 0;
+  }
+  return Boolean(String(clinica.direccion || "").trim() && String(clinica.ciudad || "").trim());
+}
+
+function Ubicacion({ clinica, onSaved }) {
+  const [form, setForm] = useState(() => buildClinicaPerfilForm(clinica));
   const [logoUrl, setLogoUrl] = useState(clinica.logo_url || "");
   const [logoFile, setLogoFile] = useState(null);
   const [logoPreview, setLogoPreview] = useState(clinica.logo_url || "");
@@ -138,17 +173,27 @@ function Ubicacion({ clinica, onSaved }) {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [editing, setEditing] = useState(() => !clinicaPerfilCompleto(clinica));
 
   const provincias = useMemo(() => provinciasDisponibles(), []);
   const ciudades = useMemo(() => ciudadesDeProvincia(form.provincia), [form.provincia]);
 
-  useEffect(() => {
-    setLogoUrl(clinica.logo_url || "");
-    setLogoPreview(clinica.logo_url || "");
+  function resetFromClinica(next = clinica) {
+    setForm(buildClinicaPerfilForm(next));
+    setLogoUrl(next.logo_url || "");
+    setLogoPreview(next.logo_url || "");
     setLogoFile(null);
     setQuitarLogo(false);
     if (logoInputRef.current) logoInputRef.current.value = "";
-  }, [clinica.id, clinica.logo_url]);
+    setError("");
+    setMessage("");
+  }
+
+  useEffect(() => {
+    resetFromClinica(clinica);
+    setEditing(!clinicaPerfilCompleto(clinica));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clinica.id, clinica.logo_url, clinica.nombre, clinica.telefono, clinica.direccion, clinica.sin_local_comercial, clinica.ciudad, clinica.provincia]);
 
   useEffect(() => {
     return () => {
@@ -178,10 +223,19 @@ function Ubicacion({ clinica, onSaved }) {
     setQuitarLogo(false);
   }
 
+  function cancelEdit() {
+    if (logoPreviewRef.current) {
+      URL.revokeObjectURL(logoPreviewRef.current);
+      logoPreviewRef.current = null;
+    }
+    resetFromClinica(clinica);
+    setEditing(false);
+  }
+
   async function handleSubmit(event) {
     event.preventDefault();
     event.stopPropagation();
-    if (!(await confirmGuardar("la ubicación de la clínica"))) return;
+    if (!(await confirmGuardar("el perfil de la clínica"))) return;
     setSaving(true);
     setError("");
     setMessage("");
@@ -190,11 +244,24 @@ function Ubicacion({ clinica, onSaved }) {
       if (quitarLogo) nextLogoUrl = null;
       else if (logoFile) nextLogoUrl = await subirLogoClinica(clinica.id, logoFile);
 
+      const sinLocal = Boolean(form.sin_local_comercial);
+      const zonas = normalizeZonasCobertura(form.zonas_cobertura);
+      if (!sinLocal && !form.direccion.trim()) {
+        throw new Error("Ingresá la dirección del local o marcá “Sin local comercial”.");
+      }
+      if (sinLocal && !zonas.length) {
+        throw new Error("Seleccioná al menos un departamento como zona de cobertura.");
+      }
+      if (!sinLocal && !form.ciudad.trim()) {
+        throw new Error("Seleccioná la ciudad / departamento.");
+      }
       const updated = await actualizarClinica(clinica.id, {
         nombre: form.nombre.trim(),
         telefono: form.telefono.trim(),
-        direccion: form.direccion.trim(),
-        ciudad: form.ciudad.trim(),
+        direccion: sinLocal ? "" : form.direccion.trim(),
+        sin_local_comercial: sinLocal,
+        zonas_cobertura: sinLocal ? zonas : [],
+        ciudad: sinLocal ? zonas.join(", ") : form.ciudad.trim(),
         provincia: form.provincia.trim(),
         descripcion: form.descripcion.trim() || null,
         maps_url: form.maps_url.trim() || null,
@@ -206,8 +273,10 @@ function Ubicacion({ clinica, onSaved }) {
       setLogoFile(null);
       setQuitarLogo(false);
       if (logoInputRef.current) logoInputRef.current.value = "";
+      setForm(buildClinicaPerfilForm(updated));
       onSaved?.(updated);
-      setMessage("Ubicación guardada.");
+      setMessage("Perfil guardado.");
+      setEditing(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo guardar.");
     } finally {
@@ -215,16 +284,38 @@ function Ubicacion({ clinica, onSaved }) {
     }
   }
 
+  const zonasVista = normalizeZonasCobertura(
+    clinica.zonas_cobertura?.length
+      ? clinica.zonas_cobertura
+      : clinica.sin_local_comercial && clinica.ciudad
+        ? String(clinica.ciudad).split(",")
+        : [],
+  );
+
   return (
-    <form onSubmit={handleSubmit} className={`${cardClass} space-y-4`}>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Logo de la clínica" id="cfg-logo" className="sm:col-span-2">
-          <div className="flex flex-wrap items-center gap-4">
-            {logoPreview ? (
+    <div className="space-y-4">
+      <PanelVistaPreferida audience="clinica" audienceId={clinica.id} />
+
+      {!editing ? (
+        <div className={`${cardClass} space-y-4`}>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h3 className="font-semibold text-aguara-ink">Datos de la clínica</h3>
+              <p className="mt-1 text-sm text-stone-500">
+                Información actual. Tocá Editar para modificarla.
+              </p>
+            </div>
+            <button type="button" className={secondaryBtnClass} onClick={() => setEditing(true)}>
+              Editar
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-4 border-b border-stone-100 pb-4">
+            {clinica.logo_url ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
-                src={logoPreview}
-                alt={`Logo de ${form.nombre || "la clínica"}`}
+                src={clinica.logo_url}
+                alt={`Logo de ${clinica.nombre || "la clínica"}`}
                 className="h-20 w-20 rounded-xl border border-stone-200 bg-white object-contain p-1"
               />
             ) : (
@@ -232,144 +323,294 @@ function Ubicacion({ clinica, onSaved }) {
                 Sin logo
               </div>
             )}
-            <div className="min-w-0 flex-1 space-y-2">
-              <input
-                ref={logoInputRef}
-                id="cfg-logo"
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                className={fieldClass}
-                onChange={onLogoChange}
-              />
-              <p className="text-xs text-stone-400">
-                JPG, PNG o WebP · máx. 2 MB. Lo ven los tutores en turnos y perfil.
-              </p>
-              {logoPreview || logoUrl ? (
-                <button
-                  type="button"
-                  className={secondaryBtnClass}
-                  onClick={() => {
-                    setQuitarLogo(true);
-                    setLogoFile(null);
-                    setLogoPreview("");
-                    if (logoPreviewRef.current) {
-                      URL.revokeObjectURL(logoPreviewRef.current);
-                      logoPreviewRef.current = null;
-                    }
-                    if (logoInputRef.current) logoInputRef.current.value = "";
-                  }}
-                >
-                  Quitar logo
-                </button>
-              ) : null}
+            <div className="min-w-0">
+              <p className="text-lg font-semibold text-aguara-ink">{clinica.nombre || "—"}</p>
+              <p className="text-sm text-stone-600">{clinica.telefono || "Sin teléfono"}</p>
             </div>
           </div>
-        </Field>
-        <Field label="Nombre" id="cfg-nombre">
-          <input
-            id="cfg-nombre"
-            required
-            className={fieldClass}
-            value={form.nombre}
-            onChange={(e) => setForm((f) => ({ ...f, nombre: e.target.value }))}
-          />
-        </Field>
-        <Field label="Teléfono" id="cfg-tel">
-          <input
-            id="cfg-tel"
-            required
-            className={fieldClass}
-            value={form.telefono}
-            onChange={(e) => setForm((f) => ({ ...f, telefono: e.target.value }))}
-          />
-        </Field>
-        <Field label="Dirección" id="cfg-dir" className="sm:col-span-2">
-          <input
-            id="cfg-dir"
-            required
-            className={fieldClass}
-            value={form.direccion}
-            onChange={(e) => setForm((f) => ({ ...f, direccion: e.target.value }))}
-          />
-        </Field>
-        <Field label="Provincia" id="cfg-prov">
-          <select
-            id="cfg-prov"
-            required
-            className={fieldClass}
-            value={form.provincia}
-            onChange={(e) => {
-              const provincia = e.target.value;
-              const nextCiudades = ciudadesDeProvincia(provincia);
-              setForm((f) => ({
-                ...f,
-                provincia,
-                ciudad: nextCiudades.includes(f.ciudad) ? f.ciudad : "",
-              }));
-            }}
-          >
-            {provincias.map((p) => (
-              <option key={p} value={p}>
-                {p}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="Ciudad / departamento" id="cfg-ciudad">
-          <select
-            id="cfg-ciudad"
-            required
-            className={fieldClass}
-            value={form.ciudad}
-            onChange={(e) => setForm((f) => ({ ...f, ciudad: e.target.value }))}
-            disabled={!ciudades.length}
-          >
-            <option value="">Seleccioná…</option>
-            {ciudades.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-            {form.ciudad && !ciudades.includes(form.ciudad) ? (
-              <option value={form.ciudad}>{form.ciudad} (actual)</option>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <ReadField label="Modalidad" value={clinica.sin_local_comercial ? "Sin local comercial (a domicilio)" : "Con local comercial"} />
+            {!clinica.sin_local_comercial ? (
+              <ReadField label="Dirección" value={clinica.direccion} className="sm:col-span-2" />
+            ) : (
+              <ReadField label="Zonas de cobertura" value={zonasVista} className="sm:col-span-2" />
+            )}
+            <ReadField label="Provincia" value={clinica.provincia} />
+            {!clinica.sin_local_comercial ? (
+              <ReadField label="Ciudad / departamento" value={clinica.ciudad} />
             ) : null}
-          </select>
-        </Field>
-        <Field label="Google Maps" id="cfg-maps" className="sm:col-span-2">
-          <input
-            id="cfg-maps"
-            type="url"
-            className={fieldClass}
-            value={form.maps_url}
-            onChange={(e) => setForm((f) => ({ ...f, maps_url: e.target.value }))}
-          />
-        </Field>
-        <Field label="Descripción" id="cfg-desc" className="sm:col-span-2">
-          <textarea
-            id="cfg-desc"
-            rows={3}
-            className={fieldClass}
-            value={form.descripcion}
-            onChange={(e) => setForm((f) => ({ ...f, descripcion: e.target.value }))}
-          />
-        </Field>
-        <label className="flex items-center gap-2 text-sm text-stone-700 sm:col-span-2">
-          <input
-            type="checkbox"
-            checked={form.permite_citas_tutor}
-            onChange={(e) =>
-              setForm((f) => ({ ...f, permite_citas_tutor: e.target.checked }))
-            }
-          />
-          Permitir que tutores soliciten / reprogramen citas online
-        </label>
-      </div>
-      {error ? <p className="text-sm text-red-700">{error}</p> : null}
-      {message ? <p className="text-sm text-emerald-700">{message}</p> : null}
-      <button type="submit" disabled={saving} className={primaryBtnClass}>
-        {saving ? "Guardando…" : "Guardar"}
-      </button>
-    </form>
+            <ReadField label="Google Maps" className="sm:col-span-2">
+              {clinica.maps_url ? (
+                <a
+                  href={clinica.maps_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="break-all text-sm text-aguara-orange underline-offset-2 hover:underline"
+                >
+                  {clinica.maps_url}
+                </a>
+              ) : (
+                <p className="text-sm text-aguara-ink">—</p>
+              )}
+            </ReadField>
+            <ReadField label="Descripción" value={clinica.descripcion} className="sm:col-span-2" />
+            <ReadField
+              label="Citas online"
+              value={
+                clinica.permite_citas_tutor === false
+                  ? "Los tutores no pueden solicitar ni reprogramar citas"
+                  : "Los tutores pueden solicitar / reprogramar citas"
+              }
+              className="sm:col-span-2"
+            />
+          </div>
+        </div>
+      ) : (
+        <form onSubmit={handleSubmit} className={`${cardClass} space-y-4`}>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h3 className="font-semibold text-aguara-ink">Editar perfil</h3>
+              <p className="mt-1 text-sm text-stone-500">Modificá los datos y guardá los cambios.</p>
+            </div>
+            {clinicaPerfilCompleto(clinica) ? (
+              <button type="button" className={secondaryBtnClass} onClick={cancelEdit} disabled={saving}>
+                Cancelar
+              </button>
+            ) : null}
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Logo de la clínica" id="cfg-logo" className="sm:col-span-2">
+              <div className="flex flex-wrap items-center gap-4">
+                {logoPreview ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={logoPreview}
+                    alt={`Logo de ${form.nombre || "la clínica"}`}
+                    className="h-20 w-20 rounded-xl border border-stone-200 bg-white object-contain p-1"
+                  />
+                ) : (
+                  <div className="flex h-20 w-20 items-center justify-center rounded-xl border border-dashed border-stone-300 bg-stone-50 text-xs text-stone-400">
+                    Sin logo
+                  </div>
+                )}
+                <div className="min-w-0 flex-1 space-y-2">
+                  <input
+                    ref={logoInputRef}
+                    id="cfg-logo"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className={fieldClass}
+                    onChange={onLogoChange}
+                  />
+                  <p className="text-xs text-stone-400">
+                    JPG, PNG o WebP · máx. 2 MB. Lo ven los tutores en turnos y perfil.
+                  </p>
+                  {logoPreview || logoUrl ? (
+                    <button
+                      type="button"
+                      className={secondaryBtnClass}
+                      onClick={() => {
+                        setQuitarLogo(true);
+                        setLogoFile(null);
+                        setLogoPreview("");
+                        if (logoPreviewRef.current) {
+                          URL.revokeObjectURL(logoPreviewRef.current);
+                          logoPreviewRef.current = null;
+                        }
+                        if (logoInputRef.current) logoInputRef.current.value = "";
+                      }}
+                    >
+                      Quitar logo
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            </Field>
+            <Field label="Nombre" id="cfg-nombre">
+              <input
+                id="cfg-nombre"
+                required
+                className={fieldClass}
+                value={form.nombre}
+                onChange={(e) => setForm((f) => ({ ...f, nombre: e.target.value }))}
+              />
+            </Field>
+            <Field label="Teléfono" id="cfg-tel">
+              <input
+                id="cfg-tel"
+                required
+                className={fieldClass}
+                value={form.telefono}
+                onChange={(e) => setForm((f) => ({ ...f, telefono: e.target.value }))}
+              />
+            </Field>
+            <label className="flex items-start gap-2 text-sm text-stone-700 sm:col-span-2">
+              <input
+                type="checkbox"
+                className="mt-1"
+                checked={form.sin_local_comercial}
+                onChange={(e) =>
+                  setForm((f) => ({
+                    ...f,
+                    sin_local_comercial: e.target.checked,
+                    direccion: e.target.checked ? "" : f.direccion,
+                    zonas_cobertura: e.target.checked
+                      ? f.zonas_cobertura?.length
+                        ? f.zonas_cobertura
+                        : f.ciudad
+                          ? [f.ciudad]
+                          : []
+                      : [],
+                    ciudad: e.target.checked ? "" : f.ciudad,
+                  }))
+                }
+              />
+              <span>
+                <span className="font-medium">Sin local comercial</span>
+                <span className="mt-0.5 block text-xs text-stone-500">
+                  Servicio a domicilio: sin dirección; los departamentos son las zonas de cobertura.
+                </span>
+              </span>
+            </label>
+            {!form.sin_local_comercial ? (
+              <Field label="Dirección" id="cfg-dir" className="sm:col-span-2">
+                <input
+                  id="cfg-dir"
+                  required
+                  className={fieldClass}
+                  value={form.direccion}
+                  onChange={(e) => setForm((f) => ({ ...f, direccion: e.target.value }))}
+                />
+              </Field>
+            ) : null}
+            <Field label="Provincia" id="cfg-prov" className="sm:col-span-2">
+              <select
+                id="cfg-prov"
+                required
+                className={fieldClass}
+                value={form.provincia}
+                onChange={(e) => {
+                  const provincia = e.target.value;
+                  const nextCiudades = ciudadesDeProvincia(provincia);
+                  setForm((f) => ({
+                    ...f,
+                    provincia,
+                    ciudad: nextCiudades.includes(f.ciudad) ? f.ciudad : "",
+                    zonas_cobertura: (f.zonas_cobertura || []).filter((z) =>
+                      nextCiudades.includes(z),
+                    ),
+                  }));
+                }}
+              >
+                {provincias.map((p) => (
+                  <option key={p} value={p}>
+                    {p}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            {form.sin_local_comercial ? (
+              <div className="sm:col-span-2">
+                <p className="mb-1 text-sm font-medium text-stone-800">Zonas de cobertura</p>
+                <p className="mb-2 text-xs text-stone-500">
+                  Departamentos donde ofrecés atención a domicilio.
+                </p>
+                <div className="grid max-h-56 gap-2 overflow-y-auto rounded-xl border border-stone-200 bg-stone-50 p-3 sm:grid-cols-2">
+                  {ciudades.map((departamento) => {
+                    const checked = (form.zonas_cobertura || []).includes(departamento);
+                    return (
+                      <label
+                        key={departamento}
+                        className="flex items-center gap-2 text-sm text-stone-800"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() =>
+                            setForm((f) => {
+                              const current = f.zonas_cobertura || [];
+                              return {
+                                ...f,
+                                zonas_cobertura: checked
+                                  ? current.filter((z) => z !== departamento)
+                                  : [...current, departamento],
+                              };
+                            })
+                          }
+                        />
+                        {departamento}
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : (
+              <Field label="Ciudad / departamento" id="cfg-ciudad" className="sm:col-span-2">
+                <select
+                  id="cfg-ciudad"
+                  required
+                  className={fieldClass}
+                  value={form.ciudad}
+                  onChange={(e) => setForm((f) => ({ ...f, ciudad: e.target.value }))}
+                  disabled={!ciudades.length}
+                >
+                  <option value="">Seleccioná…</option>
+                  {ciudades.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                  {form.ciudad && !ciudades.includes(form.ciudad) ? (
+                    <option value={form.ciudad}>{form.ciudad} (actual)</option>
+                  ) : null}
+                </select>
+              </Field>
+            )}
+            <Field label="Google Maps" id="cfg-maps" className="sm:col-span-2">
+              <input
+                id="cfg-maps"
+                type="url"
+                className={fieldClass}
+                value={form.maps_url}
+                onChange={(e) => setForm((f) => ({ ...f, maps_url: e.target.value }))}
+              />
+            </Field>
+            <Field label="Descripción" id="cfg-desc" className="sm:col-span-2">
+              <textarea
+                id="cfg-desc"
+                rows={3}
+                className={fieldClass}
+                value={form.descripcion}
+                onChange={(e) => setForm((f) => ({ ...f, descripcion: e.target.value }))}
+              />
+            </Field>
+            <label className="flex items-center gap-2 text-sm text-stone-700 sm:col-span-2">
+              <input
+                type="checkbox"
+                checked={form.permite_citas_tutor}
+                onChange={(e) =>
+                  setForm((f) => ({ ...f, permite_citas_tutor: e.target.checked }))
+                }
+              />
+              Permitir que tutores soliciten / reprogramen citas online
+            </label>
+          </div>
+          {error ? <p className="text-sm text-red-700">{error}</p> : null}
+          {message ? <p className="text-sm text-emerald-700">{message}</p> : null}
+          <div className="flex flex-wrap gap-2">
+            <button type="submit" disabled={saving} className={primaryBtnClass}>
+              {saving ? "Guardando…" : "Guardar"}
+            </button>
+            {clinicaPerfilCompleto(clinica) ? (
+              <button type="button" className={secondaryBtnClass} onClick={cancelEdit} disabled={saving}>
+                Cancelar
+              </button>
+            ) : null}
+          </div>
+        </form>
+      )}
+    </div>
   );
 }
 

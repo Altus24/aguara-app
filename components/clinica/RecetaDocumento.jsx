@@ -3,13 +3,19 @@
 import { forwardRef } from "react";
 import { toJpeg } from "html-to-image";
 
-import { formatHcMedicacionLines } from "@/lib/chapitas/hcMedicacion";
-import { recetaConfigDeClinica } from "@/lib/chapitas/recetaConfig";
+import { formatHcMedicacionParts } from "@/lib/chapitas/hcMedicacion";
+import {
+  accentToRgba,
+  recetaConfigDeClinica,
+} from "@/lib/chapitas/recetaConfig";
+import {
+  etiquetaUbicacionClinica,
+  normalizeZonasCobertura,
+} from "@/lib/chapitas/ubicacionesAr";
 import { formatDate, parseAppDate } from "@/lib/dateFormat";
 
-function dash(value) {
-  const s = String(value || "").trim();
-  return s || "—";
+function textOrEmpty(value) {
+  return String(value || "").trim();
 }
 
 function formatGenero(sexo) {
@@ -19,13 +25,20 @@ function formatGenero(sexo) {
   const raw = String(sexo || "").trim();
   if (/^hembra$/i.test(raw)) return "Hembra";
   if (/^macho$/i.test(raw)) return "Macho";
-  return dash(sexo);
+  return textOrEmpty(sexo);
+}
+
+function formatEspecie(especie) {
+  const s = String(especie || "").trim().toLowerCase();
+  if (s === "perro" || s === "canino") return "Canino";
+  if (s === "gato" || s === "felino") return "Felino";
+  return textOrEmpty(especie);
 }
 
 /** Edad legible a partir de fecha de nacimiento. */
 function formatEdad(fechaNacimiento) {
   const birth = parseAppDate(fechaNacimiento);
-  if (!birth) return "—";
+  if (!birth) return "";
   const now = new Date();
   let years = now.getFullYear() - birth.getFullYear();
   let months = now.getMonth() - birth.getMonth();
@@ -34,7 +47,7 @@ function formatEdad(fechaNacimiento) {
     years -= 1;
     months += 12;
   }
-  if (years < 0) return "—";
+  if (years < 0) return "";
   if (years === 0) {
     if (months <= 0) return "menos de 1 mes";
     return months === 1 ? "1 mes" : `${months} meses`;
@@ -48,7 +61,7 @@ function formatEdad(fechaNacimiento) {
 
 function parseFirmadoPor(firmadoPor) {
   const raw = String(firmadoPor || "").trim();
-  if (!raw) return { nombre: "—", matricula: "" };
+  if (!raw) return { nombre: "", matricula: "" };
   const parts = raw.split(/\s·\s|\s·\sMat\.?\s*|Mat\.?\s*/i).filter(Boolean);
   if (parts.length >= 2) {
     return { nombre: parts[0].trim(), matricula: parts[parts.length - 1].trim() };
@@ -56,18 +69,39 @@ function parseFirmadoPor(firmadoPor) {
   const matMatch = /Mat\.?\s*(.+)$/i.exec(raw);
   if (matMatch) {
     return {
-      nombre: raw.replace(/\s*·?\s*Mat\.?\s*.+$/i, "").trim() || "—",
+      nombre: raw.replace(/\s*·?\s*Mat\.?\s*.+$/i, "").trim() || "",
       matricula: matMatch[1].trim(),
     };
   }
   return { nombre: raw, matricula: "" };
 }
 
-function direccionClinica(clinica) {
+function direccionMembrete(clinica) {
+  if (clinica?.sin_local_comercial) {
+    const zonas =
+      normalizeZonasCobertura(clinica.zonas_cobertura).join(", ") ||
+      etiquetaUbicacionClinica(clinica);
+    const parts = ["Solo atención a domicilio"];
+    if (zonas) parts.push(zonas);
+    if (clinica?.provincia && !String(zonas).includes(String(clinica.provincia))) {
+      parts.push(clinica.provincia);
+    }
+    return parts.filter(Boolean).join(", ");
+  }
   return [clinica?.direccion, clinica?.ciudad, clinica?.provincia]
-    .map((v) => String(v || "").trim())
+    .map((v) => textOrEmpty(v))
     .filter(Boolean)
     .join(", ");
+}
+
+function LabeledValue({ label, value }) {
+  const v = textOrEmpty(value);
+  if (!v) return null;
+  return (
+    <p className="text-[14px] leading-snug text-stone-800">
+      <span className="font-semibold text-stone-900">{label}:</span> {v}
+    </p>
+  );
 }
 
 /**
@@ -88,130 +122,184 @@ const RecetaDocumento = forwardRef(function RecetaDocumento(
   ref,
 ) {
   const vet = parseFirmadoPor(firmadoPor);
-  const medLines = formatHcMedicacionLines(medicacion);
-  const dx = String(diagnostico || "").trim();
+  const medParts = formatHcMedicacionParts(medicacion);
+  const dx = textOrEmpty(diagnostico);
   const cfg = configOverride || recetaConfigDeClinica(clinica);
-  const whatsapp = String(clinica?.telefono || "").trim() || "—";
+  const telefono = textOrEmpty(clinica?.telefono);
   const logoUrl = clinica?.logo_url || null;
   const fecha = fechaHoy || formatDate(new Date());
-  const logoSize = cfg.logo_tamano;
-  const direccion = direccionClinica(clinica);
+  const headerLogoSize = Math.min(Number(cfg.logo_tamano) || 110, 96);
+  const direccion = direccionMembrete(clinica);
   const accent = cfg.color_acento;
+  const cardBg = accentToRgba(accent, 0.07);
+  const showLeftHeader = cfg.mostrar_logo || cfg.mostrar_nombre_clinica;
+  const showRightHeader =
+    (cfg.mostrar_telefono && telefono) || (cfg.mostrar_direccion && direccion);
+  const pacienteMeta = [
+    formatEspecie(paciente?.especie),
+    formatGenero(paciente?.sexo),
+    textOrEmpty(paciente?.raza),
+    formatEdad(paciente?.fecha_nacimiento),
+    paciente?.peso != null && paciente?.peso !== ""
+      ? `${paciente.peso} kg`
+      : "",
+  ].filter(Boolean);
+  const showWatermark = Boolean(cfg.mostrar_marca_agua && logoUrl);
 
   return (
     <div
       ref={ref}
-      className="box-border bg-white text-stone-900"
+      className="relative box-border bg-white text-stone-900"
       style={{
         width: 794,
         minHeight: 1123,
-        padding: "48px 56px 40px",
+        padding: "40px 48px 36px",
         fontFamily: "Arial, Helvetica, sans-serif",
       }}
     >
-      {/* Header: logo / nombre + datos de contacto sobre la línea de acento */}
-      <div className="mb-6 pb-3" style={{ borderBottom: `2px solid ${accent}` }}>
-        {cfg.mostrar_logo ? (
-          <div className="flex justify-center">
-            {logoUrl ? (
+      {/* Encabezado 2 columnas */}
+      <div
+        className="mb-5 flex items-start justify-between gap-6 pb-3"
+        style={{ borderBottom: `2.5px solid ${accent}` }}
+      >
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          {cfg.mostrar_logo ? (
+            logoUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={logoUrl}
                 alt={clinica?.nombre || "Logo"}
                 crossOrigin="anonymous"
-                style={{ width: logoSize, height: logoSize, objectFit: "contain" }}
+                className="shrink-0 object-contain"
+                style={{ width: headerLogoSize, height: headerLogoSize }}
               />
             ) : (
               <div
-                className="flex items-center justify-center rounded-full border border-stone-200 bg-stone-50 text-center text-sm font-semibold text-stone-700"
-                style={{ width: logoSize, height: logoSize, padding: 8 }}
+                className="flex shrink-0 items-center justify-center rounded-full border border-stone-200 bg-stone-50 text-center text-[11px] font-semibold text-stone-600"
+                style={{ width: headerLogoSize, height: headerLogoSize, padding: 6 }}
               >
-                {dash(clinica?.nombre)}
+                {textOrEmpty(clinica?.nombre) || "Logo"}
               </div>
-            )}
+            )
+          ) : null}
+          {cfg.mostrar_nombre_clinica ? (
+            <p
+              className="min-w-0 text-[20px] font-bold leading-tight"
+              style={{ color: accent }}
+            >
+              {textOrEmpty(clinica?.nombre) || "Clínica"}
+            </p>
+          ) : null}
+          {!showLeftHeader ? <span className="block min-h-[1px] w-full" /> : null}
+        </div>
+
+        <div className="max-w-[280px] shrink-0 text-right text-[13px] leading-snug text-stone-700">
+          {cfg.mostrar_telefono && telefono ? (
+            <p className="font-semibold text-stone-900">Tel: {telefono}</p>
+          ) : null}
+          {cfg.mostrar_direccion && direccion ? (
+            <p className={cfg.mostrar_telefono && telefono ? "mt-1" : ""}>{direccion}</p>
+          ) : null}
+          {!showRightHeader ? <span className="invisible">.</span> : null}
+        </div>
+      </div>
+
+      {/* Tarjeta tutor / paciente */}
+      <div
+        className="mb-7 grid grid-cols-2 gap-0 overflow-hidden rounded-xl"
+        style={{ backgroundColor: cardBg }}
+      >
+        <div className="space-y-1.5 border-r border-stone-200/80 px-4 py-3.5">
+          <LabeledValue label="Tutor" value={cliente?.nombre_completo} />
+          <LabeledValue label="DNI" value={cliente?.dni} />
+          <LabeledValue label="Domicilio" value={cliente?.direccion} />
+        </div>
+        <div className="space-y-1.5 px-4 py-3.5">
+          <p className="text-[14px] leading-snug text-stone-800">
+            <span className="font-semibold text-stone-900">Paciente:</span>{" "}
+            <span className="font-bold text-stone-900">
+              {textOrEmpty(paciente?.nombre) || "—"}
+            </span>
+          </p>
+          {pacienteMeta.length ? (
+            <p className="text-[13px] leading-snug text-stone-600">
+              {pacienteMeta.join(" · ")}
+            </p>
+          ) : null}
+        </div>
+      </div>
+
+      {/* Cuerpo Rp/ */}
+      <div className="relative min-h-[460px]">
+        {showWatermark ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={logoUrl}
+            alt=""
+            aria-hidden
+            crossOrigin="anonymous"
+            className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 object-contain"
+            style={{
+              width: 360,
+              height: 360,
+              opacity: 0.05,
+            }}
+          />
+        ) : null}
+
+        <div className="relative z-[1]">
+          {dx ? (
+            <p className="mb-5 text-[15px] leading-relaxed">
+              <span className="font-semibold">Diagnóstico:</span> {dx}
+            </p>
+          ) : null}
+
+          <div className="flex items-start gap-4">
+            <p
+              className="shrink-0 pt-0.5 text-[34px] font-bold leading-none"
+              style={{ color: accent }}
+            >
+              Rp/
+            </p>
+            <div className="min-w-0 flex-1 space-y-5 pt-1">
+              {medParts.length ? (
+                medParts.map((item, i) => (
+                  <div key={`${i}-${item.titulo.slice(0, 24)}`}>
+                    <p className="text-[16px] font-bold leading-snug text-stone-900">
+                      {item.titulo}
+                    </p>
+                    {item.detalle ? (
+                      <p className="mt-1 text-[14px] leading-relaxed text-stone-700">
+                        {item.detalle}
+                      </p>
+                    ) : null}
+                  </div>
+                ))
+              ) : (
+                <p className="text-[14px] text-stone-500">Sin medicación indicada.</p>
+              )}
+            </div>
           </div>
-        ) : null}
-        {cfg.mostrar_nombre_clinica ? (
-          <p
-            className={`text-center text-[17px] font-bold text-stone-900 ${
-              cfg.mostrar_logo ? "mt-2" : ""
-            }`}
-          >
-            {dash(clinica?.nombre)}
-          </p>
-        ) : null}
-        {cfg.mostrar_telefono ? (
-          <p
-            className={`text-center text-[15px] font-bold text-stone-900 ${
-              cfg.mostrar_logo || cfg.mostrar_nombre_clinica ? "mt-1" : ""
-            }`}
-          >
-            {whatsapp}
-          </p>
-        ) : null}
-        {cfg.mostrar_direccion && direccion ? (
-          <p className="mt-1 text-center text-[13px] text-stone-600">{direccion}</p>
-        ) : null}
-      </div>
-
-      {/* Tutor (valores) + paciente (título + datos en una línea) */}
-      <div className="mb-10 space-y-4 text-[15px] leading-relaxed text-stone-900">
-        <div className="space-y-1">
-          <p>{dash(cliente?.nombre_completo)}</p>
-          <p>{dash(cliente?.direccion)}</p>
-          <p>{dash(cliente?.dni)}</p>
-        </div>
-        <div>
-          <p className="mb-1 font-bold">Paciente</p>
-          <p>
-            {[
-              String(paciente?.nombre || "").trim(),
-              formatEdad(paciente?.fecha_nacimiento),
-              formatGenero(paciente?.sexo),
-              String(paciente?.raza || "").trim(),
-            ]
-              .filter((v) => v && v !== "—")
-              .join(" - ") || "—"}
-          </p>
         </div>
       </div>
 
-      {/* Diagnóstico (solo si se marcó incluir en receta) + medicación */}
-      <div className="min-h-[420px] text-[16px] leading-8">
-        {dx ? (
-          <p className="mb-5">
-            <span className="font-semibold">Diagnóstico:</span> {dx}
+      {/* Pie: fecha + textos a la izquierda, firma a la derecha */}
+      <div className="mt-6 flex items-end justify-between gap-8">
+        <div className="min-w-0 max-w-[340px] space-y-2 text-[13px] leading-snug text-stone-700">
+          <p className="text-[15px] text-stone-900">
+            <span className="font-semibold">Fecha:</span> {fecha}
           </p>
-        ) : null}
-        {medLines.length ? (
-          <ul className="m-0 list-none space-y-5 p-0">
-            {medLines.map((line, i) => (
-              <li
-                key={`${i}-${line.slice(0, 24)}`}
-                className="flex items-start gap-3"
-              >
-                <span
-                  aria-hidden
-                  className="mt-1 shrink-0 leading-none text-stone-900"
-                  style={{ fontSize: 28 }}
-                >
-                  •
-                </span>
-                <span className="min-w-0 flex-1">{line}</span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-stone-500">Sin medicación indicada.</p>
-        )}
-      </div>
+          {cfg.texto_pie ? (
+            <p className="text-[11px] text-stone-500">{cfg.texto_pie}</p>
+          ) : null}
+          {cfg.leyenda_uso_veterinario ? (
+            <p className="text-[12px] font-semibold tracking-wide text-stone-800">
+              USO VETERINARIO
+            </p>
+          ) : null}
+        </div>
 
-      {/* Pie */}
-      <div className="mt-8 flex items-end justify-between gap-8">
-        <p className="text-[15px]">
-          <span className="font-semibold">Fecha:</span> {fecha}
-        </p>
-        <div className="w-56 text-center text-[14px] leading-snug">
+        <div className="w-56 shrink-0 text-center text-[13px] leading-snug text-stone-800">
           {firmaImagen ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
@@ -222,17 +310,13 @@ const RecetaDocumento = forwardRef(function RecetaDocumento(
               style={{ height: 64, maxWidth: 200 }}
             />
           ) : (
-            <div className="mx-auto mb-2 h-16 w-40 border-b border-stone-400" />
+            <div className="mx-auto mb-2 h-14 w-44 border-b border-stone-400" />
           )}
-          <p className="font-medium">{vet.nombre}</p>
-          <p>{cfg.etiqueta_profesional}</p>
+          {vet.nombre ? <p className="font-medium text-stone-900">{vet.nombre}</p> : null}
+          {cfg.etiqueta_profesional ? <p>{cfg.etiqueta_profesional}</p> : null}
           {vet.matricula ? <p>M.P: {vet.matricula}</p> : null}
         </div>
       </div>
-
-      {cfg.texto_pie ? (
-        <p className="mt-8 text-center text-[11px] leading-snug text-stone-500">{cfg.texto_pie}</p>
-      ) : null}
     </div>
   );
 });
@@ -280,7 +364,6 @@ export async function exportRecetaJpeg(node, fileName = "receta.jpg") {
       cacheBust: true,
       skipFonts: true,
       backgroundColor: "#ffffff",
-      // Evita embebido de CSS externo que dispara SecurityError
       fontEmbedCSS: "",
     }),
   );
