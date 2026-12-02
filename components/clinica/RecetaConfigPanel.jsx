@@ -11,6 +11,7 @@ import {
   primaryBtnClass,
   secondaryBtnClass,
 } from "@/components/clinica/ui";
+import { IconEdit } from "@/components/clinica/v3/icons";
 import ReadField from "@/components/shared/ReadField";
 import { confirmGuardar } from "@/lib/confirmAction";
 import { actualizarClinica } from "@/lib/chapitas/clinicas";
@@ -50,6 +51,8 @@ const PREVIEW_MEDICACION = JSON.stringify([
     indicaciones: "Luego dar la mitad por 5 días más",
   },
 ]);
+
+const PREVIEW_DIAGNOSTICO = "Otitis externa aguda";
 
 function siNo(value) {
   return value ? "Sí" : "No";
@@ -111,21 +114,27 @@ export default function RecetaConfigPanel({ clinica, onSaved }) {
   }
 
   return (
-    <div className="panel-split-receta grid gap-5 lg:grid-cols-[minmax(280px,400px)_minmax(0,1fr)] lg:items-start">
+    <div className="panel-split-receta grid gap-5 lg:grid-cols-[minmax(220px,280px)_minmax(0,1fr)] lg:items-start">
       {!editing ? (
         <div className={`panel-split-receta__form ${cardClass} space-y-4 lg:sticky lg:top-4`}>
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <h3 className="font-semibold text-aguara-ink">Personalización de receta</h3>
-              <p className="mt-1 text-sm text-stone-500">
-                Configuración actual. Tocá Editar para cambiarla.
-              </p>
+          <div>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="min-w-0 font-semibold text-aguara-ink">Personalización de receta</h3>
+              <button
+                type="button"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-500 transition hover:bg-[#fff4eb] hover:text-[#f37021]"
+                title="Editar personalización"
+                aria-label="Editar personalización de receta"
+                onClick={() => setEditing(true)}
+              >
+                <IconEdit className="h-4 w-4" />
+              </button>
             </div>
-            <button type="button" className={secondaryBtnClass} onClick={() => setEditing(true)}>
-              Editar
-            </button>
+            <p className="mt-1 text-sm text-stone-500">
+              Configuración actual. Tocá el lápiz para cambiarla.
+            </p>
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-4">
             <ReadField label="Color de acento">
               <div className="flex items-center gap-2">
                 <span
@@ -151,19 +160,18 @@ export default function RecetaConfigPanel({ clinica, onSaved }) {
               value={siNo(displayConfig.mostrar_marca_agua)}
             />
             <ReadField
+              label="Diagnóstico"
+              value={siNo(displayConfig.mostrar_diagnostico)}
+            />
+            <ReadField
               label="USO VETERINARIO"
               value={siNo(displayConfig.leyenda_uso_veterinario)}
             />
             <ReadField
               label="Etiqueta bajo la firma"
               value={displayConfig.etiqueta_profesional}
-              className="sm:col-span-2"
             />
-            <ReadField
-              label="Texto de pie"
-              value={displayConfig.texto_pie}
-              className="sm:col-span-2"
-            />
+            <ReadField label="Texto de pie" value={displayConfig.texto_pie} />
           </div>
         </div>
       ) : (
@@ -181,7 +189,7 @@ export default function RecetaConfigPanel({ clinica, onSaved }) {
           </button>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-4">
           <Field label="Color de acento" id="receta-color">
             <div className="flex items-center gap-2">
               <input
@@ -261,13 +269,21 @@ export default function RecetaConfigPanel({ clinica, onSaved }) {
           <label className="flex items-center gap-2 text-sm text-stone-700">
             <input
               type="checkbox"
+              checked={form.mostrar_diagnostico}
+              onChange={(e) => setField("mostrar_diagnostico", e.target.checked)}
+            />
+            Incluir diagnóstico en la receta
+          </label>
+          <label className="flex items-center gap-2 text-sm text-stone-700">
+            <input
+              type="checkbox"
               checked={form.leyenda_uso_veterinario}
               onChange={(e) => setField("leyenda_uso_veterinario", e.target.checked)}
             />
             Incluir leyenda “USO VETERINARIO”
           </label>
 
-          <Field label="Etiqueta bajo la firma" id="receta-etiqueta" className="sm:col-span-2">
+          <Field label="Etiqueta bajo la firma" id="receta-etiqueta">
             <input
               id="receta-etiqueta"
               className={fieldClass}
@@ -277,7 +293,7 @@ export default function RecetaConfigPanel({ clinica, onSaved }) {
             />
           </Field>
 
-          <Field label="Texto de pie (opcional)" id="receta-pie" className="sm:col-span-2">
+          <Field label="Texto de pie (opcional)" id="receta-pie">
             <textarea
               id="receta-pie"
               rows={2}
@@ -343,7 +359,9 @@ export default function RecetaConfigPanel({ clinica, onSaved }) {
                 paciente={PREVIEW_PACIENTE}
                 cliente={PREVIEW_CLIENTE}
                 medicacion={PREVIEW_MEDICACION}
-                diagnostico=""
+                diagnostico={
+                  displayConfig.mostrar_diagnostico ? PREVIEW_DIAGNOSTICO : ""
+                }
                 firmaImagen={null}
                 firmadoPor="Lucia · Mat. 7656"
                 fechaHoy={formatDate(new Date())}

@@ -14,6 +14,7 @@ import {
   primaryBtnClass,
   secondaryBtnClass,
 } from "@/components/clinica/ui";
+import { V3Modal } from "@/components/clinica/v3/ui";
 import MascotaRegistroFields, {
   ESPECIES_MASCOTA,
   SEXOS_MASCOTA,
@@ -686,10 +687,10 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
             onClick={() => {
               setCitaMsg("");
               setShowCitaForm(false);
-              setShowHcForm((v) => !v);
+              setShowHcForm(true);
             }}
           >
-            {showHcForm ? "Cerrar" : "Nueva historia clínica"}
+            Nueva historia clínica
           </button>
         </div>
       </div>
@@ -995,7 +996,12 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
         />
       ) : null}
 
-      {showHcForm ? (
+      <V3Modal
+        open={showHcForm}
+        size="xl"
+        title={`Nueva historia clínica · ${paciente.nombre}`}
+        onClose={() => setShowHcForm(false)}
+      >
         <ConsultaForm
           clinicaId={clinicaId}
           pacientes={[paciente]}
@@ -1008,18 +1014,23 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
           }
           vets={vets}
           lockPaciente
+          embedded
+          hideTitle
           initial={{
             paciente_id: paciente.id,
             cliente_id: paciente.cliente_id || paciente.clinica_clientes?.id || "",
           }}
           onCancel={() => setShowHcForm(false)}
-          onSaved={async () => {
+          onSaved={async (consulta) => {
             setShowHcForm(false);
             setCitaMsg(`Historia clínica creada para ${paciente.nombre}.`);
             await reloadFicha();
+            if (consulta?.id) {
+              setSelectedConsultaId(consulta.id);
+            }
           }}
         />
-      ) : null}
+      </V3Modal>
 
       <div className={cardClass}>
         <h3 className="font-semibold text-aguara-ink">Historial completo</h3>

@@ -30,3 +30,42 @@
 .clinica-v3 .agenda-week-grid .truncate {
   max-width: 100%;
 }
+
+/* Configuración v3: alinear cards/botones al look de Inventario */
+.clinica-v3 .config-v3 .rounded-2xl {
+  border-radius: 0.75rem;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.05);
+  border-color: rgb(226 232 240);
+}
+
+.clinica-v3 .config-v3 .rounded-full.bg-aguara-orange,
+.clinica-v3 .config-v3 button.rounded-full.bg-aguara-orange {
+  border-radius: 0.5rem;
+  background-color: #f37021;
+}
+
+.clinica-v3 .config-v3 .rounded-full.bg-aguara-orange:hover,
+.clinica-v3 .config-v3 button.rounded-full.bg-aguara-orange:hover {
+  background-color: #d85a12;
+}
+
+.clinica-v3 .config-v3 button.rounded-full.border {
+  border-radius: 0.5rem;
+  border-color: rgb(226 232 240);
+}
+
+.clinica-v3 .config-v3 input,
+.clinica-v3 .config-v3 select,
+.clinica-v3 .config-v3 textarea {
+  border-radius: 0.5rem;
+  border-color: rgb(226 232 240);
+}
+
+.clinica-v3 .config-v3 .text-aguara-ink {
+  color: rgb(15 23 42);
+}
+
+.clinica-v3 .config-v3 .text-stone-500,
+.clinica-v3 .config-v3 .text-stone-600 {
+  color: rgb(100 116 139);
+}

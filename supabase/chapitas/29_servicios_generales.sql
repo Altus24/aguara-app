@@ -32,115 +32,115 @@ insert into public.servicios_generales (codigo, nombre, descripcion, orden, acti
 values
   (
     'consulta',
-    'Consulta general',
+    'Consultas generales',
     'Consulta clínica de rutina.',
     10,
     true
   ),
   (
-    'control',
-    'Control / seguimiento',
-    'Revisión de evolución o control post-tratamiento.',
+    'vacunacion',
+    'Vacunación y desparasitación',
+    'Vacunas y antiparasitarios. Registra la vacuna en el historial y permite programar el recordatorio de refuerzo.',
     20,
     true
   ),
   (
-    'vacunacion',
-    'Vacunación',
-    'Registra la vacuna en el historial y permite programar el recordatorio de refuerzo.',
+    'domicilio',
+    'Atención a domicilio',
+    'Visita veterinaria a domicilio.',
     30,
-    true
-  ),
-  (
-    'desparasitacion',
-    'Desparasitación',
-    'Antiparasitarios internos o externos.',
-    40,
-    true
-  ),
-  (
-    'urgencia',
-    'Urgencia',
-    'Atención de urgencia.',
-    50,
-    true
-  ),
-  (
-    'cirugia',
-    'Cirugía',
-    'Procedimientos quirúrgicos.',
-    60,
-    false
-  ),
-  (
-    'castracion',
-    'Castración / esterilización',
-    'Cirugía de castración o esterilización.',
-    70,
-    false
-  ),
-  (
-    'laboratorio',
-    'Análisis clínicos',
-    'Laboratorio / análisis de sangre u otros.',
-    80,
     false
   ),
   (
     'ecografia',
-    'Ecografía',
-    'Estudio ecográfico.',
-    90,
+    'Ecografías',
+    'Estudios ecográficos.',
+    40,
     false
   ),
   (
     'radiografia',
-    'Radiografía',
-    'Estudio radiográfico.',
-    100,
+    'Radiografías',
+    'Estudios radiográficos.',
+    50,
+    false
+  ),
+  (
+    'laboratorio',
+    'Análisis / laboratorio',
+    'Laboratorio / análisis de sangre u otros.',
+    60,
+    false
+  ),
+  (
+    'cirugia_general',
+    'Cirugía general',
+    'Procedimientos quirúrgicos generales.',
+    70,
+    false
+  ),
+  (
+    'cirugia_traumatologica',
+    'Cirugía traumatológica',
+    'Cirugía ortopédica y traumatológica.',
+    80,
     false
   ),
   (
     'odontologia',
-    'Odontología',
+    'Odontología / limpieza dental',
     'Limpieza o tratamientos dentales.',
+    90,
+    false
+  ),
+  (
+    'cardiologia',
+    'Cardiología',
+    'Atención cardiológica.',
+    100,
+    false
+  ),
+  (
+    'dermatologia',
+    'Dermatología',
+    'Atención dermatológica.',
     110,
     false
   ),
   (
-    'peluqueria',
-    'Peluquería',
-    'Baño, corte y estética.',
+    'endocrinologia',
+    'Endocrinología',
+    'Atención endocrinológica.',
     120,
+    false
+  ),
+  (
+    'oncologia',
+    'Oncología',
+    'Atención oncológica.',
+    130,
+    false
+  ),
+  (
+    'oftalmologia',
+    'Oftalmología',
+    'Atención oftalmológica.',
+    140,
     false
   ),
   (
     'internacion',
     'Internación',
     'Internación / hospitalización.',
-    130,
-    false
-  ),
-  (
-    'domicilio',
-    'Atención a domicilio',
-    'Visita veterinaria a domicilio.',
-    140,
-    false
-  ),
-  (
-    'microchip',
-    'Microchip / identificación',
-    'Colocación o lectura de microchip.',
     150,
     false
   ),
   (
-    'certificado',
-    'Certificados',
-    'Aptos, certificados de salud o viaje.',
+    'urgencia',
+    'Guardia / urgencias',
+    'Atención de guardia y urgencias.',
     160,
-    false
+    true
   )
 on conflict (codigo) do update
 set
@@ -153,10 +153,16 @@ set
 update public.clinica_servicios
 set codigo = 'vacunacion'
 where codigo is null
-  and lower(btrim(nombre)) in ('vacunacion', 'vacunación', 'vacuna', 'vacunas');
+  and lower(btrim(nombre)) in (
+    'vacunacion',
+    'vacunación',
+    'vacuna',
+    'vacunas',
+    'vacunación y desparasitación',
+    'vacunacion y desparasitacion'
+  );
 
 -- Vincular legacy por nombre exacto/alias antes de insertar (evita duplicados).
--- No usar LIKE '%vacun%' para no tragarse variantes propias (ej. antirrábica).
 update public.clinica_servicios s
 set codigo = g.codigo
 from public.servicios_generales g
@@ -166,9 +172,27 @@ where s.codigo is null
     or lower(btrim(s.nombre)) = g.codigo
     or (
       g.codigo = 'vacunacion'
-      and lower(btrim(s.nombre)) in ('vacunacion', 'vacunación', 'vacuna', 'vacunas')
+      and lower(btrim(s.nombre)) in (
+        'vacunacion',
+        'vacunación',
+        'vacuna',
+        'vacunas',
+        'desparasitacion',
+        'desparasitación'
+      )
     )
-    or (g.codigo = 'consulta' and lower(btrim(s.nombre)) in ('consulta', 'consulta general'))
+    or (
+      g.codigo = 'consulta'
+      and lower(btrim(s.nombre)) in ('consulta', 'consulta general', 'consultas generales')
+    )
+    or (
+      g.codigo = 'urgencia'
+      and lower(btrim(s.nombre)) in ('urgencia', 'urgencias', 'guardia', 'guardia / urgencias')
+    )
+    or (
+      g.codigo = 'cirugia_general'
+      and lower(btrim(s.nombre)) in ('cirugia', 'cirugía', 'cirugia general', 'cirugía general')
+    )
   );
 
 -- Crear en cada clínica los servicios generales que aún no tenga

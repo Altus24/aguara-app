@@ -151,7 +151,7 @@ export default function ClientesSection({ clinicaId, clinicaNombre, compactHeade
   );
 }
 
-function NuevoClienteForm({ clinicaId, clinicaNombre, onCreated }) {
+export function NuevoClienteForm({ clinicaId, clinicaNombre, onCreated }) {
   const [form, setForm] = useState({
     nombre_completo: "",
     email: "",
@@ -567,7 +567,13 @@ function NuevaMascotaEnClienteForm({
   );
 }
 
-export function FichaCliente({ clinicaId, clinicaNombre, clienteId, onBack }) {
+export function FichaCliente({
+  clinicaId,
+  clinicaNombre,
+  clienteId,
+  onBack,
+  initialEditing = false,
+}) {
   const [cliente, setCliente] = useState(null);
   const [mascotas, setMascotas] = useState([]);
   const [pagos, setPagos] = useState([]);
@@ -578,7 +584,7 @@ export function FichaCliente({ clinicaId, clinicaNombre, clienteId, onBack }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState(Boolean(initialEditing));
   const [showCitaForm, setShowCitaForm] = useState(false);
   const [showConsultaForm, setShowConsultaForm] = useState(false);
   const [showMascotaForm, setShowMascotaForm] = useState(false);
@@ -638,6 +644,10 @@ export function FichaCliente({ clinicaId, clinicaNombre, clienteId, onBack }) {
       setLoading(false);
     }
   }
+
+  useEffect(() => {
+    setEditing(Boolean(initialEditing));
+  }, [clienteId, initialEditing]);
 
   useEffect(() => {
     load();

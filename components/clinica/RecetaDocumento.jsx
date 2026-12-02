@@ -7,6 +7,7 @@ import { formatHcMedicacionParts } from "@/lib/chapitas/hcMedicacion";
 import {
   accentToRgba,
   recetaConfigDeClinica,
+  recetaEscalaLetra,
 } from "@/lib/chapitas/recetaConfig";
 import {
   etiquetaUbicacionClinica,
@@ -94,11 +95,11 @@ function direccionMembrete(clinica) {
     .join(", ");
 }
 
-function LabeledValue({ label, value }) {
+function LabeledValue({ label, value, fontSize }) {
   const v = textOrEmpty(value);
   if (!v) return null;
   return (
-    <p className="text-[14px] leading-snug text-stone-800">
+    <p className="leading-snug text-stone-800" style={{ fontSize }}>
       <span className="font-semibold text-stone-900">{label}:</span> {v}
     </p>
   );
@@ -125,10 +126,12 @@ const RecetaDocumento = forwardRef(function RecetaDocumento(
   const medParts = formatHcMedicacionParts(medicacion);
   const dx = textOrEmpty(diagnostico);
   const cfg = configOverride || recetaConfigDeClinica(clinica);
+  const scale = recetaEscalaLetra();
+  const fs = (px) => `${Math.round(px * scale)}px`;
   const telefono = textOrEmpty(clinica?.telefono);
   const logoUrl = clinica?.logo_url || null;
   const fecha = fechaHoy || formatDate(new Date());
-  const headerLogoSize = Math.min(Number(cfg.logo_tamano) || 110, 96);
+  const headerLogoSize = Number(cfg.logo_tamano) || 110;
   const direccion = direccionMembrete(clinica);
   const accent = cfg.color_acento;
   const cardBg = accentToRgba(accent, 0.07);
@@ -175,8 +178,13 @@ const RecetaDocumento = forwardRef(function RecetaDocumento(
               />
             ) : (
               <div
-                className="flex shrink-0 items-center justify-center rounded-full border border-stone-200 bg-stone-50 text-center text-[11px] font-semibold text-stone-600"
-                style={{ width: headerLogoSize, height: headerLogoSize, padding: 6 }}
+                className="flex shrink-0 items-center justify-center rounded-full border border-stone-200 bg-stone-50 text-center font-semibold text-stone-600"
+                style={{
+                  width: headerLogoSize,
+                  height: headerLogoSize,
+                  padding: 6,
+                  fontSize: fs(11),
+                }}
               >
                 {textOrEmpty(clinica?.nombre) || "Logo"}
               </div>
@@ -184,8 +192,8 @@ const RecetaDocumento = forwardRef(function RecetaDocumento(
           ) : null}
           {cfg.mostrar_nombre_clinica ? (
             <p
-              className="min-w-0 text-[20px] font-bold leading-tight"
-              style={{ color: accent }}
+              className="min-w-0 font-bold leading-tight"
+              style={{ color: accent, fontSize: fs(20) }}
             >
               {textOrEmpty(clinica?.nombre) || "Clínica"}
             </p>
@@ -193,7 +201,10 @@ const RecetaDocumento = forwardRef(function RecetaDocumento(
           {!showLeftHeader ? <span className="block min-h-[1px] w-full" /> : null}
         </div>
 
-        <div className="max-w-[280px] shrink-0 text-right text-[13px] leading-snug text-stone-700">
+        <div
+          className="max-w-[280px] shrink-0 text-right leading-snug text-stone-700"
+          style={{ fontSize: fs(13) }}
+        >
           {cfg.mostrar_telefono && telefono ? (
             <p className="font-semibold text-stone-900">Tel: {telefono}</p>
           ) : null}
@@ -210,19 +221,19 @@ const RecetaDocumento = forwardRef(function RecetaDocumento(
         style={{ backgroundColor: cardBg }}
       >
         <div className="space-y-1.5 border-r border-stone-200/80 px-4 py-3.5">
-          <LabeledValue label="Tutor" value={cliente?.nombre_completo} />
-          <LabeledValue label="DNI" value={cliente?.dni} />
-          <LabeledValue label="Domicilio" value={cliente?.direccion} />
+          <LabeledValue label="Tutor" value={cliente?.nombre_completo} fontSize={fs(14)} />
+          <LabeledValue label="DNI" value={cliente?.dni} fontSize={fs(14)} />
+          <LabeledValue label="Domicilio" value={cliente?.direccion} fontSize={fs(14)} />
         </div>
         <div className="space-y-1.5 px-4 py-3.5">
-          <p className="text-[14px] leading-snug text-stone-800">
+          <p className="leading-snug text-stone-800" style={{ fontSize: fs(14) }}>
             <span className="font-semibold text-stone-900">Paciente:</span>{" "}
             <span className="font-bold text-stone-900">
               {textOrEmpty(paciente?.nombre) || "—"}
             </span>
           </p>
           {pacienteMeta.length ? (
-            <p className="text-[13px] leading-snug text-stone-600">
+            <p className="leading-snug text-stone-600" style={{ fontSize: fs(13) }}>
               {pacienteMeta.join(" · ")}
             </p>
           ) : null}
@@ -250,8 +261,8 @@ const RecetaDocumento = forwardRef(function RecetaDocumento(
         <div className="relative z-[1]">
           <div className="flex items-start gap-4">
             <p
-              className="shrink-0 pt-0.5 text-[34px] font-bold leading-none"
-              style={{ color: accent }}
+              className="shrink-0 pt-0.5 font-bold leading-none"
+              style={{ color: accent, fontSize: fs(34) }}
             >
               Rp/
             </p>
@@ -259,18 +270,26 @@ const RecetaDocumento = forwardRef(function RecetaDocumento(
               {medParts.length ? (
                 medParts.map((item, i) => (
                   <div key={`${i}-${item.titulo.slice(0, 24)}`}>
-                    <p className="text-[16px] font-bold leading-snug text-stone-900">
+                    <p
+                      className="font-bold leading-snug text-stone-900"
+                      style={{ fontSize: fs(16) }}
+                    >
                       {item.titulo}
                     </p>
                     {item.detalle ? (
-                      <p className="mt-1 text-[14px] leading-relaxed text-stone-700">
+                      <p
+                        className="mt-1 leading-relaxed text-stone-700"
+                        style={{ fontSize: fs(14) }}
+                      >
                         {item.detalle}
                       </p>
                     ) : null}
                   </div>
                 ))
               ) : (
-                <p className="text-[14px] text-stone-500">Sin medicación indicada.</p>
+                <p className="text-stone-500" style={{ fontSize: fs(14) }}>
+                  Sin medicación indicada.
+                </p>
               )}
             </div>
           </div>
@@ -279,26 +298,37 @@ const RecetaDocumento = forwardRef(function RecetaDocumento(
 
       {/* Pie: diagnóstico + fecha a la izquierda, firma a la derecha */}
       <div className="mt-6 flex items-end justify-between gap-8">
-        <div className="min-w-0 max-w-[340px] space-y-2 text-[13px] leading-snug text-stone-700">
+        <div
+          className="min-w-0 max-w-[340px] space-y-2 leading-snug text-stone-700"
+          style={{ fontSize: fs(13) }}
+        >
           {dx ? (
-            <p className="text-[15px] leading-relaxed text-stone-900">
+            <p className="leading-relaxed text-stone-900" style={{ fontSize: fs(15) }}>
               <span className="font-semibold">Diagnóstico:</span> {dx}
             </p>
           ) : null}
-          <p className="text-[15px] text-stone-900">
+          <p className="text-stone-900" style={{ fontSize: fs(15) }}>
             <span className="font-semibold">Fecha:</span> {fecha}
           </p>
           {cfg.texto_pie ? (
-            <p className="text-[11px] text-stone-500">{cfg.texto_pie}</p>
+            <p className="text-stone-500" style={{ fontSize: fs(11) }}>
+              {cfg.texto_pie}
+            </p>
           ) : null}
           {cfg.leyenda_uso_veterinario ? (
-            <p className="text-[12px] font-semibold tracking-wide text-stone-800">
+            <p
+              className="font-semibold tracking-wide text-stone-800"
+              style={{ fontSize: fs(12) }}
+            >
               USO VETERINARIO
             </p>
           ) : null}
         </div>
 
-        <div className="w-56 shrink-0 text-center text-[13px] leading-snug text-stone-800">
+        <div
+          className="w-56 shrink-0 text-center leading-snug text-stone-800"
+          style={{ fontSize: fs(13) }}
+        >
           {firmaImagen ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img

@@ -47,6 +47,7 @@ import {
 } from "@/lib/chapitas/clinicaOps";
 import { obtenerClinica } from "@/lib/chapitas/clinicas";
 import { crearTratamiento } from "@/lib/chapitas/mascotaPerfil";
+import { recetaConfigDeClinica } from "@/lib/chapitas/recetaConfig";
 import { proximaFechaDesdeAplicacion, vacunasParaEspecie } from "@/lib/chapitas/vacunas";
 import { confirmGuardar } from "@/lib/confirmAction";
 import { formatDate } from "@/lib/dateFormat";
@@ -210,6 +211,8 @@ export function ConsultaForm({
   onClientesChange,
   initial,
   lockPaciente = false,
+  embedded = false,
+  hideTitle = false,
 }) {
   const pacienteInicial = pacientes.find((p) => p.id === initial?.paciente_id);
   const [clienteId, setClienteId] = useState(
@@ -229,6 +232,7 @@ export function ConsultaForm({
     temperatura: initial?.temperatura ?? "",
     observaciones: initial?.observaciones || "",
     incluir_diagnostico_receta: Boolean(initial?.incluir_diagnostico_receta),
+    incluir_uso_veterinario_receta: Boolean(initial?.incluir_uso_veterinario_receta),
   });
   const [medItems, setMedItems] = useState(() => parseHcMedicacion(initial?.medicacion));
   const [saving, setSaving] = useState(false);
@@ -377,10 +381,12 @@ export function ConsultaForm({
         ...form,
         medicacion: medicacionTexto,
         incluir_diagnostico_receta: Boolean(form.incluir_diagnostico_receta),
+        incluir_uso_veterinario_receta: Boolean(form.incluir_uso_veterinario_receta),
         cliente_id: paciente?.cliente_id || clienteId || null,
       };
+      let saved = null;
       if (initial?.id) {
-        await actualizarConsulta(
+        saved = await actualizarConsulta(
           initial.id,
           {
             motivo: payload.motivo?.trim() || null,
@@ -397,11 +403,12 @@ export function ConsultaForm({
             observaciones: payload.observaciones?.trim() || null,
             veterinario_id: payload.veterinario_id || null,
             incluir_diagnostico_receta: Boolean(payload.incluir_diagnostico_receta),
+            incluir_uso_veterinario_receta: Boolean(payload.incluir_uso_veterinario_receta),
           },
           { clinicaId },
         );
       } else {
-        await crearConsulta(clinicaId, payload);
+        saved = await crearConsulta(clinicaId, payload);
         // También deja cada medicamento en la ficha (tratamiento activo).
         const itemsOk = parseHcMedicacion(medicacionTexto).filter((i) => i.medicamento);
         if (itemsOk.length && form.paciente_id) {
@@ -427,7 +434,7 @@ export function ConsultaForm({
           }
         }
       }
-      await onSaved();
+      await onSaved?.(saved);
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo guardar.");
     } finally {
@@ -436,14 +443,19 @@ export function ConsultaForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className={`${cardClass} space-y-3`}>
-      <h3 className="font-semibold text-aguara-ink">
-        {initial?.id
-          ? consultaPendienteCompletar(initial)
-            ? "Completar historia clínica"
-            : "Editar historia clínica"
-          : "Nueva consulta / evolución"}
-      </h3>
+    <form
+      onSubmit={handleSubmit}
+      className={embedded ? "space-y-3" : `${cardClass} space-y-3`}
+    >
+      {hideTitle ? null : (
+        <h3 className="font-semibold text-aguara-ink">
+          {initial?.id
+            ? consultaPendienteCompletar(initial)
+              ? "Completar historia clínica"
+              : "Editar historia clínica"
+            : "Nueva consulta / evolución"}
+        </h3>
+      )}
       {initial?.id ? (
         <p className="text-sm text-stone-500">
           Última modificación:{" "}
@@ -637,6 +649,17 @@ export function ConsultaForm({
               }
             />
             <span>Incluir diagnóstico en la receta</span>
+          </label>
+          <label className="mt-2 flex items-start gap-2 text-sm text-stone-700">
+            <input
+              type="checkbox"
+              className="mt-1"
+              checked={Boolean(form.incluir_uso_veterinario_receta)}
+              onChange={(e) =>
+                setForm((f) => ({ ...f, incluir_uso_veterinario_receta: e.target.checked }))
+              }
+            />
+            <span>Incluir leyenda “USO VETERINARIO”</span>
           </label>
         </Field>
         <Field label="Tratamiento" id="hc-tx">
@@ -1105,6 +1128,9 @@ export function DetalleConsulta({ clinicaId, consultaId, vets, onBack, onChanged
             }
             wide
           />
+          {consulta.incluir_uso_veterinario_receta ? (
+            <Item label="Leyenda USO VETERINARIO" value="Incluida en la receta" wide />
+          ) : null}
           <Item label="Tratamiento" value={consulta.tratamiento} />
           <Item
             label="Medicación"
@@ -1669,6 +1695,12 @@ export function DetalleConsulta({ clinicaId, consultaId, vets, onBack, onChanged
                   firmaImagen={consulta.firma_imagen}
                   firmadoPor={consulta.firmado_por}
                   fechaHoy={formatDate(new Date())}
+                  config={{
+                    ...recetaConfigDeClinica(recetaClinica),
+                    leyenda_uso_veterinario: Boolean(
+                      consulta.incluir_uso_veterinario_receta,
+                    ),
+                  }}
                 />
               </div>
             </div>

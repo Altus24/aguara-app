@@ -545,55 +545,8 @@ export default function InventarioSectionV3({ clinicaId }) {
             </p>
           </div>
 
-          <ul className="divide-y divide-slate-100 rounded-xl border border-slate-100">
-            {categorias.length === 0 ? (
-              <li className="px-4 py-8 text-center text-sm text-slate-500">
-                No hay categorías. Ejecutá la migración SQL o recargá.
-              </li>
-            ) : (
-              categorias.map((c) => (
-                <li
-                  key={c.id}
-                  className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
-                >
-                  <div>
-                    <p className="font-medium text-slate-900">{c.nombre}</p>
-                    <p className="text-xs text-slate-500">
-                      {conteoPorCategoria.get(c.id) || 0} ítem
-                      {(conteoPorCategoria.get(c.id) || 0) === 1 ? "" : "s"}
-                      {c.es_sistema ? " · Sistema" : " · Personalizada"}
-                    </p>
-                  </div>
-                  {!c.es_sistema ? (
-                    <button
-                      type="button"
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-red-50 hover:text-red-600"
-                      title="Eliminar categoría"
-                      aria-label={`Eliminar ${c.nombre}`}
-                      onClick={async () => {
-                        if (!(await confirmEliminar(`la categoría “${c.nombre}”`))) return;
-                        try {
-                          await eliminarCategoriaProducto(c.id);
-                          await load();
-                        } catch (err) {
-                          setError(
-                            err instanceof Error
-                              ? err.message
-                              : "No se pudo eliminar la categoría.",
-                          );
-                        }
-                      }}
-                    >
-                      <IconTrash />
-                    </button>
-                  ) : null}
-                </li>
-              ))
-            )}
-          </ul>
-
           <form
-            className="flex flex-wrap items-end gap-2 border-t border-slate-100 pt-4"
+            className="flex flex-wrap items-end gap-2"
             onSubmit={async (e) => {
               e.preventDefault();
               if (!(await confirmGuardar(`la categoría “${nuevaCategoria.trim()}”`))) return;
@@ -624,6 +577,79 @@ export default function InventarioSectionV3({ clinicaId }) {
               Agregar
             </button>
           </form>
+
+          <ul className="divide-y divide-slate-100 rounded-xl border border-slate-100">
+            {categorias.length === 0 ? (
+              <li className="px-4 py-8 text-center text-sm text-slate-500">
+                No hay categorías. Ejecutá la migración SQL o recargá.
+              </li>
+            ) : (
+              categorias.map((c) => (
+                <li
+                  key={c.id}
+                  className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
+                >
+                  <div className="min-w-0">
+                    <p className="font-medium text-slate-900">{c.nombre}</p>
+                    <p className="text-xs text-slate-500">
+                      {conteoPorCategoria.get(c.id) || 0} ítem
+                      {(conteoPorCategoria.get(c.id) || 0) === 1 ? "" : "s"}
+                      {c.es_sistema ? " · Sistema" : " · Personalizada"}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-0.5">
+                    <button
+                      type="button"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition hover:bg-[#fff4eb] hover:text-[#f37021]"
+                      title={`Descargar ${c.nombre}`}
+                      aria-label={`Descargar inventario de ${c.nombre}`}
+                      onClick={() => {
+                        try {
+                          imprimirInventarioPorCategorias({
+                            clinicaNombre: clinica?.nombre || "Clínica",
+                            categoriasSeleccionadas: [c],
+                            productos,
+                            proveedoresById,
+                          });
+                        } catch (err) {
+                          setError(
+                            err instanceof Error
+                              ? err.message
+                              : "No se pudo generar la descarga.",
+                          );
+                        }
+                      }}
+                    >
+                      <IconDownload />
+                    </button>
+                    {!c.es_sistema ? (
+                      <button
+                        type="button"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-red-50 hover:text-red-600"
+                        title="Eliminar categoría"
+                        aria-label={`Eliminar ${c.nombre}`}
+                        onClick={async () => {
+                          if (!(await confirmEliminar(`la categoría “${c.nombre}”`))) return;
+                          try {
+                            await eliminarCategoriaProducto(c.id);
+                            await load();
+                          } catch (err) {
+                            setError(
+                              err instanceof Error
+                                ? err.message
+                                : "No se pudo eliminar la categoría.",
+                            );
+                          }
+                        }}
+                      >
+                        <IconTrash />
+                      </button>
+                    ) : null}
+                  </div>
+                </li>
+              ))
+            )}
+          </ul>
         </section>
       ) : (
       <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">

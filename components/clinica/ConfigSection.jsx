@@ -14,6 +14,8 @@ import {
   primaryBtnClass,
   secondaryBtnClass,
 } from "@/components/clinica/ui";
+import { IconEdit, IconEye, IconPlus, IconTrash } from "@/components/clinica/v3/icons";
+import { V3Modal, V3PageHeader, v3PrimaryBtn, v3SecondaryBtn } from "@/components/clinica/v3/ui";
 import {
   actualizarVeterinario,
   crearVeterinario,
@@ -27,6 +29,12 @@ import {
 } from "@/lib/chapitas/especialidadesVet";
 import { confirmGuardar } from "@/lib/confirmAction";
 import {
+  ESPECIES_CLINICA,
+  etiquetasEspeciesAceptadas,
+  normalizeEspeciesAceptadas,
+  normalizeEspeciesOtros,
+} from "@/lib/chapitas/especiesClinica";
+import {
   ciudadesDeProvincia,
   normalizeZonasCobertura,
   provinciaPorDefecto,
@@ -35,21 +43,19 @@ import {
 import {
   DIAS_SEMANA,
   actualizarClinica,
+  actualizarHorario,
   actualizarServicio,
-  actualizarStockProducto,
   crearHorarios,
-  crearProducto,
   crearServicio,
   eliminarHorario,
-  eliminarProducto,
   eliminarServicio,
   esServicioGeneral,
   esServicioVacunacion,
   guardarServiciosDeVeterinario,
   listarHorarios,
   listarIdsServiciosDeVeterinario,
-  listarProductos,
   listarServicios,
+  listarServiciosDeVeterinario,
   listarServiciosGenerales,
   subirLogoClinica,
 } from "@/lib/chapitas/clinicas";
@@ -61,7 +67,6 @@ const SUBTABS = [
   { id: "horarios", label: "Horario" },
   { id: "vets", label: "Veterinarios" },
   { id: "servicios", label: "Servicios" },
-  { id: "stock", label: "Stock" },
 ];
 
 const CONFIG_TAB_KEY = "aguara_clinica_config_tab";
@@ -89,14 +94,50 @@ export default function ConfigSection({ clinica, onSaved, compactHeader = false 
     }
   }
 
+  const content = (
+    <>
+      {tab === "ubicacion" ? <Ubicacion clinica={clinica} onSaved={onSaved} /> : null}
+      {tab === "receta" ? <RecetaConfigPanel clinica={clinica} onSaved={onSaved} /> : null}
+      {tab === "vets" ? <Veterinarios clinicaId={clinica.id} /> : null}
+      {tab === "servicios" ? <Servicios clinicaId={clinica.id} /> : null}
+      {tab === "horarios" ? <Horarios clinicaId={clinica.id} /> : null}
+    </>
+  );
+
+  if (compactHeader) {
+    return (
+      <div className="config-v3 space-y-6">
+        <V3PageHeader
+          title="Configuración"
+          subtitle="Perfil del local, receta, horarios, equipo y servicios"
+        />
+        <div className="flex flex-wrap gap-1 border-b border-slate-200">
+          {SUBTABS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => selectTab(item.id)}
+              className={`px-4 py-2 text-sm font-medium transition ${
+                tab === item.id
+                  ? "border-b-2 border-[#f37021] text-[#f37021]"
+                  : "text-slate-500 hover:text-slate-800"
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+        {content}
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-5">
-      {compactHeader ? null : (
-        <div>
-          <h2 className="text-lg font-semibold text-aguara-ink">Configuración</h2>
-          <p className="text-sm text-stone-500">Datos del local, equipo, servicios y stock</p>
-        </div>
-      )}
+      <div>
+        <h2 className="text-lg font-semibold text-aguara-ink">Configuración</h2>
+        <p className="text-sm text-stone-500">Datos del local, equipo y servicios</p>
+      </div>
       <div className="flex flex-wrap gap-2">
         {SUBTABS.map((item) => (
           <button
@@ -113,12 +154,7 @@ export default function ConfigSection({ clinica, onSaved, compactHeader = false 
           </button>
         ))}
       </div>
-      {tab === "ubicacion" ? <Ubicacion clinica={clinica} onSaved={onSaved} /> : null}
-      {tab === "receta" ? <RecetaConfigPanel clinica={clinica} onSaved={onSaved} /> : null}
-      {tab === "vets" ? <Veterinarios clinicaId={clinica.id} /> : null}
-      {tab === "servicios" ? <Servicios clinicaId={clinica.id} /> : null}
-      {tab === "horarios" ? <Horarios clinicaId={clinica.id} /> : null}
-      {tab === "stock" ? <Stock clinicaId={clinica.id} /> : null}
+      {content}
     </div>
   );
 }
@@ -137,6 +173,8 @@ function buildClinicaPerfilForm(clinica) {
           ? clinica.ciudad.split(",")
           : [],
     ),
+    especies_aceptadas: normalizeEspeciesAceptadas(clinica.especies_aceptadas),
+    especies_otros: normalizeEspeciesOtros(clinica.especies_otros, clinica.especies_aceptadas),
     ciudad: clinica.ciudad || "",
     provincia: clinica.provincia || provinciaPorDefecto(),
     descripcion: clinica.descripcion || "",
@@ -199,7 +237,7 @@ function Ubicacion({ clinica, onSaved }) {
       setEditing(!clinicaPerfilCompleto(clinica));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clinica.id, clinica.logo_url, clinica.nombre, clinica.telefono, clinica.direccion, clinica.sin_local_comercial, clinica.ciudad, clinica.provincia, clinica.zonas_cobertura, clinica.descripcion, clinica.maps_url, clinica.permite_citas_tutor]);
+  }, [clinica.id, clinica.logo_url, clinica.nombre, clinica.telefono, clinica.direccion, clinica.sin_local_comercial, clinica.ciudad, clinica.provincia, clinica.zonas_cobertura, clinica.especies_aceptadas, clinica.especies_otros, clinica.descripcion, clinica.maps_url, clinica.permite_citas_tutor]);
 
   useEffect(() => {
     return () => {
@@ -261,12 +299,19 @@ function Ubicacion({ clinica, onSaved }) {
       if (!sinLocal && !form.ciudad.trim()) {
         throw new Error("Seleccioná la ciudad / departamento.");
       }
+      const especies = normalizeEspeciesAceptadas(form.especies_aceptadas);
+      const especiesOtros = normalizeEspeciesOtros(form.especies_otros, especies);
+      if (especies.includes("otros") && !especiesOtros) {
+        throw new Error("Indicá qué especies incluye “Otros”.");
+      }
       const updated = await actualizarClinica(clinica.id, {
         nombre: form.nombre.trim(),
         telefono: form.telefono.trim(),
         direccion: sinLocal ? "" : form.direccion.trim(),
         sin_local_comercial: sinLocal,
         zonas_cobertura: sinLocal ? zonas : [],
+        especies_aceptadas: especies,
+        especies_otros: especiesOtros || null,
         ciudad: sinLocal ? zonas.join(", ") : form.ciudad.trim(),
         provincia: form.provincia.trim(),
         descripcion: form.descripcion.trim() || null,
@@ -304,16 +349,22 @@ function Ubicacion({ clinica, onSaved }) {
 
       {!editing ? (
         <div className={`${cardClass} space-y-4`}>
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <h3 className="font-semibold text-aguara-ink">Datos de la clínica</h3>
-              <p className="mt-1 text-sm text-stone-500">
-                Información actual. Tocá Editar para modificarla.
-              </p>
+          <div>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="min-w-0 font-semibold text-aguara-ink">Datos de la clínica</h3>
+              <button
+                type="button"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-500 transition hover:bg-[#fff4eb] hover:text-[#f37021]"
+                title="Editar perfil"
+                aria-label="Editar datos de la clínica"
+                onClick={() => setEditing(true)}
+              >
+                <IconEdit className="h-4 w-4" />
+              </button>
             </div>
-            <button type="button" className={secondaryBtnClass} onClick={() => setEditing(true)}>
-              Editar
-            </button>
+            <p className="mt-1 text-sm text-stone-500">
+              Información actual. Tocá el lápiz para modificarla.
+            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-4 border-b border-stone-100 pb-4">
@@ -361,6 +412,14 @@ function Ubicacion({ clinica, onSaved }) {
               )}
             </ReadField>
             <ReadField label="Descripción" value={clinica.descripcion} className="sm:col-span-2" />
+            <ReadField
+              label="Especies que acepta"
+              value={etiquetasEspeciesAceptadas(
+                clinica.especies_aceptadas,
+                clinica.especies_otros,
+              )}
+              className="sm:col-span-2"
+            />
             <ReadField
               label="Citas online"
               value={
@@ -415,7 +474,9 @@ function Ubicacion({ clinica, onSaved }) {
                   {logoPreview || logoUrl ? (
                     <button
                       type="button"
-                      className={secondaryBtnClass}
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 transition hover:bg-red-50 hover:text-red-600"
+                      title="Quitar logo"
+                      aria-label="Quitar logo"
                       onClick={() => {
                         setQuitarLogo(true);
                         setLogoFile(null);
@@ -427,7 +488,7 @@ function Ubicacion({ clinica, onSaved }) {
                         if (logoInputRef.current) logoInputRef.current.value = "";
                       }}
                     >
-                      Quitar logo
+                      <IconTrash className="h-4 w-4" />
                     </button>
                   ) : null}
                 </div>
@@ -591,6 +652,58 @@ function Ubicacion({ clinica, onSaved }) {
                 onChange={(e) => setForm((f) => ({ ...f, descripcion: e.target.value }))}
               />
             </Field>
+            <div className="sm:col-span-2">
+              <p className="mb-1 text-sm font-medium text-stone-800">Especies que acepta</p>
+              <p className="mb-2 text-xs text-stone-500">
+                Marcá las especies que atienden en esta clínica.
+              </p>
+              <div className="grid gap-2 rounded-xl border border-stone-200 bg-stone-50 p-3 sm:grid-cols-2">
+                {ESPECIES_CLINICA.map((especie) => {
+                  const checked = (form.especies_aceptadas || []).includes(especie.codigo);
+                  return (
+                    <label
+                      key={especie.codigo}
+                      className="flex items-start gap-2 text-sm text-stone-800"
+                    >
+                      <input
+                        type="checkbox"
+                        className="mt-0.5"
+                        checked={checked}
+                        onChange={() =>
+                          setForm((f) => {
+                            const current = f.especies_aceptadas || [];
+                            const next = checked
+                              ? current.filter((c) => c !== especie.codigo)
+                              : [...current, especie.codigo];
+                            return {
+                              ...f,
+                              especies_aceptadas: next,
+                              especies_otros:
+                                especie.codigo === "otros" && checked ? "" : f.especies_otros,
+                            };
+                          })
+                        }
+                      />
+                      <span>{especie.label}</span>
+                    </label>
+                  );
+                })}
+              </div>
+              {(form.especies_aceptadas || []).includes("otros") ? (
+                <Field label="Especificá otras especies" id="cfg-especies-otros" className="mt-3">
+                  <input
+                    id="cfg-especies-otros"
+                    required
+                    className={fieldClass}
+                    placeholder="Ej: conejos, hurones, cerdos vietnamitas"
+                    value={form.especies_otros || ""}
+                    onChange={(e) =>
+                      setForm((f) => ({ ...f, especies_otros: e.target.value }))
+                    }
+                  />
+                </Field>
+              ) : null}
+            </div>
             <label className="flex items-center gap-2 text-sm text-stone-700 sm:col-span-2">
               <input
                 type="checkbox"
@@ -638,6 +751,10 @@ function Veterinarios({ clinicaId }) {
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
+  const [viewingVet, setViewingVet] = useState(null);
+  const [viewHorarios, setViewHorarios] = useState([]);
+  const [viewServicios, setViewServicios] = useState([]);
+  const [viewLoading, setViewLoading] = useState(false);
 
   const especialidadesOpts = useMemo(
     () => opcionesEspecialidad(items.map((v) => v.especialidad)),
@@ -679,6 +796,36 @@ function Veterinarios({ clinicaId }) {
     setMessage("");
   }
 
+  async function openView(vet) {
+    setViewingVet(vet);
+    setViewLoading(true);
+    setViewHorarios([]);
+    setViewServicios([]);
+    try {
+      const [horarios, servicios] = await Promise.all([
+        listarHorarios(clinicaId, { veterinarioId: vet.id }),
+        listarServiciosDeVeterinario(vet.id),
+      ]);
+      setViewHorarios((horarios || []).filter((h) => h.veterinario_id === vet.id));
+      setViewServicios(servicios || []);
+    } catch {
+      setViewHorarios([]);
+      setViewServicios([]);
+    } finally {
+      setViewLoading(false);
+    }
+  }
+
+  function closeForm() {
+    if (saving) return;
+    setShowForm(false);
+    setEditingId(null);
+    setForm(emptyVetForm);
+    setEspSelect("");
+    setError("");
+    setMessage("");
+  }
+
   async function handleSubmit(event) {
     event.preventDefault();
     event.stopPropagation();
@@ -695,23 +842,17 @@ function Veterinarios({ clinicaId }) {
       if (!form.firma_digital) {
         throw new Error("Agregá la firma digital del veterinario.");
       }
-      let vetId = editingId;
       if (editingId) {
         await actualizarVeterinario(editingId, form);
-        setMessage("Perfil actualizado. Ahora podés cargar horarios y servicios abajo.");
+        setMessage("Perfil actualizado.");
+        await reload();
       } else {
         const created = await crearVeterinario(clinicaId, form);
-        vetId = created.id;
         setEditingId(created.id);
         setMessage(
-          "Veterinario creado. Completá su agenda y los servicios que ofrece en las secciones de abajo.",
+          "Veterinario creado. Completá su agenda y los servicios que ofrece abajo.",
         );
-      }
-      await reload();
-      if (!vetId) {
-        setShowForm(false);
-        setEditingId(null);
-        setForm(emptyVetForm);
+        await reload();
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo guardar el veterinario.");
@@ -730,16 +871,122 @@ function Veterinarios({ clinicaId }) {
             local.
           </p>
         </div>
-        <button type="button" className={primaryBtnClass} onClick={openCreate}>
-          Nuevo veterinario
+        <button
+          type="button"
+          className={`${primaryBtnClass} !h-10 !w-10 !px-0`}
+          onClick={openCreate}
+          title="Nuevo veterinario"
+          aria-label="Nuevo veterinario"
+        >
+          <IconPlus className="h-4 w-4" />
         </button>
       </div>
 
-      {showForm ? (
-        <form onSubmit={handleSubmit} className={`${cardClass} space-y-4`}>
-          <h4 className="font-semibold text-aguara-ink">
-            {editingId ? "Perfil del veterinario" : "Registrar veterinario"}
-          </h4>
+      <div className={cardClass}>
+        {items.length === 0 ? (
+          <p className="text-sm text-stone-500">Todavía no hay veterinarios registrados.</p>
+        ) : (
+          <ul className="divide-y divide-stone-100">
+            {items.map((v) => (
+              <li
+                key={v.id}
+                className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div className="flex items-center gap-4">
+                  {v.firma_digital ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={v.firma_digital}
+                      alt={`Firma de ${v.nombre}`}
+                      className="h-12 w-28 rounded border border-stone-200 bg-white object-contain"
+                    />
+                  ) : (
+                    <span className="grid h-12 w-28 place-items-center rounded border border-dashed border-stone-300 text-xs text-stone-400">
+                      Sin firma
+                    </span>
+                  )}
+                  <div>
+                    <p className="font-medium text-aguara-ink">{v.nombre}</p>
+                    <p className="text-sm text-stone-500">
+                      Mat. {v.matricula || "—"}
+                      {v.especialidad ? ` · ${v.especialidad}` : ""}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-0.5">
+                  <button
+                    type="button"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition hover:bg-[#fff4eb] hover:text-[#f37021]"
+                    title="Ver veterinario"
+                    aria-label={`Ver perfil de ${v.nombre}`}
+                    onClick={() => openView(v)}
+                  >
+                    <IconEye className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition hover:bg-[#fff4eb] hover:text-[#f37021]"
+                    title="Editar perfil / horarios"
+                    aria-label={`Editar perfil de ${v.nombre}`}
+                    onClick={() => openEdit(v)}
+                  >
+                    <IconEdit className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition hover:bg-red-50 hover:text-red-600"
+                    title="Quitar veterinario"
+                    aria-label={`Quitar a ${v.nombre}`}
+                    onClick={async () => {
+                      if (!(await confirmEliminar(`al veterinario ${v.nombre}`))) return;
+                      await eliminarVeterinario(v.id);
+                      if (editingId === v.id) {
+                        setShowForm(false);
+                        setEditingId(null);
+                      }
+                      if (viewingVet?.id === v.id) setViewingVet(null);
+                      await reload();
+                    }}
+                  >
+                    <IconTrash className="h-4 w-4" />
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <V3Modal
+        open={showForm}
+        size="lg"
+        title={editingId ? "Editar veterinario" : "Nuevo veterinario"}
+        onClose={closeForm}
+        footer={
+          <>
+            <button type="button" className={v3SecondaryBtn} onClick={closeForm} disabled={saving}>
+              Cerrar
+            </button>
+            <button
+              type="submit"
+              form="vet-perfil-form"
+              disabled={saving}
+              className={`${primaryBtnClass} !h-10 !w-10 !px-0`}
+              title={saving ? "Guardando…" : editingId ? "Guardar perfil" : "Registrar"}
+              aria-label={saving ? "Guardando…" : editingId ? "Guardar perfil" : "Registrar"}
+            >
+              {saving ? (
+                <span className="text-xs">…</span>
+              ) : editingId ? (
+                <IconEdit className="h-4 w-4" />
+              ) : (
+                <IconPlus className="h-4 w-4" />
+              )}
+            </button>
+          </>
+        }
+      >
+        <form id="vet-perfil-form" onSubmit={handleSubmit} className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Nombre completo" id="vet-nombre">
               <input
@@ -813,101 +1060,133 @@ function Veterinarios({ clinicaId }) {
               onChange={(dataUrl) => setForm((f) => ({ ...f, firma_digital: dataUrl }))}
             />
             <p className="mt-1 text-xs text-stone-500">
-              Podés firmar en pantalla o subir una foto/escaneo (JPG, PNG o WebP, máx. 2 MB). Si
-              subís una imagen, podés agrandarla o achicarla antes de guardar. Se usa al cerrar
-              historias clínicas.
+              Podés firmar en pantalla o subir una foto/escaneo (JPG, PNG o WebP, máx. 2 MB). Se usa
+              al cerrar historias clínicas.
             </p>
           </Field>
           {error ? <p className="text-sm text-red-700">{error}</p> : null}
           {message ? <p className="text-sm text-emerald-700">{message}</p> : null}
-          <div className="flex flex-wrap gap-2">
-            <button type="submit" disabled={saving} className={primaryBtnClass}>
-              {saving ? "Guardando…" : editingId ? "Guardar perfil" : "Registrar"}
-            </button>
-            <button
-              type="button"
-              className={secondaryBtnClass}
-              onClick={() => {
-                setShowForm(false);
-                setEditingId(null);
-                setMessage("");
-              }}
-            >
-              Cerrar
-            </button>
-          </div>
           {!editingId ? (
             <p className="text-xs text-stone-500">
-              Después de registrar al veterinario vas a poder cargar su horario y servicios.
+              Después de registrar vas a poder cargar su horario y servicios en este mismo modal.
             </p>
           ) : null}
         </form>
-      ) : null}
+        {editingId ? (
+          <div className="mt-4 space-y-4 border-t border-slate-100 pt-4">
+            <h4 className="text-sm font-semibold text-aguara-ink">Agenda y servicios</h4>
+            <VetHorariosPanel clinicaId={clinicaId} veterinarioId={editingId} />
+            <VetServiciosPanel clinicaId={clinicaId} veterinarioId={editingId} />
+          </div>
+        ) : null}
+      </V3Modal>
 
-      {showForm && editingId ? (
-        <div className={`${cardClass} space-y-4`}>
-          <h4 className="font-semibold text-aguara-ink">Agenda y servicios</h4>
-          <VetHorariosPanel clinicaId={clinicaId} veterinarioId={editingId} />
-          <VetServiciosPanel clinicaId={clinicaId} veterinarioId={editingId} />
-        </div>
-      ) : null}
-
-      <div className={cardClass}>
-        {items.length === 0 ? (
-          <p className="text-sm text-stone-500">Todavía no hay veterinarios registrados.</p>
-        ) : (
-          <ul className="divide-y divide-stone-100">
-            {items.map((v) => (
-              <li
-                key={v.id}
-                className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"
+      <V3Modal
+        open={Boolean(viewingVet)}
+        size="lg"
+        title={viewingVet ? viewingVet.nombre : "Veterinario"}
+        onClose={() => setViewingVet(null)}
+        footer={
+          viewingVet ? (
+            <>
+              <button
+                type="button"
+                className={v3SecondaryBtn}
+                onClick={() => setViewingVet(null)}
               >
-                <div className="flex items-center gap-4">
-                  {v.firma_digital ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={v.firma_digital}
-                      alt={`Firma de ${v.nombre}`}
-                      className="h-12 w-28 rounded border border-stone-200 bg-white object-contain"
-                    />
-                  ) : (
-                    <span className="grid h-12 w-28 place-items-center rounded border border-dashed border-stone-300 text-xs text-stone-400">
-                      Sin firma
-                    </span>
-                  )}
-                  <div>
-                    <p className="font-medium text-aguara-ink">{v.nombre}</p>
-                    <p className="text-sm text-stone-500">
-                      Mat. {v.matricula || "—"}
-                      {v.especialidad ? ` · ${v.especialidad}` : ""}
-                    </p>
-                  </div>
-                </div>
-                <div className="flex gap-3 text-sm">
-                  <button
-                    type="button"
-                    className="text-aguara-orange underline"
-                    onClick={() => openEdit(v)}
-                  >
-                    Perfil / horarios
-                  </button>
-                  <button
-                    type="button"
-                    className="text-stone-500 underline hover:text-red-700"
-                    onClick={async () => {
-                      if (!(await confirmEliminar(`al veterinario ${v.nombre}`))) return;
-                      await eliminarVeterinario(v.id);
-                      await reload();
-                    }}
-                  >
-                    Quitar
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+                Cerrar
+              </button>
+              <button
+                type="button"
+                className={`${primaryBtnClass} gap-2`}
+                onClick={() => {
+                  const vet = viewingVet;
+                  setViewingVet(null);
+                  openEdit(vet);
+                }}
+              >
+                <IconEdit className="h-4 w-4" />
+                Editar
+              </button>
+            </>
+          ) : null
+        }
+      >
+        {viewingVet ? (
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-center gap-4">
+              {viewingVet.firma_digital ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={viewingVet.firma_digital}
+                  alt={`Firma de ${viewingVet.nombre}`}
+                  className="h-16 w-36 rounded-lg border border-slate-200 bg-white object-contain p-1"
+                />
+              ) : (
+                <span className="grid h-16 w-36 place-items-center rounded-lg border border-dashed border-slate-300 text-xs text-slate-400">
+                  Sin firma
+                </span>
+              )}
+              <div className="min-w-0">
+                <p className="text-base font-semibold text-slate-900">{viewingVet.nombre}</p>
+                <p className="text-sm text-slate-500">
+                  Mat. {viewingVet.matricula || "—"}
+                  {viewingVet.especialidad ? ` · ${viewingVet.especialidad}` : ""}
+                </p>
+              </div>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <ReadField label="Nombre" value={viewingVet.nombre} />
+              <ReadField label="Matrícula" value={viewingVet.matricula} />
+              <ReadField label="Especialidad" value={viewingVet.especialidad} />
+              <ReadField label="Email" value={viewingVet.email} />
+            </div>
+
+            <div>
+              <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+                Agenda semanal
+              </p>
+              {viewLoading ? (
+                <p className="mt-2 text-sm text-slate-500">Cargando…</p>
+              ) : viewHorarios.length === 0 ? (
+                <p className="mt-2 text-sm text-slate-500">Sin franjas cargadas.</p>
+              ) : (
+                <ul className="mt-2 space-y-1 text-sm text-slate-700">
+                  {viewHorarios.map((slot) => (
+                    <li key={slot.id}>
+                      {DIAS_SEMANA[slot.dia_semana]} · {formatTime(slot.hora_inicio)}–
+                      {formatTime(slot.hora_fin)}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <div>
+              <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+                Servicios que ofrece
+              </p>
+              {viewLoading ? (
+                <p className="mt-2 text-sm text-slate-500">Cargando…</p>
+              ) : viewServicios.length === 0 ? (
+                <p className="mt-2 text-sm text-slate-500">Sin servicios asignados.</p>
+              ) : (
+                <ul className="mt-2 flex flex-wrap gap-2">
+                  {viewServicios.map((s) => (
+                    <li
+                      key={s.id}
+                      className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700"
+                    >
+                      {s.nombre}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+        ) : null}
+      </V3Modal>
     </div>
   );
 }
@@ -940,7 +1219,13 @@ function etiquetaRangoDias(dias) {
   return dias.map((d) => DIAS_SEMANA[d]).join(", ");
 }
 
-function HorarioFranjaForm({ confirmLabel, onSave }) {
+function toTimeInput(value) {
+  if (!value) return "";
+  return String(value).slice(0, 5);
+}
+
+function HorarioFranjaForm({ confirmLabel, onSave, initial = null, onCancelEdit }) {
+  const editing = Boolean(initial?.id);
   const [modo, setModo] = useState("dia"); // dia | rango
   const [diaSemana, setDiaSemana] = useState("1");
   const [diaDesde, setDiaDesde] = useState("1");
@@ -949,8 +1234,24 @@ function HorarioFranjaForm({ confirmLabel, onSave }) {
   const [horaFin, setHoraFin] = useState("18:00");
   const [saving, setSaving] = useState(false);
 
+  useEffect(() => {
+    if (!initial?.id) {
+      setModo("dia");
+      setDiaSemana("1");
+      setDiaDesde("1");
+      setDiaHasta("5");
+      setHoraInicio("09:00");
+      setHoraFin("18:00");
+      return;
+    }
+    setModo("dia");
+    setDiaSemana(String(initial.dia_semana ?? "1"));
+    setHoraInicio(toTimeInput(initial.hora_inicio) || "09:00");
+    setHoraFin(toTimeInput(initial.hora_fin) || "18:00");
+  }, [initial?.id, initial?.dia_semana, initial?.hora_inicio, initial?.hora_fin]);
+
   const dias =
-    modo === "rango" ? diasEnRango(diaDesde, diaHasta) : [Number(diaSemana)];
+    !editing && modo === "rango" ? diasEnRango(diaDesde, diaHasta) : [Number(diaSemana)];
   const labelDias = etiquetaRangoDias(dias);
 
   return (
@@ -966,7 +1267,7 @@ function HorarioFranjaForm({ confirmLabel, onSave }) {
         if (!(await confirmGuardar(recurso))) return;
         setSaving(true);
         try {
-          await onSave({ dias, horaInicio, horaFin });
+          await onSave({ dias, horaInicio, horaFin, horarioId: initial?.id || null });
         } catch {
           // El panel padre ya muestra el error.
         } finally {
@@ -974,29 +1275,35 @@ function HorarioFranjaForm({ confirmLabel, onSave }) {
         }
       }}
     >
-      <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          className={`${secondaryBtnClass} !px-3 !py-1.5 text-xs ${
-            modo === "dia" ? "!bg-aguara-ink !text-white" : ""
-          }`}
-          onClick={() => setModo("dia")}
-        >
-          Un día
-        </button>
-        <button
-          type="button"
-          className={`${secondaryBtnClass} !px-3 !py-1.5 text-xs ${
-            modo === "rango" ? "!bg-aguara-ink !text-white" : ""
-          }`}
-          onClick={() => setModo("rango")}
-        >
-          Rango de días
-        </button>
-      </div>
+      {editing ? (
+        <p className="text-xs font-medium text-[#f37021]">
+          Editando {DIAS_SEMANA[Number(diaSemana)] || "horario"}
+        </p>
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            className={`${secondaryBtnClass} !px-3 !py-1.5 text-xs ${
+              modo === "dia" ? "!bg-[#f37021] !text-white hover:!bg-[#d85a12]" : ""
+            }`}
+            onClick={() => setModo("dia")}
+          >
+            Un día
+          </button>
+          <button
+            type="button"
+            className={`${secondaryBtnClass} !px-3 !py-1.5 text-xs ${
+              modo === "rango" ? "!bg-[#f37021] !text-white hover:!bg-[#d85a12]" : ""
+            }`}
+            onClick={() => setModo("rango")}
+          >
+            Rango de días
+          </button>
+        </div>
+      )}
 
-      {modo === "dia" ? (
-        <div className="grid gap-2 sm:grid-cols-4">
+      {editing || modo === "dia" ? (
+        <div className="grid gap-2 sm:grid-cols-[1fr_1fr_1fr_auto]">
           <select
             className={fieldClass}
             value={diaSemana}
@@ -1023,9 +1330,27 @@ function HorarioFranjaForm({ confirmLabel, onSave }) {
             onChange={(e) => setHoraFin(e.target.value)}
             aria-label="Hora fin"
           />
-          <button type="submit" className={primaryBtnClass} disabled={saving}>
-            {saving ? "Guardando…" : "Agregar"}
-          </button>
+          <div className="flex items-center gap-1">
+            <button
+              type="submit"
+              className={`${primaryBtnClass} !h-10 !w-10 !px-0`}
+              disabled={saving}
+              title={saving ? "Guardando…" : editing ? "Guardar cambios" : "Agregar horario"}
+              aria-label={saving ? "Guardando…" : editing ? "Guardar cambios" : "Agregar horario"}
+            >
+              {editing ? <IconEdit className="h-4 w-4" /> : <IconPlus className="h-4 w-4" />}
+            </button>
+            {editing ? (
+              <button
+                type="button"
+                className={`${secondaryBtnClass} !h-10 !px-3`}
+                disabled={saving}
+                onClick={() => onCancelEdit?.()}
+              >
+                Cancelar
+              </button>
+            ) : null}
+          </div>
         </div>
       ) : (
         <div className="space-y-2">
@@ -1059,7 +1384,7 @@ function HorarioFranjaForm({ confirmLabel, onSave }) {
               </select>
             </label>
           </div>
-          <div className="grid gap-2 sm:grid-cols-3">
+          <div className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
             <input
               type="time"
               className={fieldClass}
@@ -1074,8 +1399,22 @@ function HorarioFranjaForm({ confirmLabel, onSave }) {
               onChange={(e) => setHoraFin(e.target.value)}
               aria-label="Hora fin"
             />
-            <button type="submit" className={primaryBtnClass} disabled={saving}>
-              {saving ? "Guardando…" : `Agregar ${dias.length} día${dias.length === 1 ? "" : "s"}`}
+            <button
+              type="submit"
+              className={`${primaryBtnClass} !h-10 !w-10 !px-0`}
+              disabled={saving}
+              title={
+                saving
+                  ? "Guardando…"
+                  : `Agregar ${dias.length} día${dias.length === 1 ? "" : "s"}`
+              }
+              aria-label={
+                saving
+                  ? "Guardando…"
+                  : `Agregar ${dias.length} día${dias.length === 1 ? "" : "s"}`
+              }
+            >
+              <IconPlus className="h-4 w-4" />
             </button>
           </div>
           <p className="text-[11px] text-stone-500">
@@ -1090,6 +1429,7 @@ function HorarioFranjaForm({ confirmLabel, onSave }) {
 function VetHorariosPanel({ clinicaId, veterinarioId }) {
   const [items, setItems] = useState([]);
   const [error, setError] = useState("");
+  const [editing, setEditing] = useState(null);
 
   async function reload() {
     const all = await listarHorarios(clinicaId, { veterinarioId });
@@ -1111,16 +1451,29 @@ function VetHorariosPanel({ clinicaId, veterinarioId }) {
         </p>
       </div>
       <HorarioFranjaForm
-        confirmLabel="el horario del veterinario"
-        onSave={async ({ dias, horaInicio, horaFin }) => {
+        confirmLabel={
+          editing ? "los cambios del horario del veterinario" : "el horario del veterinario"
+        }
+        initial={editing}
+        onCancelEdit={() => setEditing(null)}
+        onSave={async ({ dias, horaInicio, horaFin, horarioId }) => {
           setError("");
           try {
-            await crearHorarios(clinicaId, {
-              dias,
-              horaInicio,
-              horaFin,
-              veterinarioId,
-            });
+            if (horarioId) {
+              await actualizarHorario(horarioId, {
+                diaSemana: dias[0],
+                horaInicio,
+                horaFin,
+              });
+              setEditing(null);
+            } else {
+              await crearHorarios(clinicaId, {
+                dias,
+                horaInicio,
+                horaFin,
+                veterinarioId,
+              });
+            }
             await reload();
           } catch (err) {
             setError(err instanceof Error ? err.message : "No se pudo guardar.");
@@ -1134,21 +1487,42 @@ function VetHorariosPanel({ clinicaId, veterinarioId }) {
           <li className="text-stone-500">Sin franjas cargadas.</li>
         ) : (
           items.map((slot) => (
-            <li key={slot.id} className="flex justify-between gap-3">
+            <li key={slot.id} className="flex items-center justify-between gap-3">
               <span>
                 {DIAS_SEMANA[slot.dia_semana]} · {formatTime(slot.hora_inicio)}–
                 {formatTime(slot.hora_fin)}
               </span>
-              <button
-                type="button"
-                className="text-stone-500 underline"
-                onClick={async () => {
-                  await eliminarHorario(slot.id);
-                  await reload();
-                }}
-              >
-                Quitar
-              </button>
+              <div className="flex items-center gap-0.5">
+                <button
+                  type="button"
+                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-500 transition hover:bg-[#fff4eb] hover:text-[#f37021]"
+                  title="Editar horario"
+                  aria-label={`Editar ${DIAS_SEMANA[slot.dia_semana]} ${formatTime(slot.hora_inicio)}–${formatTime(slot.hora_fin)}`}
+                  onClick={() => setEditing(slot)}
+                >
+                  <IconEdit className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-500 transition hover:bg-red-50 hover:text-red-600"
+                  title="Quitar horario"
+                  aria-label={`Quitar ${DIAS_SEMANA[slot.dia_semana]} ${formatTime(slot.hora_inicio)}–${formatTime(slot.hora_fin)}`}
+                  onClick={async () => {
+                    if (
+                      !(await confirmEliminar(
+                        `el horario del ${DIAS_SEMANA[slot.dia_semana]} (${formatTime(slot.hora_inicio)}–${formatTime(slot.hora_fin)})`,
+                      ))
+                    ) {
+                      return;
+                    }
+                    if (editing?.id === slot.id) setEditing(null);
+                    await eliminarHorario(slot.id);
+                    await reload();
+                  }}
+                >
+                  <IconTrash className="h-4 w-4" />
+                </button>
+              </div>
             </li>
           ))
         )}
@@ -1165,12 +1539,17 @@ function VetServiciosPanel({ clinicaId, veterinarioId }) {
   const [message, setMessage] = useState("");
 
   async function reload() {
-    const [all, ids] = await Promise.all([
+    const [all, catalogo, ids] = await Promise.all([
       listarServicios(clinicaId),
+      listarServiciosGenerales(),
       listarIdsServiciosDeVeterinario(veterinarioId),
     ]);
-    setServicios(all.filter((s) => s.activo !== false));
-    setSelected(ids);
+    const catalogoCodigos = new Set(catalogo.map((g) => String(g.codigo).toLowerCase()));
+    // Mismo catálogo que Servicios de la clínica (incluye inactivos; al guardar se activan).
+    const generales = all.filter((s) => esServicioGeneral(s, catalogoCodigos));
+    setServicios(generales);
+    const validIds = new Set(generales.map((s) => s.id));
+    setSelected(ids.filter((id) => validIds.has(id)));
   }
 
   useEffect(() => {
@@ -1192,7 +1571,8 @@ function VetServiciosPanel({ clinicaId, veterinarioId }) {
       </div>
       {servicios.length === 0 ? (
         <p className="text-sm text-stone-500">
-          Todavía no hay servicios de la clínica. Creá algunos en la pestaña Servicios.
+          Todavía no hay catálogo. Ejecutá{" "}
+          <code className="text-xs">60_servicios_catalogo.sql</code> en Supabase.
         </p>
       ) : (
         <ul className="grid gap-2 sm:grid-cols-2">
@@ -1204,7 +1584,9 @@ function VetServiciosPanel({ clinicaId, veterinarioId }) {
                   checked={selected.includes(s.id)}
                   onChange={() => toggle(s.id)}
                 />
-                {s.nombre}
+                <span className={s.activo === false ? "text-stone-500" : undefined}>
+                  {s.nombre}
+                </span>
                 {esServicioVacunacion(s) ? (
                   <span className="text-[11px] text-emerald-700">vacunación</span>
                 ) : null}
@@ -1217,16 +1599,24 @@ function VetServiciosPanel({ clinicaId, veterinarioId }) {
       {message ? <p className="text-sm text-emerald-700">{message}</p> : null}
       <button
         type="button"
-        className={primaryBtnClass}
+        className={`${primaryBtnClass} !h-10 !w-10 !px-0`}
         disabled={saving || servicios.length === 0}
+        title={saving ? "Guardando…" : "Guardar servicios"}
+        aria-label={saving ? "Guardando…" : "Guardar servicios"}
         onClick={async () => {
           setSaving(true);
           setError("");
           setMessage("");
           try {
             if (!(await confirmGuardar("los servicios del veterinario"))) return;
+            // Activar en la clínica los servicios elegidos (para que salgan en citas).
+            const toActivate = servicios.filter(
+              (s) => selected.includes(s.id) && s.activo === false,
+            );
+            await Promise.all(toActivate.map((s) => actualizarServicio(s.id, { activo: true })));
             await guardarServiciosDeVeterinario(veterinarioId, selected);
             setMessage("Servicios actualizados.");
+            await reload();
           } catch (err) {
             setError(err instanceof Error ? err.message : "No se pudieron guardar.");
           } finally {
@@ -1234,7 +1624,7 @@ function VetServiciosPanel({ clinicaId, veterinarioId }) {
           }
         }}
       >
-        {saving ? "Guardando…" : "Guardar servicios"}
+        {saving ? <span className="text-xs">…</span> : <IconEdit className="h-4 w-4" />}
       </button>
     </div>
   );
@@ -1246,8 +1636,11 @@ function Servicios({ clinicaId }) {
   const [nombre, setNombre] = useState("");
   const [precio, setPrecio] = useState("");
   const [descripcion, setDescripcion] = useState("");
+  const [busqueda, setBusqueda] = useState("");
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState("");
+  const [modalOpen, setModalOpen] = useState(false);
+  const [savingNuevo, setSavingNuevo] = useState(false);
 
   async function reload() {
     const [rows, catalogo] = await Promise.all([
@@ -1263,6 +1656,13 @@ function Servicios({ clinicaId }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clinicaId]);
 
+  const q = busqueda.trim().toLowerCase();
+  function coincideBusqueda(item) {
+    if (!q) return true;
+    const haystack = `${item.nombre || ""} ${item.descripcion || ""}`.toLowerCase();
+    return haystack.includes(q);
+  }
+
   const generales = [];
   const vistos = new Set();
   for (const item of items) {
@@ -1270,9 +1670,24 @@ function Servicios({ clinicaId }) {
     const codigo = String(item.codigo || "").toLowerCase();
     if (vistos.has(codigo)) continue;
     vistos.add(codigo);
+    if (!coincideBusqueda(item)) continue;
     generales.push(item);
   }
-  const propios = items.filter((item) => !esServicioGeneral(item, catalogoCodigos));
+  const propios = items
+    .filter((item) => !esServicioGeneral(item, catalogoCodigos))
+    .filter(coincideBusqueda);
+
+  function resetNuevoForm() {
+    setNombre("");
+    setPrecio("");
+    setDescripcion("");
+  }
+
+  function closeModal() {
+    if (savingNuevo) return;
+    setModalOpen(false);
+    resetNuevoForm();
+  }
 
   async function toggleOfrece(item) {
     setBusyId(item.id);
@@ -1302,136 +1717,71 @@ function Servicios({ clinicaId }) {
     }
   }
 
+  async function handleCrearServicio(event) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!(await confirmGuardar(`el servicio “${nombre.trim()}”`))) return;
+    setSavingNuevo(true);
+    setError("");
+    try {
+      await crearServicio(clinicaId, { nombre, precio, descripcion });
+      resetNuevoForm();
+      setModalOpen(false);
+      await reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo crear el servicio.");
+    } finally {
+      setSavingNuevo(false);
+    }
+  }
+
   return (
     <div className="space-y-5">
       {error ? <p className="text-sm text-red-700">{error}</p> : null}
 
       <div className={`${cardClass} space-y-4`}>
-        <div>
-          <h3 className="font-semibold text-aguara-ink">Servicios propios</h3>
-          <p className="text-sm text-stone-500">
-            Extras de esta clínica (no están en el catálogo general).
-          </p>
-        </div>
-        <form
-          className="grid gap-3 sm:grid-cols-4"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            if (!(await confirmGuardar(`el servicio propio “${nombre.trim()}”`))) return;
-            try {
-              await crearServicio(clinicaId, { nombre, precio, descripcion });
-              setNombre("");
-              setPrecio("");
-              setDescripcion("");
-              await reload();
-            } catch (err) {
-              setError(err.message);
-            }
-          }}
-        >
-          <input
-            required
-            placeholder="Nombre"
-            className={`${fieldClass} sm:col-span-2`}
-            value={nombre}
-            onChange={(e) => setNombre(e.target.value)}
-          />
-          <input
-            type="number"
-            placeholder="Precio"
-            className={fieldClass}
-            value={precio}
-            onChange={(e) => setPrecio(e.target.value)}
-          />
-          <button type="submit" className={primaryBtnClass}>
-            Agregar propio
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h3 className="font-semibold text-aguara-ink">Servicios generales</h3>
+            <p className="mt-1 text-sm text-stone-500">
+              Catálogo común a todas las clínicas. Activá solo los que ofrezcan en este local. La
+              vacunación, si está activa, registra historial y recordatorio.
+            </p>
+          </div>
+          <button
+            type="button"
+            className={`${primaryBtnClass} !h-10 !w-10 shrink-0 !px-0`}
+            title="Agregar servicio"
+            aria-label="Agregar nuevo servicio"
+            onClick={() => {
+              resetNuevoForm();
+              setModalOpen(true);
+            }}
+          >
+            <IconPlus className="h-4 w-4" />
           </button>
-          <input
-            placeholder="Descripción"
-            className={`${fieldClass} sm:col-span-4`}
-            value={descripcion}
-            onChange={(e) => setDescripcion(e.target.value)}
-          />
-        </form>
-        <ul className="divide-y divide-stone-100">
-          {propios.length === 0 ? (
-            <li className="py-2 text-sm text-stone-500">Sin servicios propios todavía.</li>
-          ) : (
-            propios.map((item) => (
-              <li
-                key={item.id}
-                className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between"
-              >
-                <div className="min-w-0">
-                  <p className="font-medium text-aguara-ink">
-                    {item.nombre}
-                    <span className="ml-2 rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-medium text-sky-900">
-                      servicio propio
-                    </span>
-                    {item.activo === false ? (
-                      <span className="ml-2 text-xs text-stone-400">(inactivo)</span>
-                    ) : null}
-                  </p>
-                  {item.descripcion ? (
-                    <p className="text-xs text-stone-500">{item.descripcion}</p>
-                  ) : null}
-                </div>
-                <div className="flex flex-wrap items-center gap-3">
-                  <label className="flex items-center gap-2 text-sm text-stone-700">
-                    <span className="text-stone-500">$</span>
-                    <input
-                      type="number"
-                      className="w-24 rounded-md border border-stone-300 px-2 py-1"
-                      defaultValue={item.precio ?? ""}
-                      disabled={busyId === item.id}
-                      onBlur={(e) => {
-                        const next = e.target.value;
-                        const prev =
-                          item.precio == null || item.precio === "" ? "" : String(item.precio);
-                        if (next === prev) return;
-                        guardarPrecio(item, next);
-                      }}
-                    />
-                  </label>
-                  <button
-                    type="button"
-                    className="text-aguara-orange underline text-sm"
-                    onClick={() => toggleOfrece(item)}
-                  >
-                    {item.activo === false ? "Activar" : "Desactivar"}
-                  </button>
-                  <button
-                    type="button"
-                    className="text-stone-500 underline text-sm"
-                    onClick={async () => {
-                      if (!(await confirmEliminar(`el servicio propio “${item.nombre}”`))) return;
-                      await eliminarServicio(item.id);
-                      await reload();
-                    }}
-                  >
-                    Quitar
-                  </button>
-                </div>
-              </li>
-            ))
-          )}
-        </ul>
-      </div>
-
-      <div className={`${cardClass} space-y-4`}>
-        <div>
-          <h3 className="font-semibold text-aguara-ink">Servicios generales</h3>
-          <p className="text-sm text-stone-500">
-            Catálogo común a todas las clínicas. Activá solo los que ofrezcan en este local. La
-            vacunación, si está activa, registra historial y recordatorio.
-          </p>
         </div>
-        <ul className="divide-y divide-stone-100">
+        <div className="w-full max-w-md">
+          <input
+            type="search"
+            className={fieldClass}
+            value={busqueda}
+            onChange={(e) => setBusqueda(e.target.value)}
+            placeholder="Buscar servicio por nombre o descripción…"
+            aria-label="Buscar servicios"
+          />
+        </div>
+        <ul className="divide-y divide-slate-100 rounded-xl border border-slate-100">
           {generales.length === 0 ? (
-            <li className="py-2 text-sm text-stone-500">
-              Todavía no hay catálogo. Ejecutá{" "}
-              <code className="text-xs">29_servicios_generales.sql</code> en Supabase.
+            <li className="px-4 py-8 text-center text-sm text-slate-500">
+              {q
+                ? "No hay servicios generales con esa búsqueda."
+                : (
+                  <>
+                    Todavía no hay catálogo. Ejecutá{" "}
+                    <code className="text-xs">60_servicios_catalogo.sql</code> en Supabase.
+                  </>
+                )}
             </li>
           ) : (
             generales.map((item) => {
@@ -1439,32 +1789,24 @@ function Servicios({ clinicaId }) {
               return (
                 <li
                   key={item.id}
-                  className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between"
+                  className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
                 >
-                  <div className="min-w-0">
-                    <p className="font-medium text-aguara-ink">
-                      {item.nombre}
-                      <span className="ml-2 rounded-full bg-stone-100 px-2 py-0.5 text-[11px] font-medium text-stone-600">
-                        general
-                      </span>
-                      {esServicioVacunacion(item) ? (
-                        <span className="ml-2 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-800">
-                          historial + recordatorio
-                        </span>
-                      ) : null}
+                  <div className="min-w-0 flex-1">
+                    <p className="font-medium text-slate-900">{item.nombre}</p>
+                    <p className="text-xs text-slate-500">
+                      {item.descripcion || "Servicio general"}
+                      {esServicioVacunacion(item) ? " · historial + recordatorio" : ""}
                     </p>
-                    {item.descripcion ? (
-                      <p className="text-xs text-stone-500">{item.descripcion}</p>
-                    ) : null}
                   </div>
-                  <div className="flex flex-wrap items-center gap-3">
-                    <label className="flex items-center gap-2 text-sm text-stone-700">
-                      <span className="text-stone-500">$</span>
+                  <div className="flex items-center gap-3">
+                    <label className="flex items-center gap-1.5 text-sm text-slate-600">
+                      <span className="text-slate-400">$</span>
                       <input
                         type="number"
-                        className="w-24 rounded-md border border-stone-300 px-2 py-1"
+                        className="w-20 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm tabular-nums"
                         defaultValue={item.precio ?? ""}
                         disabled={busyId === item.id}
+                        aria-label={`Precio de ${item.nombre}`}
                         onBlur={(e) => {
                           const next = e.target.value;
                           const prev =
@@ -1476,25 +1818,159 @@ function Servicios({ clinicaId }) {
                         }}
                       />
                     </label>
-                    <button
-                      type="button"
+                    <input
+                      type="checkbox"
+                      className="h-4 w-4 accent-[#f37021]"
+                      checked={ofrece}
                       disabled={busyId === item.id}
-                      onClick={() => toggleOfrece(item)}
-                      className={`rounded-full px-3 py-1.5 text-sm font-medium ${
-                        ofrece
-                          ? "bg-emerald-100 text-emerald-900"
-                          : "bg-stone-100 text-stone-600"
-                      }`}
-                    >
-                      {ofrece ? "Lo ofrecemos" : "No lo ofrecemos"}
-                    </button>
+                      title={ofrece ? "Lo ofrecemos" : "No lo ofrecemos"}
+                      aria-label={`${ofrece ? "Quitar" : "Agregar"} ${item.nombre}`}
+                      onChange={() => toggleOfrece(item)}
+                    />
                   </div>
                 </li>
               );
             })
           )}
         </ul>
+
+        <div className="border-t border-slate-100 pt-4">
+          <h4 className="text-sm font-semibold text-slate-900">Servicios propios de esta clínica</h4>
+          <p className="mt-1 text-xs text-slate-500">
+            Agregalos con el botón +. No forman parte del catálogo general.
+          </p>
+          <ul className="mt-3 divide-y divide-slate-100 rounded-xl border border-slate-100">
+            {propios.length === 0 ? (
+              <li className="px-4 py-6 text-center text-sm text-slate-500">
+                {q
+                  ? "No hay servicios propios con esa búsqueda."
+                  : "Sin servicios propios todavía."}
+              </li>
+            ) : (
+              propios.map((item) => {
+                const ofrece = item.activo !== false;
+                return (
+                  <li
+                    key={item.id}
+                    className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="font-medium text-slate-900">{item.nombre}</p>
+                      <p className="text-xs text-slate-500">
+                        {item.descripcion || "Servicio propio"}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <label className="flex items-center gap-1.5 text-sm text-slate-600">
+                        <span className="text-slate-400">$</span>
+                        <input
+                          type="number"
+                          className="w-20 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm tabular-nums"
+                          defaultValue={item.precio ?? ""}
+                          disabled={busyId === item.id}
+                          aria-label={`Precio de ${item.nombre}`}
+                          onBlur={(e) => {
+                            const next = e.target.value;
+                            const prev =
+                              item.precio == null || item.precio === ""
+                                ? ""
+                                : String(item.precio);
+                            if (next === prev) return;
+                            guardarPrecio(item, next);
+                          }}
+                        />
+                      </label>
+                      <input
+                        type="checkbox"
+                        className="h-4 w-4 accent-[#f37021]"
+                        checked={ofrece}
+                        disabled={busyId === item.id}
+                        title={ofrece ? "Activo" : "Inactivo"}
+                        aria-label={`${ofrece ? "Desactivar" : "Activar"} ${item.nombre}`}
+                        onChange={() => toggleOfrece(item)}
+                      />
+                      <button
+                        type="button"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition hover:bg-red-50 hover:text-red-600"
+                        title="Quitar servicio"
+                        aria-label={`Quitar ${item.nombre}`}
+                        onClick={async () => {
+                          if (!(await confirmEliminar(`el servicio propio “${item.nombre}”`))) {
+                            return;
+                          }
+                          await eliminarServicio(item.id);
+                          await reload();
+                        }}
+                      >
+                        <IconTrash className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </li>
+                );
+              })
+            )}
+          </ul>
+        </div>
       </div>
+
+      <V3Modal
+        open={modalOpen}
+        title="Nuevo servicio"
+        onClose={closeModal}
+        footer={
+          <>
+            <button
+              type="button"
+              className={v3SecondaryBtn}
+              disabled={savingNuevo}
+              onClick={closeModal}
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              form="cfg-nuevo-servicio"
+              className={v3PrimaryBtn}
+              disabled={savingNuevo || !nombre.trim()}
+            >
+              {savingNuevo ? "Guardando…" : "Guardar servicio"}
+            </button>
+          </>
+        }
+      >
+        <form id="cfg-nuevo-servicio" className="space-y-3" onSubmit={handleCrearServicio}>
+          <Field label="Nombre" id="cfg-serv-nombre">
+            <input
+              id="cfg-serv-nombre"
+              required
+              className={fieldClass}
+              value={nombre}
+              onChange={(e) => setNombre(e.target.value)}
+              placeholder="Ej. Baño medicinal"
+            />
+          </Field>
+          <Field label="Precio" id="cfg-serv-precio">
+            <input
+              id="cfg-serv-precio"
+              type="number"
+              className={fieldClass}
+              value={precio}
+              onChange={(e) => setPrecio(e.target.value)}
+              placeholder="0"
+            />
+          </Field>
+          <Field label="Descripción" id="cfg-serv-desc">
+            <textarea
+              id="cfg-serv-desc"
+              rows={2}
+              className={fieldClass}
+              value={descripcion}
+              onChange={(e) => setDescripcion(e.target.value)}
+              placeholder="Opcional"
+            />
+          </Field>
+        </form>
+      </V3Modal>
     </div>
   );
 }
@@ -1502,6 +1978,7 @@ function Servicios({ clinicaId }) {
 function Horarios({ clinicaId }) {
   const [items, setItems] = useState([]);
   const [error, setError] = useState("");
+  const [editing, setEditing] = useState(null);
 
   async function reload() {
     const horarios = await listarHorarios(clinicaId);
@@ -1523,16 +2000,29 @@ function Horarios({ clinicaId }) {
         </p>
       </div>
       <HorarioFranjaForm
-        confirmLabel="el horario de apertura del local"
-        onSave={async ({ dias, horaInicio, horaFin }) => {
+        confirmLabel={
+          editing ? "los cambios del horario de apertura" : "el horario de apertura del local"
+        }
+        initial={editing}
+        onCancelEdit={() => setEditing(null)}
+        onSave={async ({ dias, horaInicio, horaFin, horarioId }) => {
           setError("");
           try {
-            await crearHorarios(clinicaId, {
-              dias,
-              horaInicio,
-              horaFin,
-              veterinarioId: null,
-            });
+            if (horarioId) {
+              await actualizarHorario(horarioId, {
+                diaSemana: dias[0],
+                horaInicio,
+                horaFin,
+              });
+              setEditing(null);
+            } else {
+              await crearHorarios(clinicaId, {
+                dias,
+                horaInicio,
+                horaFin,
+                veterinarioId: null,
+              });
+            }
             await reload();
           } catch (err) {
             setError(err instanceof Error ? err.message : "No se pudo guardar.");
@@ -1546,23 +2036,44 @@ function Horarios({ clinicaId }) {
           <li className="text-stone-500">Todavía no cargaste la apertura del local.</li>
         ) : (
           items.map((slot) => (
-            <li key={slot.id} className="flex justify-between gap-3">
+            <li key={slot.id} className="flex items-center justify-between gap-3">
               <span>
                 <span className="font-medium text-aguara-ink">Apertura</span>
                 {" · "}
                 {DIAS_SEMANA[slot.dia_semana]} · {formatTime(slot.hora_inicio)}–
                 {formatTime(slot.hora_fin)}
               </span>
-              <button
-                type="button"
-                className="shrink-0 text-stone-500 underline"
-                onClick={async () => {
-                  await eliminarHorario(slot.id);
-                  await reload();
-                }}
-              >
-                Quitar
-              </button>
+              <div className="flex items-center gap-0.5">
+                <button
+                  type="button"
+                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-500 transition hover:bg-[#fff4eb] hover:text-[#f37021]"
+                  title="Editar horario"
+                  aria-label={`Editar apertura ${DIAS_SEMANA[slot.dia_semana]} ${formatTime(slot.hora_inicio)}–${formatTime(slot.hora_fin)}`}
+                  onClick={() => setEditing(slot)}
+                >
+                  <IconEdit className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-500 transition hover:bg-red-50 hover:text-red-600"
+                  title="Quitar horario"
+                  aria-label={`Quitar apertura ${DIAS_SEMANA[slot.dia_semana]} ${formatTime(slot.hora_inicio)}–${formatTime(slot.hora_fin)}`}
+                  onClick={async () => {
+                    if (
+                      !(await confirmEliminar(
+                        `la apertura del ${DIAS_SEMANA[slot.dia_semana]} (${formatTime(slot.hora_inicio)}–${formatTime(slot.hora_fin)})`,
+                      ))
+                    ) {
+                      return;
+                    }
+                    if (editing?.id === slot.id) setEditing(null);
+                    await eliminarHorario(slot.id);
+                    await reload();
+                  }}
+                >
+                  <IconTrash className="h-4 w-4" />
+                </button>
+              </div>
             </li>
           ))
         )}
@@ -1571,106 +2082,3 @@ function Horarios({ clinicaId }) {
   );
 }
 
-function Stock({ clinicaId }) {
-  const [items, setItems] = useState([]);
-  const [nombre, setNombre] = useState("");
-  const [stock, setStock] = useState("0");
-  const [unidad, setUnidad] = useState("u");
-  const [precio, setPrecio] = useState("");
-  const [error, setError] = useState("");
-
-  async function reload() {
-    setItems(await listarProductos(clinicaId));
-  }
-
-  useEffect(() => {
-    reload().catch((err) => setError(err.message));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clinicaId]);
-
-  return (
-    <div className={`${cardClass} space-y-4`}>
-      <h3 className="font-semibold text-aguara-ink">Stock</h3>
-      <form
-        className="grid gap-3 sm:grid-cols-5"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          if (!(await confirmGuardar(`el producto “${nombre.trim()}”`))) return;
-          try {
-            await crearProducto(clinicaId, { nombre, stock, unidad, precio });
-            setNombre("");
-            setStock("0");
-            setUnidad("u");
-            setPrecio("");
-            await reload();
-          } catch (err) {
-            setError(err.message);
-          }
-        }}
-      >
-        <input
-          required
-          placeholder="Producto"
-          className={`${fieldClass} sm:col-span-2`}
-          value={nombre}
-          onChange={(e) => setNombre(e.target.value)}
-        />
-        <input
-          type="number"
-          className={fieldClass}
-          value={stock}
-          onChange={(e) => setStock(e.target.value)}
-        />
-        <input
-          className={fieldClass}
-          value={unidad}
-          onChange={(e) => setUnidad(e.target.value)}
-        />
-        <button type="submit" className={primaryBtnClass}>
-          Agregar
-        </button>
-        <input
-          type="number"
-          placeholder="Precio"
-          className={`${fieldClass} sm:col-span-5`}
-          value={precio}
-          onChange={(e) => setPrecio(e.target.value)}
-        />
-      </form>
-      {error ? <p className="text-sm text-red-700">{error}</p> : null}
-      <ul className="divide-y divide-stone-100">
-        {items.map((item) => (
-          <li key={item.id} className="flex items-center justify-between gap-3 py-2 text-sm">
-            <span>
-              <strong>{item.nombre}</strong>
-            </span>
-            <div className="flex items-center gap-2">
-              <input
-                type="number"
-                defaultValue={item.stock}
-                className="w-20 rounded-md border border-stone-300 px-2 py-1"
-                onBlur={async (e) => {
-                  if (String(item.stock) === e.target.value) return;
-                  await actualizarStockProducto(item.id, e.target.value);
-                  await reload();
-                }}
-              />
-              <span>{item.unidad}</span>
-              <button
-                type="button"
-                className="underline"
-                onClick={async () => {
-                  await eliminarProducto(item.id);
-                  await reload();
-                }}
-              >
-                Quitar
-              </button>
-            </div>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}

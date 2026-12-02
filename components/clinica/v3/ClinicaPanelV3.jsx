@@ -1,16 +1,15 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import PushEnableControl from "@/components/chapitas/PushEnableControl";
 import AgendaSection from "@/components/clinica/AgendaSection";
-import ClientesSection from "@/components/clinica/ClientesSection";
 import ConfigSection from "@/components/clinica/ConfigSection";
 import HistoriasSection from "@/components/clinica/HistoriasSection";
 import TutoresDirectorySection from "@/components/clinica/TutoresDirectorySection";
 import { ClinicaLogoMark } from "@/components/clinica/ui";
+import ClientesSectionV3 from "@/components/clinica/v3/ClientesSectionV3";
 import DashboardSectionV3 from "@/components/clinica/v3/DashboardSectionV3";
 import InventarioSectionV3 from "@/components/clinica/v3/InventarioSectionV3";
 import MascotasSectionV3 from "@/components/clinica/v3/MascotasSectionV3";
@@ -107,11 +106,13 @@ export default function ClinicaPanelV3() {
   const [notifs, setNotifs] = useState([]);
   const [alertDismissed, setAlertDismissed] = useState(false);
   const [mascotasCount, setMascotasCount] = useState(0);
+  const [mascotasClienteFiltro, setMascotasClienteFiltro] = useState(null);
 
   function selectTab(next) {
     const mapped = TAB_ALIASES[next] || next;
     setTab(mapped);
     setMenuOpen(false);
+    if (mapped !== "mascotas") setMascotasClienteFiltro(null);
     try {
       window.sessionStorage.setItem(TAB_STORAGE_KEY, mapped);
     } catch {
@@ -145,7 +146,7 @@ export default function ClinicaPanelV3() {
 
   useEffect(() => {
     if (!authLoading && !isAuthenticated) {
-      router.replace("/clinica/login?from=/clinica/v3");
+      router.replace("/clinica/login?from=/clinica");
     }
   }, [authLoading, isAuthenticated, router]);
 
@@ -374,12 +375,6 @@ export default function ClinicaPanelV3() {
             </div>
           </div>
           <PushEnableControl audience="clinica" audienceId={clinica.id} />
-          <Link href="/clinica" className="block text-xs text-slate-400 hover:text-[#f37021]">
-            Panel original
-          </Link>
-          <Link href="/clinica/v2" className="block text-xs text-slate-400 hover:text-[#f37021]">
-            Ir a v2
-          </Link>
           <button
             type="button"
             className="text-xs text-slate-400 hover:text-slate-700"
@@ -418,6 +413,9 @@ export default function ClinicaPanelV3() {
           clinicaId={clinica.id}
           clinicaNombre={clinica.nombre}
           onIrClientes={() => selectTab("clientes")}
+          clienteFiltroId={mascotasClienteFiltro?.clienteId || null}
+          clienteFiltroNombre={mascotasClienteFiltro?.nombre || ""}
+          onClearClienteFiltro={() => setMascotasClienteFiltro(null)}
         />
       ) : null}
 
@@ -442,13 +440,14 @@ export default function ClinicaPanelV3() {
       ) : null}
 
       {tab === "clientes" ? (
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-          <ClientesSection
-            clinicaId={clinica.id}
-            clinicaNombre={clinica.nombre}
-            compactHeader
-          />
-        </div>
+        <ClientesSectionV3
+          clinicaId={clinica.id}
+          clinicaNombre={clinica.nombre}
+          onVerMascotasCliente={({ clienteId, nombre }) => {
+            setMascotasClienteFiltro({ clienteId, nombre });
+            selectTab("mascotas");
+          }}
+        />
       ) : null}
 
       {tab === "pagos" ? <PagosSectionV3 clinicaId={clinica.id} /> : null}
@@ -456,9 +455,7 @@ export default function ClinicaPanelV3() {
       {tab === "inventario" ? <InventarioSectionV3 clinicaId={clinica.id} /> : null}
 
       {tab === "config" ? (
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-          <ConfigSection clinica={clinica} onSaved={refreshClinica} compactHeader />
-        </div>
+        <ConfigSection clinica={clinica} onSaved={refreshClinica} compactHeader />
       ) : null}
     </>
   );

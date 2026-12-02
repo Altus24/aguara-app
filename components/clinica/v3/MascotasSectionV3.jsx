@@ -52,6 +52,9 @@ export default function MascotasSectionV3({
   clinicaNombre,
   onOpenPaciente,
   onIrClientes,
+  clienteFiltroId = null,
+  clienteFiltroNombre = "",
+  onClearClienteFiltro,
 }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -110,6 +113,10 @@ export default function MascotasSectionV3({
   const filtrados = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
     return pacientes.filter((p) => {
+      if (clienteFiltroId) {
+        const cid = clienteIdDePaciente(p);
+        if (String(cid) !== String(clienteFiltroId)) return false;
+      }
       if (especieFiltro !== "todas" && (p.especie?.trim() || "") !== especieFiltro) {
         return false;
       }
@@ -122,7 +129,7 @@ export default function MascotasSectionV3({
         nombre.includes(q) || especie.includes(q) || raza.includes(q) || dueño.includes(q)
       );
     });
-  }, [pacientes, busqueda, especieFiltro]);
+  }, [pacientes, busqueda, especieFiltro, clienteFiltroId]);
 
   function verPaciente(id, { editing = false } = {}) {
     if (typeof onOpenPaciente === "function") {
@@ -179,6 +186,24 @@ export default function MascotasSectionV3({
           </button>
         }
       />
+
+      {clienteFiltroId ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#f37021]/30 bg-[#fff4eb] px-4 py-3 text-sm">
+          <p className="text-slate-800">
+            Mostrando mascotas de{" "}
+            <strong className="font-semibold">{clienteFiltroNombre || "cliente"}</strong>
+          </p>
+          {typeof onClearClienteFiltro === "function" ? (
+            <button
+              type="button"
+              className="font-medium text-[#f37021] hover:underline"
+              onClick={onClearClienteFiltro}
+            >
+              Ver todas
+            </button>
+          ) : null}
+        </div>
+      ) : null}
 
       <V3Card>
         <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

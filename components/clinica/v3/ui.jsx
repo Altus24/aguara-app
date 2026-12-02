@@ -142,7 +142,13 @@ export function V3Badge({ children, tone = "gray" }) {
   );
 }
 
-export function V3Modal({ open, title, onClose, children, footer }) {
+const V3_MODAL_SIZE = {
+  md: "max-w-lg",
+  lg: "max-w-3xl",
+  xl: "max-w-5xl",
+};
+
+export function V3Modal({ open, title, onClose, children, footer, size = "md" }) {
   useEffect(() => {
     if (!open) return undefined;
     function onKey(e) {
@@ -159,6 +165,9 @@ export function V3Modal({ open, title, onClose, children, footer }) {
 
   if (!open) return null;
 
+  const widthClass = V3_MODAL_SIZE[size] || V3_MODAL_SIZE.md;
+  const bodyMaxH = size === "md" ? "max-h-[min(70vh,32rem)]" : "max-h-[min(85vh,48rem)]";
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="presentation">
       <button
@@ -171,7 +180,10 @@ export function V3Modal({ open, title, onClose, children, footer }) {
         role="dialog"
         aria-modal="true"
         aria-labelledby={title ? "v3-modal-title" : undefined}
-        className="relative z-10 w-full max-w-lg rounded-xl border border-slate-200 bg-white shadow-xl"
+        className={merge(
+          "relative z-10 w-full rounded-xl border border-slate-200 bg-white shadow-xl",
+          widthClass,
+        )}
       >
         <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
           {title ? (
@@ -192,7 +204,7 @@ export function V3Modal({ open, title, onClose, children, footer }) {
             </svg>
           </button>
         </div>
-        <div className="max-h-[min(70vh,32rem)] overflow-y-auto px-5 py-4 text-sm text-slate-700">
+        <div className={`${bodyMaxH} overflow-y-auto px-5 py-4 text-sm text-slate-700`}>
           {children}
         </div>
         {footer ? (
