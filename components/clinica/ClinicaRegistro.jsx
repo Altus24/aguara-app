@@ -13,7 +13,7 @@ import {
 } from "@/lib/chapitas/ubicacionesAr";
 
 const fieldClass =
-  "w-full rounded-md border border-stone-300 px-3 py-2 text-sm text-aguara-ink outline-none focus:border-aguara-orange focus:ring-4 focus:ring-aguara-orange/15";
+  "w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm placeholder:text-slate-400 outline-none transition focus:border-[#f37021] focus:ring-2 focus:ring-[#f37021]/20";
 
 const emptyForm = {
   nombre: "",
@@ -32,7 +32,7 @@ const emptyForm = {
   director_email: "",
 };
 
-export default function ClinicaRegistro() {
+export default function ClinicaRegistro({ embedded = false }) {
   const { register, isAuthenticated, authLoading } = useClinicAuth();
   const router = useRouter();
   const [form, setForm] = useState(emptyForm);
@@ -103,18 +103,13 @@ export default function ClinicaRegistro() {
     );
   }
 
-  return (
-    <section className="mx-auto w-full max-w-lg px-4 py-12">
-      <p className="text-center text-sm font-medium text-aguara-orange">Clínicas</p>
-      <h1 className="mt-2 text-center text-2xl font-semibold tracking-tight text-aguara-ink">
-        Registrar clínica
-      </h1>
-      <p className="mt-2 text-center text-sm leading-6 text-stone-600">
-        Solo veterinarios matriculados pueden crear una cuenta. Debés designar un director
-        técnico al crear el perfil.
-      </p>
-
-      <div className="mt-5 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+  const formBody = (
+    <>
+      <div
+        className={`rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950 ${
+          embedded ? "mb-5" : "mt-5"
+        }`}
+      >
         <p className="font-semibold">Aprobación de Aguará</p>
         <p className="mt-1 leading-6">
           Después de registrarte, el perfil deberá ser aprobado por Aguará App en los siguientes{" "}
@@ -124,7 +119,11 @@ export default function ClinicaRegistro() {
 
       <form
         onSubmit={handleSubmit}
-        className="mt-8 space-y-4 rounded-2xl border border-stone-200 bg-white p-6 shadow-sm"
+        className={
+          embedded
+            ? "space-y-4"
+            : "mt-8 space-y-4 rounded-2xl border border-stone-200 bg-white p-6 shadow-sm"
+        }
       >
         <div>
           <label htmlFor="reg-nombre" className="mb-1 block text-sm font-medium text-stone-800">
@@ -394,16 +393,33 @@ export default function ClinicaRegistro() {
         <button
           type="submit"
           disabled={submitting}
-          className="inline-flex h-11 w-full items-center justify-center rounded-full bg-aguara-orange px-5 text-sm font-medium text-white transition hover:bg-aguara-orange-deep disabled:opacity-60"
+          className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#f37021] px-4 text-sm font-medium text-white shadow-sm transition hover:bg-[#d85a12] disabled:opacity-50"
         >
           {submitting ? "Registrando…" : "Solicitar alta"}
         </button>
       </form>
+    </>
+  );
+
+  if (embedded) return formBody;
+
+  return (
+    <section className="mx-auto w-full max-w-lg px-4 py-12">
+      <p className="text-center text-sm font-medium text-aguara-orange">Clínicas</p>
+      <h1 className="mt-2 text-center text-2xl font-semibold tracking-tight text-aguara-ink">
+        Registrar clínica
+      </h1>
+      <p className="mt-2 text-center text-sm leading-6 text-stone-600">
+        Solo veterinarios matriculados pueden crear una cuenta. Debés designar un director
+        técnico al crear el perfil.
+      </p>
+
+      {formBody}
 
       <p className="mt-6 text-center text-sm text-stone-500">
         ¿Ya tenés cuenta?{" "}
         <Link
-          href="/clinica/login"
+          href="/login?rol=clinica"
           className="font-medium text-aguara-orange hover:text-aguara-orange-deep"
         >
           Iniciar sesión

@@ -359,6 +359,7 @@ export default function MascotasSection({ tutor }) {
                       {m.raza ? ` · ${m.raza}` : ""}
                     </span>
                     <span className="mt-1 block text-sm text-stone-500">
+                      {m.nro_sistema ? `${m.nro_sistema} · ` : ""}
                       {m.edad || "Edad sin cargar"}
                       {m.sin_chapita
                         ? " · Sin QR todavía"

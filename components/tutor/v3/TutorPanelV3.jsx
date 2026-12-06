@@ -1,0 +1,547 @@
+"use client";
+
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useState } from "react";
+
+import PushEnableControl from "@/components/chapitas/PushEnableControl";
+import {
+  IconCalendar,
+  IconClock,
+  IconFile,
+  IconGrid,
+  IconPaw,
+  IconSettings,
+  IconUsers,
+} from "@/components/clinica/v3/icons";
+import "@/components/clinica/v3/clinica-v3.css";
+import AgendaSection from "@/components/tutor/AgendaSection";
+import HistorialSection from "@/components/tutor/HistorialSection";
+import MascotasSection from "@/components/tutor/MascotasSection";
+import PerfilSection from "@/components/tutor/PerfilSection";
+import PermisosSection from "@/components/tutor/PermisosSection";
+import RecordatoriosSection from "@/components/tutor/RecordatoriosSection";
+import DashboardSectionV3 from "@/components/tutor/v3/DashboardSectionV3";
+import { useBindPanelView, usePanelView } from "@/context/PanelViewContext";
+import { useTutorAuth } from "@/context/TutorAuthContext";
+import { panelShellClassName } from "@/lib/chapitas/panelViewPrefs";
+import { usePanelShellMode } from "@/lib/chapitas/usePanelShellMode";
+import {
+  actualizarTutor,
+  listarMascotasTutorCompletas,
+  listarNotificacionesTutor,
+  listarSolicitudesCompartirTutor,
+  listarSolicitudesPerfilTutor,
+  marcarNotificacionTutorLeida,
+  marcarNotificacionesTutorLeidas,
+} from "@/lib/chapitas/tutorPortal";
+
+function NotifCloseButton({ onClick }) {
+  return (
+    <button
+      type="button"
+      aria-label="Cerrar"
+      title="Cerrar"
+      onClick={onClick}
+      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-lg leading-none text-amber-800/70 hover:bg-amber-100 hover:text-amber-950"
+    >
+      ×
+    </button>
+  );
+}
+
+const TIPOS_CITA_NOTIF = new Set(["cita_confirmada", "cita_cancelada", "cita_reprogramada"]);
+const TIPOS_ESCANEO_NOTIF = new Set(["qr_escaneo"]);
+
+const NAV = [
+  { id: "dashboard", label: "Dashboard", icon: IconGrid },
+  { id: "recordatorios", label: "Recordatorios", icon: IconClock },
+  { id: "mascotas", label: "Mis mascotas", icon: IconPaw },
+  { id: "agenda", label: "Mis citas", icon: IconCalendar },
+  { id: "historial", label: "Historial", icon: IconFile },
+  { id: "permisos", label: "Permisos", icon: IconUsers },
+  { id: "perfil", label: "Perfil", icon: IconSettings },
+];
+
+const NAV_IDS = new Set(NAV.map((item) => item.id));
+const TAB_STORAGE_KEY = "aguara_tutor_v3_panel_tab";
+const DEFAULT_TAB = "dashboard";
+
+const TAB_ALIASES = {
+  citas: "agenda",
+  historiales: "historial",
+  config: "perfil",
+};
+
+function readStoredTab() {
+  if (typeof window === "undefined") return DEFAULT_TAB;
+  try {
+    const fromUrl = new URLSearchParams(window.location.search).get("tab");
+    const mappedUrl = TAB_ALIASES[fromUrl] || fromUrl;
+    if (NAV_IDS.has(mappedUrl)) return mappedUrl;
+    const stored = window.sessionStorage.getItem(TAB_STORAGE_KEY);
+    const mapped = TAB_ALIASES[stored] || stored;
+    return NAV_IDS.has(mapped) ? mapped : DEFAULT_TAB;
+  } catch {
+    return DEFAULT_TAB;
+  }
+}
+
+export default function TutorPanelV3() {
+  const { tutor, isAuthenticated, authLoading, signOut, refreshTutor } = useTutorAuth();
+  const { vista } = usePanelView();
+  useBindPanelView("tutor", tutor?.id);
+  const { useMobileShell, useDesktopShell } = usePanelShellMode(vista);
+  const router = useRouter();
+  const searchParams = useSearchParams();
+
+  const [tab, setTab] = useState(readStoredTab);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [mascotasCount, setMascotasCount] = useState(0);
+  const [pendientesPerfil, setPendientesPerfil] = useState(0);
+  const [notifMensaje, setNotifMensaje] = useState("");
+  const [notifCita, setNotifCita] = useState(null);
+  const [notifEscaneo, setNotifEscaneo] = useState(null);
+  const [perfilAlertDismissed, setPerfilAlertDismissed] = useState(false);
+  const [agendaPrefill, setAgendaPrefill] = useState(null);
+
+  function selectTab(next) {
+    const mapped = TAB_ALIASES[next] || next;
+    setTab(mapped);
+    setMenuOpen(false);
+    try {
+      window.sessionStorage.setItem(TAB_STORAGE_KEY, mapped);
+    } catch {
+      /* ignore */
+    }
+  }
+
+  useEffect(() => {
+    if (useDesktopShell) setMenuOpen(false);
+  }, [useDesktopShell]);
+
+  useEffect(() => {
+    if (!authLoading && !isAuthenticated) {
+      router.replace("/login?rol=tutor&from=/tutor");
+    }
+  }, [authLoading, isAuthenticated, router]);
+
+  useEffect(() => {
+    const tabParam = searchParams.get("tab");
+    const mapped = TAB_ALIASES[tabParam] || tabParam;
+    if (NAV_IDS.has(mapped)) selectTab(mapped);
+
+    const sacar = searchParams.get("sacar") === "1";
+    const mascota = searchParams.get("mascota");
+    if (sacar || mascota) {
+      setAgendaPrefill({
+        openForm: sacar,
+        mascotaId: mascota || null,
+      });
+      if (sacar) selectTab("agenda");
+      router.replace("/tutor", { scroll: false });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams]);
+
+  async function loadAlerts() {
+    if (!tutor?.id) return;
+    try {
+      const [sols, shares, notifs, mascotasData] = await Promise.all([
+        listarSolicitudesPerfilTutor(tutor.id, { soloPendientes: true }),
+        listarSolicitudesCompartirTutor(tutor.id, { soloPendientes: true }),
+        listarNotificacionesTutor(tutor.id, { soloNoLeidas: true }),
+        listarMascotasTutorCompletas(tutor.id, tutor.email).catch(() => ({ mascotas: [] })),
+      ]);
+      const pendientes = sols.length + shares.length;
+      setPendientesPerfil((prev) => {
+        if (prev === 0 && pendientes > 0) setPerfilAlertDismissed(false);
+        return pendientes;
+      });
+      setMascotasCount((mascotasData.mascotas || []).length);
+      const citaNotif = notifs.find((n) => TIPOS_CITA_NOTIF.has(n.tipo)) || null;
+      setNotifCita(citaNotif);
+      const escaneoNotif = notifs.find((n) => TIPOS_ESCANEO_NOTIF.has(n.tipo)) || null;
+      setNotifEscaneo(escaneoNotif);
+      const perfilNotifs = notifs.filter(
+        (n) => !TIPOS_CITA_NOTIF.has(n.tipo) && !TIPOS_ESCANEO_NOTIF.has(n.tipo),
+      );
+      setNotifMensaje(
+        perfilNotifs[0]?.mensaje ||
+          shares[0]?.clinicas?.nombre ||
+          sols[0]?.clinicas?.nombre ||
+          "",
+      );
+    } catch {
+      setPendientesPerfil(0);
+      setNotifMensaje("");
+      setNotifCita(null);
+      setNotifEscaneo(null);
+    }
+  }
+
+  useEffect(() => {
+    loadAlerts();
+    const timer = setInterval(loadAlerts, 30000);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tutor?.id, tab]);
+
+  async function syncPushFlag(enabled) {
+    try {
+      const updated = await actualizarTutor(tutor.id, {
+        nombre_completo: tutor.nombre_completo || "",
+        telefono: tutor.telefono || "",
+        telefono_secundario: tutor.telefono_secundario,
+        direccion: tutor.direccion,
+        dni: tutor.dni,
+        clinica_preferida_id: tutor.clinica_preferida_id,
+        calle: tutor.calle,
+        numeracion: tutor.numeracion,
+        tipo_vivienda: tutor.tipo_vivienda,
+        piso_depto: tutor.piso_depto,
+        localidad: tutor.localidad,
+        provincia: tutor.provincia,
+        maps_url: tutor.maps_url,
+        recordatorio_anticipacion: tutor.recordatorio_anticipacion,
+        recordatorio_canales: tutor.recordatorio_canales,
+        notif_push_mobile: enabled,
+      });
+      refreshTutor?.({ ...tutor, ...updated, email: tutor.email });
+    } catch {
+      /* ignore */
+    }
+  }
+
+  if (authLoading || !isAuthenticated || !tutor) {
+    return (
+      <section className="flex min-h-[60vh] items-center justify-center bg-[#f8fafc] px-4 text-sm text-slate-500">
+        Cargando panel v3…
+      </section>
+    );
+  }
+
+  const alertsBanner = (
+    <div className="space-y-3">
+      {notifEscaneo ? (
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold text-emerald-950">{notifEscaneo.titulo}</p>
+              <p className="mt-1 text-sm text-emerald-900/80">{notifEscaneo.mensaje}</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                className="rounded-lg bg-[#f37021] px-4 py-2 text-sm font-medium text-white hover:bg-[#d85a12]"
+                onClick={async () => {
+                  selectTab("mascotas");
+                  try {
+                    await marcarNotificacionesTutorLeidas(tutor.id, { soloTiposEscaneo: true });
+                    setNotifEscaneo(null);
+                  } catch {
+                    /* ignore */
+                  }
+                }}
+              >
+                Ver mis mascotas
+              </button>
+              <NotifCloseButton
+                onClick={async () => {
+                  try {
+                    if (notifEscaneo.id) await marcarNotificacionTutorLeida(notifEscaneo.id);
+                    else
+                      await marcarNotificacionesTutorLeidas(tutor.id, { soloTiposEscaneo: true });
+                    setNotifEscaneo(null);
+                  } catch {
+                    setNotifEscaneo(null);
+                  }
+                }}
+              />
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {notifCita ? (
+        <div className="rounded-xl border border-sky-200 bg-sky-50 px-4 py-3">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold text-sky-950">{notifCita.titulo}</p>
+              <p className="mt-1 text-sm text-sky-900/80">{notifCita.mensaje}</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                className="rounded-lg bg-[#f37021] px-4 py-2 text-sm font-medium text-white hover:bg-[#d85a12]"
+                onClick={async () => {
+                  selectTab("agenda");
+                  try {
+                    await marcarNotificacionesTutorLeidas(tutor.id, { soloTiposCita: true });
+                    setNotifCita(null);
+                  } catch {
+                    /* ignore */
+                  }
+                }}
+              >
+                Ver mis citas
+              </button>
+              <NotifCloseButton
+                onClick={async () => {
+                  try {
+                    if (notifCita.id) await marcarNotificacionTutorLeida(notifCita.id);
+                    else await marcarNotificacionesTutorLeidas(tutor.id, { soloTiposCita: true });
+                    setNotifCita(null);
+                  } catch {
+                    setNotifCita(null);
+                  }
+                }}
+              />
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {pendientesPerfil > 0 && !perfilAlertDismissed ? (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold text-amber-950">
+                {pendientesPerfil} solicitud{pendientesPerfil === 1 ? "" : "es"} pendiente
+                {pendientesPerfil === 1 ? "" : "s"}
+              </p>
+              <p className="mt-1 text-sm text-amber-900/80">
+                {notifMensaje ||
+                  "Hay pedidos de clínicas (perfil o cambios de datos). Revisá en Perfil."}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                className="rounded-lg bg-[#f37021] px-4 py-2 text-sm font-medium text-white hover:bg-[#d85a12]"
+                onClick={() => selectTab("perfil")}
+              >
+                Revisar en perfil
+              </button>
+              <NotifCloseButton
+                onClick={async () => {
+                  try {
+                    await marcarNotificacionesTutorLeidas(tutor.id, { soloOtras: true });
+                  } catch {
+                    /* ignore */
+                  }
+                  setPerfilAlertDismissed(true);
+                  setNotifMensaje("");
+                }}
+              />
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+
+  function renderSidebar({ mobile = false } = {}) {
+    return (
+      <aside
+        className={`flex w-[260px] shrink-0 flex-col border-r border-slate-200 bg-white ${
+          mobile ? "h-full" : "sticky top-0 h-screen"
+        }`}
+      >
+        <div className="flex items-center gap-3 border-b border-slate-100 px-5 py-5">
+          <span className="grid h-10 w-10 place-items-center rounded-xl bg-[#fff4eb] text-[#f37021]">
+            <IconPaw className="h-5 w-5" />
+          </span>
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold text-slate-900">
+              {tutor.nombre_completo || "Tutor"}
+            </p>
+            <p className="text-[11px] text-slate-400">Portal tutores · v3</p>
+          </div>
+        </div>
+
+        <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4" aria-label="Navegación tutor v3">
+          {NAV.map((item) => {
+            const Icon = item.icon;
+            const active = tab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                data-active={active ? "true" : "false"}
+                onClick={() => selectTab(item.id)}
+                className={`v3-nav-item flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
+                  active
+                    ? "bg-[#fff4eb] text-[#f37021]"
+                    : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                }`}
+              >
+                <Icon className={`h-5 w-5 shrink-0 ${active ? "text-[#f37021]" : "text-slate-400"}`} />
+                <span className="flex-1 text-left">{item.label}</span>
+                {item.id === "perfil" && pendientesPerfil > 0 ? (
+                  <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                    {pendientesPerfil}
+                  </span>
+                ) : null}
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="space-y-3 border-t border-slate-100 px-5 py-4">
+          <div>
+            <div className="mb-1.5 flex items-center justify-between text-[11px] text-slate-500">
+              <span>Mascotas</span>
+              <span className="tabular-nums">{mascotasCount}</span>
+            </div>
+            <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
+              <div
+                className="h-full rounded-full bg-[#f37021]"
+                style={{
+                  width: `${Math.min(100, (mascotasCount / Math.max(5, mascotasCount)) * 100)}%`,
+                }}
+              />
+            </div>
+          </div>
+          <PushEnableControl
+            audience="tutor"
+            audienceId={tutor.id}
+            onEnabledChange={syncPushFlag}
+          />
+          <button
+            type="button"
+            className="text-xs text-slate-400 hover:text-slate-700"
+            onClick={() => {
+              signOut();
+              router.replace("/login?rol=tutor");
+            }}
+          >
+            Cerrar sesión
+          </button>
+        </div>
+      </aside>
+    );
+  }
+
+  const sectionCard = (children) => (
+    <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 config-v3">
+      {children}
+    </div>
+  );
+
+  const panelContent = (
+    <div className="space-y-5">
+      {alertsBanner}
+
+      {tab === "dashboard" ? (
+        <DashboardSectionV3 tutor={tutor} onNavigate={selectTab} />
+      ) : null}
+
+      {tab === "recordatorios" ? sectionCard(<RecordatoriosSection tutor={tutor} />) : null}
+
+      {tab === "mascotas" ? sectionCard(<MascotasSection tutor={tutor} />) : null}
+
+      {tab === "agenda" ? (
+        sectionCard(
+          <AgendaSection
+            tutor={tutor}
+            prefill={agendaPrefill}
+            onPrefillConsumed={() => setAgendaPrefill(null)}
+          />,
+        )
+      ) : null}
+
+      {tab === "historial" ? sectionCard(<HistorialSection tutor={tutor} />) : null}
+
+      {tab === "permisos" ? sectionCard(<PermisosSection tutor={tutor} />) : null}
+
+      {tab === "perfil" ? (
+        sectionCard(
+          <PerfilSection
+            tutor={tutor}
+            onSolicitudesChange={loadAlerts}
+            compactHeader={useMobileShell}
+          />,
+        )
+      ) : null}
+    </div>
+  );
+
+  if (useMobileShell) {
+    return (
+      <div className="clinica-v3 tutor-v3 min-h-screen bg-[#f8fafc] text-slate-900" data-tab={tab}>
+        {menuOpen ? (
+          <div className="fixed inset-0 z-40">
+            <button
+              type="button"
+              className="absolute inset-0 bg-slate-900/30"
+              aria-label="Cerrar menú"
+              onClick={() => setMenuOpen(false)}
+            />
+            <div className="absolute inset-y-0 left-0 z-10 shadow-xl">
+              {renderSidebar({ mobile: true })}
+            </div>
+          </div>
+        ) : null}
+
+        <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/90 px-4 py-3 backdrop-blur">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700"
+              aria-label="Abrir menú"
+              onClick={() => setMenuOpen(true)}
+            >
+              <svg
+                viewBox="0 0 24 24"
+                className="h-5 w-5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+              >
+                <path d="M4 7h16M4 12h16M4 17h16" />
+              </svg>
+            </button>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-semibold text-slate-900">
+                {tutor.nombre_completo}
+              </p>
+              <p className="truncate text-xs text-slate-500">
+                {NAV.find((n) => n.id === tab)?.label || "Panel"}
+              </p>
+            </div>
+            <button
+              type="button"
+              title="Perfil"
+              aria-label="Ir a perfil"
+              onClick={() => selectTab("perfil")}
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:border-[#f37021]/40 hover:bg-[#fff4eb] hover:text-[#f37021]"
+            >
+              <IconSettings className="h-5 w-5" />
+            </button>
+          </div>
+        </header>
+
+        <main className="px-4 py-5 sm:px-6">{panelContent}</main>
+      </div>
+    );
+  }
+
+  if (!useDesktopShell) {
+    return (
+      <section className="flex min-h-[60vh] items-center justify-center bg-[#f8fafc] px-4 text-sm text-slate-500">
+        Cargando vista…
+      </section>
+    );
+  }
+
+  return (
+    <div className="clinica-v3 tutor-v3 min-h-screen bg-[#f8fafc] text-slate-900" data-tab={tab}>
+      <div className="fixed inset-y-0 left-0 z-30">{renderSidebar()}</div>
+      <div className="pl-[260px]">
+        <div className={panelShellClassName("tutor", vista)}>
+          <main className="panel-content py-2">{panelContent}</main>
+        </div>
+      </div>
+    </div>
+  );
+}

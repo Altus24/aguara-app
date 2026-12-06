@@ -162,3 +162,12 @@ export function IconDownload({ className = "h-4 w-4" }) {
     </svg>
   );
 }
+
+export function IconClock({ className = "h-5 w-5" }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.7">
+      <circle cx="12" cy="12" r="8" />
+      <path d="M12 8v5l3 2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}

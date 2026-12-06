@@ -13,7 +13,7 @@ import { listarClinicas } from "@/lib/chapitas/tutorPortal";
 import { confirmGuardar } from "@/lib/confirmAction";
 
 const fieldClass =
-  "w-full rounded-md border border-stone-300 px-3 py-2 text-sm text-aguara-ink outline-none focus:border-aguara-orange focus:ring-4 focus:ring-aguara-orange/15";
+  "w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm placeholder:text-slate-400 outline-none transition focus:border-[#f37021] focus:ring-2 focus:ring-[#f37021]/20";
 
 const PHOTO_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const MAX_PHOTO_BYTES = 4 * 1024 * 1024;
@@ -28,7 +28,7 @@ const emptyTutor = {
   dni: "",
 };
 
-export default function TutorRegistro() {
+export default function TutorRegistro({ embedded = false }) {
   const { register, isAuthenticated, authLoading } = useTutorAuth();
   const router = useRouter();
   const [tutorForm, setTutorForm] = useState(emptyTutor);
@@ -137,20 +137,14 @@ export default function TutorRegistro() {
     );
   }
 
-  return (
-    <section className="mx-auto w-full max-w-2xl px-4 py-12">
-      <p className="text-center text-sm font-medium text-aguara-orange">Tutores</p>
-      <h1 className="mt-2 text-center text-2xl font-semibold tracking-tight text-aguara-ink">
-        Crear cuenta
-      </h1>
-      <p className="mt-2 text-center text-sm leading-6 text-stone-600">
-        Registrá tus datos y la primera mascota. Después podés vincular un identificador QR o sumar más
-        animales desde el panel. Por ahora la contraseña es el mismo email.
-      </p>
-
+  const formBody = (
       <form
         onSubmit={handleSubmit}
-        className="mt-8 space-y-8 rounded-2xl border border-stone-200 bg-white p-6 shadow-sm"
+        className={
+          embedded
+            ? "space-y-8"
+            : "mt-8 space-y-8 rounded-2xl border border-stone-200 bg-white p-6 shadow-sm"
+        }
       >
         <div className="space-y-4">
           <h2 className="text-lg font-semibold text-aguara-ink">Tus datos</h2>
@@ -289,28 +283,35 @@ export default function TutorRegistro() {
         <button
           type="submit"
           disabled={submitting}
-          className="inline-flex h-11 w-full items-center justify-center rounded-full bg-aguara-orange px-5 text-sm font-medium text-white transition hover:bg-aguara-orange-deep disabled:opacity-60"
+          className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#f37021] px-4 text-sm font-medium text-white shadow-sm transition hover:bg-[#d85a12] disabled:opacity-50"
         >
           {submitting ? "Registrando…" : "Crear cuenta"}
         </button>
       </form>
+  );
+
+  if (embedded) return formBody;
+
+  return (
+    <section className="mx-auto w-full max-w-2xl px-4 py-12">
+      <p className="text-center text-sm font-medium text-aguara-orange">Tutores</p>
+      <h1 className="mt-2 text-center text-2xl font-semibold tracking-tight text-aguara-ink">
+        Crear cuenta
+      </h1>
+      <p className="mt-2 text-center text-sm leading-6 text-stone-600">
+        Registrá tus datos y la primera mascota. Después podés vincular un identificador QR o sumar más
+        animales desde el panel. Por ahora la contraseña es el mismo email.
+      </p>
+
+      {formBody}
 
       <p className="mt-6 text-center text-sm text-stone-500">
         ¿Ya tenés cuenta?{" "}
         <Link
-          href="/tutor/login"
+          href="/login?rol=tutor"
           className="font-medium text-aguara-orange hover:text-aguara-orange-deep"
         >
           Iniciar sesión
-        </Link>
-      </p>
-      <p className="mt-2 text-center text-sm text-stone-500">
-        ¿Tenés identificador físico?{" "}
-        <Link
-          href="/mascota/T1-001"
-          className="font-medium text-aguara-orange hover:text-aguara-orange-deep"
-        >
-          Activá el QR
         </Link>
       </p>
       <p className="mt-3 text-center">

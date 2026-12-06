@@ -6,13 +6,14 @@ import { useEffect, useState } from "react";
 import { LogoLink } from "@/components/logo";
 import { primaryButtonClass } from "@/components/ui/form";
 
-const NAV_LINKS = [
-  { href: "#beneficios", label: "Beneficios", external: false },
-  { href: "#como-funciona", label: "¿Cómo funciona?", external: false },
-  { href: "#comprar", label: "Comprar", external: false },
-  { href: "#registrar", label: "Registrar mascota", external: false },
-  { href: "/tutor/login", label: "Ingreso tutores", external: true },
-  { href: "/clinica/login", label: "Ingreso clínicas", external: true },
+const CENTER_LINKS = [
+  { href: "#beneficios", label: "Beneficios" },
+  { href: "#como-funciona", label: "¿Cómo funciona?" },
+] as const;
+
+const MOBILE_LINKS = [
+  ...CENTER_LINKS,
+  { href: "/login", label: "Ingresar", external: true },
 ] as const;
 
 export function LandingHeader() {
@@ -36,34 +37,31 @@ export function LandingHeader() {
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
         <LogoLink />
 
-        <nav className="hidden items-center gap-7 text-sm text-stone-600 lg:flex">
-          {NAV_LINKS.map((item) =>
-            item.external ? (
-              <Link
-                key={item.href}
-                href={item.href}
-                className="transition hover:text-aguara-ink"
-              >
-                {item.label}
-              </Link>
-            ) : (
-              <a
-                key={item.href}
-                href={item.href}
-                className="transition hover:text-aguara-ink"
-              >
-                {item.label}
-              </a>
-            ),
-          )}
+        <nav className="hidden items-center gap-8 text-sm text-stone-600 lg:flex">
+          {CENTER_LINKS.map((item) => (
+            <a
+              key={item.href}
+              href={item.href}
+              className="transition hover:text-aguara-ink"
+            >
+              {item.label}
+            </a>
+          ))}
         </nav>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 sm:gap-3">
+          <Link
+            href="/login"
+            className="hidden text-sm font-medium text-stone-600 transition hover:text-aguara-ink lg:inline-flex"
+          >
+            Ingresar
+          </Link>
           <Link
             href="/comprar"
             className={`${primaryButtonClass} h-9 px-3 text-sm sm:px-4`}
           >
-            Comprar identificador QR
+            <span className="sm:hidden">Comprar QR</span>
+            <span className="hidden sm:inline">Comprar identificador QR</span>
           </Link>
           <button
             type="button"
@@ -104,8 +102,8 @@ export function LandingHeader() {
           className="border-t border-stone-200 bg-aguara-paper lg:hidden"
         >
           <nav className="mx-auto flex max-w-6xl flex-col gap-1 px-4 py-3 sm:px-6">
-            {NAV_LINKS.map((item) =>
-              item.external ? (
+            {MOBILE_LINKS.map((item) =>
+              "external" in item && item.external ? (
                 <Link
                   key={item.href}
                   href={item.href}
@@ -125,20 +123,6 @@ export function LandingHeader() {
                 </a>
               ),
             )}
-            <Link
-              href="/clinica/registro"
-              className="rounded-xl px-3 py-3 text-sm font-medium text-stone-700 hover:bg-aguara-cream/60 hover:text-aguara-ink"
-              onClick={() => setOpen(false)}
-            >
-              Registrar clínica
-            </Link>
-            <Link
-              href="/admin"
-              className="rounded-xl px-3 py-3 text-sm font-medium text-stone-700 hover:bg-aguara-cream/60 hover:text-aguara-ink"
-              onClick={() => setOpen(false)}
-            >
-              Panel admin
-            </Link>
           </nav>
         </div>
       ) : null}

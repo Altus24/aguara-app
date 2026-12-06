@@ -230,7 +230,7 @@ export default function RecordatoriosSection({ tutor }) {
 
       <div className="grid gap-5 lg:grid-cols-2">
         <ReminderCard
-          title="Vacunas (próximos 7 días)"
+          title="Vacunas  "
           empty="Sin vacunas por vencer esta semana."
           items={vacunasProx.map((v) => ({
             id: `${v.origen || "clinica"}-${v.id}`,
@@ -241,7 +241,7 @@ export default function RecordatoriosSection({ tutor }) {
           }))}
         />
         <ReminderCard
-          title="Desparasitaciones (próximos 7 días)"
+          title="Desparasitaciones  "
           empty="Sin desparasitaciones por vencer esta semana."
           items={desparasProx.map((d) => ({
             id: d.id,
@@ -252,7 +252,7 @@ export default function RecordatoriosSection({ tutor }) {
           }))}
         />
         <ReminderCard
-          title="Controles (próximos 7 días)"
+          title="Controles  "
           empty="Sin controles por vencer esta semana."
           items={controles.map((r) => ({
             id: `${r.origen || "clinica"}-${r.id}`,

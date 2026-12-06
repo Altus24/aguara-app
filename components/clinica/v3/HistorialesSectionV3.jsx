@@ -2,95 +2,145 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { formatDate } from "@/components/clinica/ui";
-import { IconFile, IconPlus } from "@/components/clinica/v3/icons";
 import {
-  V3Avatar,
+  ConsultaForm,
+  DetalleConsulta,
+} from "@/components/clinica/HistoriasSection";
+import { formatDateTime } from "@/components/clinica/ui";
+import { IconEye, IconFile, IconPlus } from "@/components/clinica/v3/icons";
+import {
   V3Badge,
-  V3Card,
   V3Empty,
+  V3KpiCard,
   V3Modal,
   V3PageHeader,
   V3Search,
   v3PrimaryBtn,
-  v3SecondaryBtn,
 } from "@/components/clinica/v3/ui";
-import { listarConsultas, listarPacientes } from "@/lib/chapitas/clinicaOps";
+import {
+  estadoConsultaUi,
+  listarClientes,
+  listarConsultas,
+  listarPacientes,
+  listarVeterinarios,
+} from "@/lib/chapitas/clinicaOps";
 
 function vetNombre(consulta) {
   return consulta.firmado_por || consulta.clinica_veterinarios?.nombre || "—";
 }
 
-export default function HistorialesSectionV3({ clinicaId }) {
-  const [search, setSearch] = useState("");
-  const [pacientes, setPacientes] = useState([]);
-  const [pacientesLoading, setPacientesLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [selectedId, setSelectedId] = useState(null);
+export default function HistorialesSectionV3({
+  clinicaId,
+  focusConsultaId = null,
+  onFocusConsultaConsumed,
+}) {
   const [consultas, setConsultas] = useState([]);
-  const [consultasLoading, setConsultasLoading] = useState(false);
+  const [pacientes, setPacientes] = useState([]);
+  const [clientes, setClientes] = useState([]);
+  const [vets, setVets] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [busqueda, setBusqueda] = useState("");
+  const [tab, setTab] = useState("todos");
+  const [selectedId, setSelectedId] = useState(null);
   const [nuevoOpen, setNuevoOpen] = useState(false);
+  /** null | "receta" | "pedido" */
+  const [autoOpenDoc, setAutoOpenDoc] = useState(null);
+  const [startEditingDetalle, setStartEditingDetalle] = useState(false);
 
-  const loadPacientes = useCallback(async () => {
-    setPacientesLoading(true);
+  const load = useCallback(async () => {
+    setLoading(true);
     setError("");
     try {
-      const rows = await listarPacientes(clinicaId, search);
-      setPacientes(rows);
+      const [c, p, cl, v] = await Promise.all([
+        listarConsultas(clinicaId),
+        listarPacientes(clinicaId),
+        listarClientes(clinicaId),
+        listarVeterinarios(clinicaId),
+      ]);
+      setConsultas(c);
+      setPacientes(p);
+      setClientes(cl);
+      setVets(v);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "No se pudo cargar las mascotas.");
+      setError(err instanceof Error ? err.message : "No se pudieron cargar las historias.");
     } finally {
-      setPacientesLoading(false);
+      setLoading(false);
     }
-  }, [clinicaId, search]);
+  }, [clinicaId]);
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      loadPacientes();
-    }, search ? 280 : 0);
-    return () => clearTimeout(timer);
-  }, [loadPacientes, search]);
-
-  const selected = useMemo(
-    () => pacientes.find((p) => p.id === selectedId) || null,
-    [pacientes, selectedId],
-  );
+    load();
+  }, [load]);
 
   useEffect(() => {
-    if (!selectedId) {
-      setConsultas([]);
-      return undefined;
-    }
+    if (!focusConsultaId) return;
     let cancelled = false;
-    async function loadConsultas() {
-      setConsultasLoading(true);
-      try {
-        const rows = await listarConsultas(clinicaId, { pacienteId: selectedId });
-        if (!cancelled) setConsultas(rows);
-      } catch (err) {
-        if (!cancelled) {
-          setError(err instanceof Error ? err.message : "No se pudo cargar el historial.");
-          setConsultas([]);
-        }
-      } finally {
-        if (!cancelled) setConsultasLoading(false);
-      }
-    }
-    loadConsultas();
+    setTab("pendientes");
+    setStartEditingDetalle(true);
+    setSelectedId(focusConsultaId);
+    void load().finally(() => {
+      if (!cancelled) onFocusConsultaConsumed?.();
+    });
     return () => {
       cancelled = true;
     };
-  }, [clinicaId, selectedId]);
+    // Solo reaccionar al id entrante (evitar re-disparos por callbacks inline).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusConsultaId]);
+
+  const borradores = useMemo(
+    () => consultas.filter((c) => !c.cerrada),
+    [consultas],
+  );
+  const firmadas = useMemo(() => consultas.filter((c) => c.cerrada), [consultas]);
+  const pendientes = useMemo(
+    () => borradores.filter((c) => estadoConsultaUi(c, clinicaId).pendiente),
+    [borradores, clinicaId],
+  );
+
+  const filtrados = useMemo(() => {
+    const q = busqueda.trim().toLowerCase();
+    return consultas.filter((c) => {
+      if (tab === "borradores" && c.cerrada) return false;
+      if (tab === "pendientes" && !estadoConsultaUi(c, clinicaId).pendiente) return false;
+      if (tab === "firmadas" && !c.cerrada) return false;
+      if (!q) return true;
+      const haystack = [
+        c.clinica_pacientes?.nombre,
+        c.motivo,
+        c.diagnostico,
+        c.clinica_veterinarios?.nombre,
+        c.firmado_por,
+        c.clinicas?.nombre,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      return haystack.includes(q);
+    });
+  }, [consultas, busqueda, tab, clinicaId]);
+
+  const selected = useMemo(
+    () => consultas.find((c) => c.id === selectedId) || null,
+    [consultas, selectedId],
+  );
+
+  function closeDetalle() {
+    setSelectedId(null);
+    setAutoOpenDoc(null);
+    setStartEditingDetalle(false);
+  }
 
   return (
     <div className="space-y-6">
       <V3PageHeader
-        title="Historiales Clínicos"
-        subtitle="Consultas y evolución médica por mascota"
+        title="Historiales clínicos"
+        subtitle="Consultas, diagnósticos y evolución médica"
         action={
           <button type="button" className={v3PrimaryBtn} onClick={() => setNuevoOpen(true)}>
             <IconPlus />
-            Nuevo Registro
+            Nueva consulta
           </button>
         }
       />
@@ -101,146 +151,216 @@ export default function HistorialesSectionV3({ clinicaId }) {
         </p>
       ) : null}
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,280px)_1fr]">
-        <V3Card title="Mascotas">
-          <V3Search
-            value={search}
-            onChange={setSearch}
-            placeholder="Buscar por nombre, especie o raza…"
-          />
-          <div className="mt-4 max-h-[min(28rem,60vh)] overflow-y-auto">
-            {pacientesLoading ? (
-              <p className="py-6 text-center text-sm text-slate-500">Cargando…</p>
-            ) : pacientes.length === 0 ? (
-              <V3Empty message="No hay mascotas que coincidan con la búsqueda." />
-            ) : (
-              <ul className="divide-y divide-slate-100">
-                {pacientes.map((p) => {
-                  const active = p.id === selectedId;
-                  const dueño = p.clinica_clientes?.nombre_completo || "Dueño sin nombre";
+      <div className="grid gap-4 sm:grid-cols-3">
+        <V3KpiCard
+          tone="blue"
+          label="Total consultas"
+          value={String(consultas.length)}
+          hint="Registros en la clínica"
+          icon={<IconFile className="h-5 w-5" />}
+        />
+        <V3KpiCard
+          tone="yellow"
+          label="Borradores"
+          value={String(borradores.length)}
+          hint={
+            pendientes.length
+              ? `${pendientes.length} pendientes de completar`
+              : "Sin firmar"
+          }
+          icon={<IconFile className="h-5 w-5" />}
+        />
+        <V3KpiCard
+          tone="green"
+          label="Firmadas"
+          value={String(firmadas.length)}
+          hint="Consultas firmadas"
+          icon={<IconFile className="h-5 w-5" />}
+        />
+      </div>
+
+      <div className="flex flex-wrap gap-1 border-b border-slate-200">
+        {[
+          { id: "todos", label: "Todos", count: consultas.length },
+          { id: "pendientes", label: "Pendientes", count: pendientes.length, badge: "red" },
+          { id: "borradores", label: "Borradores", count: borradores.length },
+          { id: "firmadas", label: "Firmadas", count: firmadas.length },
+        ].map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => setTab(item.id)}
+            className={`px-4 py-2 text-sm font-medium transition ${
+              tab === item.id
+                ? "border-b-2 border-[#f37021] text-[#f37021]"
+                : "text-slate-500 hover:text-slate-800"
+            }`}
+          >
+            {item.label}
+            {item.count > 0 ? (
+              <span
+                className={`ml-2 rounded-full px-2 py-0.5 text-xs ${
+                  item.badge === "red"
+                    ? "bg-red-100 text-red-700"
+                    : "bg-slate-100 text-slate-600"
+                }`}
+              >
+                {item.count}
+              </span>
+            ) : null}
+          </button>
+        ))}
+      </div>
+
+      <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+        <div className="border-b border-slate-100 px-5 py-4">
+          <div className="w-full max-w-md">
+            <V3Search
+              value={busqueda}
+              onChange={setBusqueda}
+              placeholder="Buscar por mascota, motivo, veterinario…"
+            />
+          </div>
+        </div>
+
+        {loading ? (
+          <p className="px-5 py-10 text-center text-sm text-slate-500">Cargando historiales…</p>
+        ) : filtrados.length === 0 ? (
+          <div className="px-5 py-10">
+            <V3Empty
+              message={
+                consultas.length === 0
+                  ? "Todavía no hay consultas. Creá la primera con Nueva consulta."
+                  : "No hay resultados con los filtros actuales."
+              }
+            />
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="min-w-full text-left text-sm">
+              <thead className="bg-slate-50 text-xs font-medium uppercase tracking-wide text-slate-500">
+                <tr>
+                  <th className="px-5 py-3">Fecha</th>
+                  <th className="px-5 py-3">Mascota</th>
+                  <th className="px-5 py-3">Motivo</th>
+                  <th className="px-5 py-3">Veterinario</th>
+                  <th className="px-5 py-3">Estado</th>
+                  <th className="px-5 py-3 text-right">Acciones</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {filtrados.map((c) => {
+                  const estado = estadoConsultaUi(c, clinicaId);
+                  const compartida = c.clinica_id && c.clinica_id !== clinicaId;
                   return (
-                    <li key={p.id}>
-                      <button
-                        type="button"
-                        onClick={() => setSelectedId(p.id)}
-                        className={`flex w-full items-center gap-3 px-2 py-3 text-left transition ${
-                          active ? "rounded-lg bg-[#fff4eb]" : "hover:bg-slate-50"
-                        }`}
-                      >
-                        <V3Avatar name={p.nombre} tone={active ? "blue" : "gray"} />
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-semibold text-slate-900">{p.nombre}</p>
-                          <p className="truncate text-xs text-slate-500">{dueño}</p>
+                    <tr key={c.id} className="text-slate-700 hover:bg-slate-50/80">
+                      <td className="px-5 py-3">
+                        <p className="font-medium text-slate-900">{formatDateTime(c.fecha)}</p>
+                        <p className="text-xs text-slate-400">
+                          Mod.{" "}
+                          {formatDateTime(
+                            c.actualizado_en || c.cerrado_en || c.creado_en || c.fecha,
+                          )}
+                        </p>
+                      </td>
+                      <td className="px-5 py-3 font-medium text-slate-900">
+                        {c.clinica_pacientes?.nombre || "Paciente"}
+                        {compartida ? (
+                          <span className="mt-0.5 block text-xs font-normal text-slate-400">
+                            {c.clinicas?.nombre || "Otra clínica"}
+                          </span>
+                        ) : null}
+                      </td>
+                      <td className="max-w-[16rem] px-5 py-3">
+                        <p className="truncate text-slate-700">{c.motivo || "Consulta"}</p>
+                        {c.diagnostico ? (
+                          <p className="truncate text-xs text-slate-400">{c.diagnostico}</p>
+                        ) : null}
+                      </td>
+                      <td className="px-5 py-3 text-slate-700">{vetNombre(c)}</td>
+                      <td className="px-5 py-3">
+                        <V3Badge tone={estado.tone}>{estado.label}</V3Badge>
+                      </td>
+                      <td className="px-5 py-3">
+                        <div className="flex items-center justify-end gap-1">
+                          <button
+                            type="button"
+                            title={estado.pendiente && estado.propia ? "Completar" : "Ver"}
+                            aria-label={`${estado.pendiente && estado.propia ? "Completar" : "Ver"} consulta de ${c.clinica_pacientes?.nombre || "paciente"}`}
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition hover:bg-[#fff4eb] hover:text-[#f37021]"
+                            onClick={() => {
+                              setStartEditingDetalle(Boolean(estado.pendiente && estado.propia));
+                              setSelectedId(c.id);
+                            }}
+                          >
+                            <IconEye />
+                          </button>
                         </div>
-                      </button>
-                    </li>
+                      </td>
+                    </tr>
                   );
                 })}
-              </ul>
-            )}
+              </tbody>
+            </table>
           </div>
-        </V3Card>
-
-        <V3Card
-          title={
-            selected
-              ? `Historial Médico: ${selected.nombre}`
-              : "Historial Médico"
-          }
-        >
-          <div className="mb-4 flex gap-1 border-b border-slate-200">
-            <span className="border-b-2 border-[#f37021] px-3 py-2 text-sm font-medium text-[#f37021]">
-              Línea de Tiempo
-            </span>
-            <span className="cursor-default px-3 py-2 text-sm text-slate-400" title="Próximamente">
-              Resumen
-            </span>
-          </div>
-
-          {!selected ? (
-            <V3Empty message="Seleccioná una mascota para ver su historial clínico." />
-          ) : consultasLoading ? (
-            <p className="py-8 text-center text-sm text-slate-500">Cargando consultas…</p>
-          ) : consultas.length === 0 ? (
-            <V3Empty message={`${selected.nombre} aún no tiene consultas registradas.`} />
-          ) : (
-            <ul className="relative space-y-4 pl-2">
-              <span
-                className="absolute bottom-2 left-[1.15rem] top-2 w-px bg-slate-200"
-                aria-hidden
-              />
-              {consultas.map((c) => {
-                const motivoDiag = [c.motivo, c.diagnostico].filter(Boolean).join(" · ") || "Consulta";
-                const tratamiento = c.tratamiento || c.medicacion || "—";
-                return (
-                  <li key={c.id} className="relative pl-10">
-                    <span
-                      className="absolute left-0 top-5 flex h-9 w-9 items-center justify-center rounded-full border-2 border-white bg-[#fff4eb] text-[#f37021] shadow-sm"
-                      aria-hidden
-                    >
-                      <IconFile className="h-4 w-4" />
-                    </span>
-                    <article className="rounded-xl border border-slate-200 bg-slate-50/50 p-4">
-                      <div className="flex flex-wrap items-start justify-between gap-2">
-                        <p className="text-sm font-semibold text-slate-900">
-                          {formatDate(c.fecha)}
-                        </p>
-                        <V3Badge tone="blue">{vetNombre(c)}</V3Badge>
-                      </div>
-                      <p className="mt-2 text-sm text-slate-800">
-                        <span className="font-medium text-slate-600">Motivo / diagnóstico: </span>
-                        {motivoDiag}
-                      </p>
-                      <p className="mt-1 text-sm text-slate-700">
-                        <span className="font-medium text-slate-600">Tratamiento: </span>
-                        {tratamiento}
-                      </p>
-                      {c.observaciones ? (
-                        <p className="mt-1 text-sm text-slate-600">
-                          <span className="font-medium">Observaciones: </span>
-                          {c.observaciones}
-                        </p>
-                      ) : null}
-                      <p className="mt-2 text-xs text-slate-500">
-                        Veterinario: {vetNombre(c)}
-                      </p>
-                    </article>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </V3Card>
-      </div>
+        )}
+      </section>
 
       <V3Modal
         open={nuevoOpen}
-        title="Nuevo registro clínico"
+        size="lg"
+        title="Nueva consulta"
         onClose={() => setNuevoOpen(false)}
-        footer={
-          <>
-            <button type="button" className={v3SecondaryBtn} onClick={() => setNuevoOpen(false)}>
-              Cerrar
-            </button>
-            <button
-              type="button"
-              className={v3PrimaryBtn}
-              onClick={() => setNuevoOpen(false)}
-            >
-              Entendido
-            </button>
-          </>
-        }
       >
-        <p className="leading-relaxed text-slate-600">
-          Para registrar una consulta nueva usá la sección <strong>Historias</strong> del panel
-          clásico o el flujo desde una cita en agenda. Este módulo v3 muestra el historial por
-          mascota.
-        </p>
-        <p className="mt-3 text-sm text-slate-500">
-          Podés seleccionar una mascota a la izquierda para revisar visitas anteriores en la línea
-          de tiempo.
-        </p>
+        <ConsultaForm
+          clinicaId={clinicaId}
+          pacientes={pacientes}
+          clientes={clientes}
+          vets={vets}
+          embedded
+          hideTitle
+          onPacientesChange={setPacientes}
+          onClientesChange={setClientes}
+          onSaved={async (saved, meta) => {
+            setNuevoOpen(false);
+            await load();
+            if (saved?.id) {
+              setSelectedId(saved.id);
+              if (meta?.abrirReceta) setAutoOpenDoc("receta");
+              else if (meta?.abrirPedido) setAutoOpenDoc("pedido");
+            }
+          }}
+          onCancel={() => setNuevoOpen(false)}
+        />
+      </V3Modal>
+
+      <V3Modal
+        open={Boolean(selectedId)}
+        size="xl"
+        title={
+          selected
+            ? `Historia clínica · ${selected.clinica_pacientes?.nombre || "Paciente"}`
+            : "Historia clínica"
+        }
+        onClose={closeDetalle}
+      >
+        {selectedId ? (
+          <DetalleConsulta
+            key={selectedId}
+            clinicaId={clinicaId}
+            consultaId={selectedId}
+            vets={vets}
+            hideBack
+            onBack={closeDetalle}
+            startEditing={startEditingDetalle}
+            autoOpenDoc={autoOpenDoc}
+            onAutoOpenDocConsumed={() => setAutoOpenDoc(null)}
+            onChanged={async () => {
+              setStartEditingDetalle(false);
+              await load();
+            }}
+          />
+        ) : null}
       </V3Modal>
     </div>
   );

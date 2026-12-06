@@ -59,6 +59,7 @@ import {
   provinciasDisponibles,
 } from '@/lib/chapitas/ubicacionesAr';
 import AdminClinicaDetalleModal from './AdminClinicaDetalleModal';
+import AdminEcommerceSection from './AdminEcommerceSection';
 import AdminEditMascotaModal from './AdminEditMascotaModal';
 import QrEstiloSection from './QrEstiloSection';
 
@@ -287,6 +288,7 @@ export default function AdminDashboard() {
   const TABS = [
     { id: 'chapitas', label: 'Identificadores' },
     { id: 'qr', label: 'Personalizar QR' },
+    { id: 'compra', label: 'Compra online' },
     { id: 'clinicas', label: `Clínicas (${clinicas.length})` },
     { id: 'tutores', label: `Tutores (${tutores.length})` },
   ];
@@ -717,6 +719,8 @@ export default function AdminDashboard() {
               }}
             />
           ) : null}
+
+          {tab === 'compra' ? <AdminEcommerceSection /> : null}
 
           {tab === 'clinicas' ? (
             <div className="mb-10 space-y-4">
@@ -1251,7 +1255,7 @@ export default function AdminDashboard() {
                 type="search"
                 value={searchQuery}
                 onChange={(event) => setSearchQuery(event.target.value)}
-                placeholder="ID (T1-001, 200…), mascota o responsable"
+                placeholder="N° sistema (AG-…), ID (T1-001…), mascota o responsable"
                 className="w-full max-w-md rounded-md border border-gray-300 bg-white px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
               />
               {searchQuery.trim() && (
@@ -1261,9 +1265,11 @@ export default function AdminDashboard() {
                     const normalized = normalizeChapitaId(searchQuery.trim());
                     const matches = mascotasActivadas.filter((m) => {
                       const idLabel = formatChapitaIdLabel(m.id).toLowerCase();
+                      const nro = String(m.nro_sistema || "").toLowerCase();
                       return (
                         m.id.toLowerCase().includes(q) ||
                         idLabel.includes(q) ||
+                        nro.includes(q) ||
                         (normalized && m.id === normalized) ||
                         m.nombre_mascota?.toLowerCase().includes(q) ||
                         m.nombre_dueno?.toLowerCase().includes(q) ||
@@ -1283,6 +1289,7 @@ export default function AdminDashboard() {
                           >
                             <div>
                               <p className="font-mono font-semibold text-blue-800">
+                                {m.nro_sistema ? `${m.nro_sistema} · ` : ''}
                                 {formatChapitaIdLabel(m.id)}
                                 <span className="ml-2 text-xs font-normal text-green-700">
                                   Activada
@@ -1364,7 +1371,8 @@ export default function AdminDashboard() {
               <table className="min-w-full text-sm">
                 <thead className="bg-blue-50 text-left">
                   <tr>
-                    <th className="p-3">ID</th>
+                    <th className="p-3">N° sistema</th>
+                    <th className="p-3">ID chapita</th>
                     <th className="p-3">Tirada</th>
                     <th className="p-3">Mascota</th>
                     <th className="p-3">Responsable</th>
@@ -1379,6 +1387,7 @@ export default function AdminDashboard() {
                     const tiradaLabel = parsed && !parsed.web ? `T${parsed.tirada}` : 'Web';
                     return (
                       <tr key={m.id} className="border-t">
+                        <td className="p-3 font-mono">{m.nro_sistema || '—'}</td>
                         <td className="p-3 font-mono">{formatChapitaIdLabel(m.id)}</td>
                         <td className="p-3">{tiradaLabel}</td>
                         <td className="p-3">{m.nombre_mascota}</td>

@@ -32,7 +32,7 @@ export function LandingFooter() {
               </Link>
             </li>
             <li>
-              <Link href="/tutor/registro" className="hover:text-aguara-ink">
+              <Link href="/registro?rol=tutor" className="hover:text-aguara-ink">
                 Registrar mascota
               </Link>
             </li>
@@ -42,41 +42,30 @@ export function LandingFooter() {
           <p className="text-sm font-medium text-aguara-ink">Acceso</p>
           <ul className="mt-4 space-y-2 text-sm text-stone-600">
             <li>
-              <Link href="/tutor/login" className="hover:text-aguara-ink">
-                Ingreso tutores
+              <Link href="/login" className="hover:text-aguara-ink">
+                Ingresar
               </Link>
             </li>
             <li>
-              <Link href="/tutor/registro" className="hover:text-aguara-ink">
+              <Link href="/registro?rol=tutor" className="hover:text-aguara-ink">
                 Registrar tutor
               </Link>
             </li>
             <li>
-              <Link href="/clinica/login" className="hover:text-aguara-ink">
-                Ingreso clínicas
-              </Link>
-            </li>
-            <li>
-              <Link href="/clinica/registro" className="hover:text-aguara-ink">
+              <Link href="/registro?rol=clinica" className="hover:text-aguara-ink">
                 Registrar clínica
               </Link>
             </li>
-            <li>
-              <Link href="/admin" className="hover:text-aguara-ink">
-                Panel admin
-              </Link>
-            </li>
-            <li>
-              <Link href="/mascota/T1-001" className="hover:text-aguara-ink">
-                Formulario QR
-              </Link>
-            </li>
-            <li>
-              <Link href="/clinica" className="hover:text-aguara-ink">
-                Panel clínico
-              </Link>
-            </li>
           </ul>
+          <p className="mt-6 text-sm text-stone-500">
+            ¿Tenés una veterinaria?{" "}
+            <Link
+              href="/login?rol=clinica"
+              className="font-medium text-aguara-orange hover:text-aguara-orange-deep"
+            >
+              Ingresá acá
+            </Link>
+          </p>
           <div className="mt-6 flex gap-3 text-aguara-orange">
             <a
               href="https://instagram.com"

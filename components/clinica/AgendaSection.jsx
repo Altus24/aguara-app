@@ -119,6 +119,7 @@ export default function AgendaSection({
   clinicaId,
   focusPendientes = false,
   onFocusPendientesConsumed,
+  onConsultaCreada,
   compactHeader = false,
 }) {
   const [weekStart, setWeekStart] = useState(() => startOfWeekMonday());
@@ -283,12 +284,17 @@ export default function AgendaSection({
       const result = await cambiarEstadoCita(id, estado);
       setSelectedCita(null);
       setError("");
+      const consultaId = result?.consulta_creada?.id || null;
+      if (estado === "finalizada" && consultaId) {
+        setMessage("Cita realizada. Abriendo la historia clínica…");
+        await reload();
+        onConsultaCreada?.(consultaId);
+        return;
+      }
       setMessage(
-        estado === "finalizada" && result?.consulta_creada?.id
-          ? "Cita realizada. Se creó la historia clínica pendiente de completar."
-          : estado === "cancelada"
-            ? "Cita cancelada. Podés aceptar la cancelación para liberar el horario."
-            : "",
+        estado === "cancelada"
+          ? "Cita cancelada. Podés aceptar la cancelación para liberar el horario."
+          : "",
       );
       await reload();
     } catch (err) {

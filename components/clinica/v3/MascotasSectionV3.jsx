@@ -125,8 +125,15 @@ export default function MascotasSectionV3({
       const especie = (p.especie || "").toLowerCase();
       const raza = (p.raza || "").toLowerCase();
       const dueño = (p.clinica_clientes?.nombre_completo || "").toLowerCase();
+      const nro = (p.nro_sistema || "").toLowerCase();
+      const chapita = (p.chapita_codigo || p.mascota_chapita_id || "").toLowerCase();
       return (
-        nombre.includes(q) || especie.includes(q) || raza.includes(q) || dueño.includes(q)
+        nombre.includes(q) ||
+        especie.includes(q) ||
+        raza.includes(q) ||
+        dueño.includes(q) ||
+        nro.includes(q) ||
+        chapita.includes(q)
       );
     });
   }, [pacientes, busqueda, especieFiltro, clienteFiltroId]);
@@ -211,7 +218,7 @@ export default function MascotasSectionV3({
             <V3Search
               value={busqueda}
               onChange={setBusqueda}
-              placeholder="Buscar por nombre de mascota o dueño…"
+              placeholder="Buscar por nombre, N° sistema (AG-…), chapita o dueño…"
             />
           </div>
           <div className="flex items-center gap-2">
@@ -282,6 +289,9 @@ export default function MascotasSectionV3({
                                 </span>
                               ) : null}
                             </p>
+                            {p.nro_sistema ? (
+                              <p className="font-mono text-xs text-slate-500">{p.nro_sistema}</p>
+                            ) : null}
                             {nacHint ? (
                               <p className="text-xs text-slate-500">Nac. {nacHint}</p>
                             ) : null}

@@ -6,11 +6,11 @@ import { useEffect, useState } from "react";
 import PushEnableControl from "@/components/chapitas/PushEnableControl";
 import AgendaSection from "@/components/clinica/AgendaSection";
 import ConfigSection from "@/components/clinica/ConfigSection";
-import HistoriasSection from "@/components/clinica/HistoriasSection";
 import TutoresDirectorySection from "@/components/clinica/TutoresDirectorySection";
 import { ClinicaLogoMark } from "@/components/clinica/ui";
 import ClientesSectionV3 from "@/components/clinica/v3/ClientesSectionV3";
 import DashboardSectionV3 from "@/components/clinica/v3/DashboardSectionV3";
+import HistorialesSectionV3 from "@/components/clinica/v3/HistorialesSectionV3";
 import InventarioSectionV3 from "@/components/clinica/v3/InventarioSectionV3";
 import MascotasSectionV3 from "@/components/clinica/v3/MascotasSectionV3";
 import PagosSectionV3 from "@/components/clinica/v3/PagosSectionV3";
@@ -102,6 +102,7 @@ export default function ClinicaPanelV3() {
   const [tab, setTab] = useState(readStoredTab);
   const [menuOpen, setMenuOpen] = useState(false);
   const [agendaFocusPendientes, setAgendaFocusPendientes] = useState(false);
+  const [historialFocusId, setHistorialFocusId] = useState(null);
   const [pendientes, setPendientes] = useState(0);
   const [notifs, setNotifs] = useState([]);
   const [alertDismissed, setAlertDismissed] = useState(false);
@@ -134,6 +135,11 @@ export default function ClinicaPanelV3() {
         block: "start",
       });
     });
+  }
+
+  function goHistorial(consultaId) {
+    setHistorialFocusId(consultaId || null);
+    selectTab("historiales");
   }
 
   function onNavigateFromDashboard(next) {
@@ -429,14 +435,17 @@ export default function ClinicaPanelV3() {
             compactHeader
             focusPendientes={agendaFocusPendientes}
             onFocusPendientesConsumed={() => setAgendaFocusPendientes(false)}
+            onConsultaCreada={(consultaId) => goHistorial(consultaId)}
           />
         </div>
       ) : null}
 
       {tab === "historiales" ? (
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-          <HistoriasSection clinicaId={clinica.id} compactHeader />
-        </div>
+        <HistorialesSectionV3
+          clinicaId={clinica.id}
+          focusConsultaId={historialFocusId}
+          onFocusConsultaConsumed={() => setHistorialFocusId(null)}
+        />
       ) : null}
 
       {tab === "clientes" ? (

@@ -785,6 +785,11 @@ export default function TutorMascotaPerfil() {
                 {[perfil.especie, perfil.raza, perfil.sexo].filter(Boolean).join(" · ") ||
                   "Mascota"}
               </p>
+              {perfil.nro_sistema ? (
+                <p className="mt-1 font-mono text-sm text-stone-500">
+                  N° sistema: {perfil.nro_sistema}
+                </p>
+              ) : null}
               {perfil.nro_chip ? (
                 <p className="mt-1 text-sm text-stone-500">Chip: {perfil.nro_chip}</p>
               ) : null}
@@ -1276,7 +1281,7 @@ function VacunasPerfilSection({ tutor, perfil, chapitaId, onChanged }) {
         secondaryBtnClass={secondaryBtnClass}
         busy={busy}
         canUpdateVacuna={(v) => v.origen === "tutor" && Boolean(tutor?.id)}
-        onRegistrar={async ({ nombre, fecha, proxima_fecha }) => {
+        onRegistrar={async ({ nombre, fecha, proxima_fecha, imagen_url }) => {
           if (!tutor?.id) throw new Error("Sesión de tutor no disponible.");
           setBusy(true);
           try {
@@ -1286,24 +1291,29 @@ function VacunasPerfilSection({ tutor, perfil, chapitaId, onChanged }) {
               nombre,
               fecha,
               proxima_fecha,
+              imagen_url: imagen_url || null,
             });
             await onChanged();
           } finally {
             setBusy(false);
           }
         }}
-        onActualizarFecha={async (vacuna, { fecha, proxima_fecha }) => {
+        onActualizarFecha={async (vacuna, { fecha, proxima_fecha, imagen_url }) => {
           if (!tutor?.id) throw new Error("Sesión de tutor no disponible.");
           if (vacuna.origen !== "tutor") {
             throw new Error("Las vacunas de la clínica las actualiza la clínica.");
           }
           setBusy(true);
           try {
-            await actualizarVacunaTutor(tutor.id, vacuna.id, {
+            const patch = {
               nombre: vacuna.nombre,
               fecha,
               proxima_fecha,
-            });
+            };
+            if (imagen_url !== undefined) {
+              patch.imagen_url = imagen_url || null;
+            }
+            await actualizarVacunaTutor(tutor.id, vacuna.id, patch);
             await onChanged();
           } finally {
             setBusy(false);

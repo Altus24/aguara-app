@@ -1,14 +1,19 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import {
-  ENTREGAS,
-  PAGOS,
-  TALLES,
+  ENTREGAS as DEFAULT_ENTREGAS,
+  PAGOS as DEFAULT_PAGOS,
+  TALLES as DEFAULT_TALLES,
   calcularTotales,
   formatArs,
+  PRECIO_IDENTIFICADOR_ARS,
 } from "@/lib/ecommerce/catalog";
+import {
+  catalogFromConfig,
+  loadEcommerceConfig,
+} from "@/lib/ecommerce/config";
 import { primaryButtonClass } from "@/components/ui/form";
 
 function OptionCard({ selected, onSelect, title, description, children }) {
@@ -90,9 +95,11 @@ function PagoIcon({ id }) {
 }
 
 /**
- * Flujo de compra: talle → entrega → pago → Mercado Pago.
+ * Flujo de compra: talle → entrega → pago → Mercado Pago / QR.
  */
 export default function ComprarFlow({ compact = false }) {
+  const [catalog, setCatalog] = useState(null);
+  const [loadingCatalog, setLoadingCatalog] = useState(true);
   const [talleId, setTalleId] = useState("S");
   const [entregaId, setEntregaId] = useState("retiro");
   const [pagoId, setPagoId] = useState("qr_debito");
@@ -100,10 +107,63 @@ export default function ComprarFlow({ compact = false }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      setLoadingCatalog(true);
+      try {
+        const cfg = await loadEcommerceConfig();
+        if (cancelled) return;
+        const cat = catalogFromConfig(cfg);
+        setCatalog(cat);
+        if (cat.TALLES[0]) setTalleId(cat.TALLES[0].id);
+        if (cat.ENTREGAS[0]) setEntregaId(cat.ENTREGAS[0].id);
+        if (cat.PAGOS[0]) setPagoId(cat.PAGOS[0].id);
+      } catch {
+        if (cancelled) return;
+        setCatalog({
+          TALLES: DEFAULT_TALLES,
+          ENTREGAS: DEFAULT_ENTREGAS,
+          PAGOS: DEFAULT_PAGOS,
+          PRECIO_IDENTIFICADOR_ARS,
+          pago_qr_url: "",
+          transferencia: {},
+        });
+      } finally {
+        if (!cancelled) setLoadingCatalog(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const talles = catalog?.TALLES?.length ? catalog.TALLES : DEFAULT_TALLES;
+  const entregas = catalog?.ENTREGAS?.length ? catalog.ENTREGAS : DEFAULT_ENTREGAS;
+  const pagos = catalog?.PAGOS?.length ? catalog.PAGOS : DEFAULT_PAGOS;
+
   const totales = useMemo(
-    () => calcularTotales({ talleId, entregaId, cantidad }),
-    [talleId, entregaId, cantidad],
+    () =>
+      calcularTotales({
+        talleId,
+        entregaId,
+        cantidad,
+        catalog: catalog || undefined,
+      }),
+    [talleId, entregaId, cantidad, catalog],
   );
+
+  const showPagoQr =
+    Boolean(catalog?.pago_qr_url) &&
+    (pagoId === "qr_debito" || pagoId === "transferencia");
+
+  const showTransferenciaDatos =
+    pagoId === "transferencia" &&
+    Boolean(
+      catalog?.transferencia?.alias ||
+        catalog?.transferencia?.cbu ||
+        catalog?.transferencia?.titular,
+    );
 
   async function handleContinuar() {
     setBusy(true);
@@ -125,12 +185,16 @@ export default function ComprarFlow({ compact = false }) {
     }
   }
 
+  if (loadingCatalog) {
+    return <p className="text-sm text-stone-500">Cargando opciones de compra…</p>;
+  }
+
   return (
     <div className={compact ? "space-y-8" : "space-y-10"}>
       <div>
         <StepTitle n={1}>Selector de Talle</StepTitle>
         <div className="grid gap-3 sm:grid-cols-3">
-          {TALLES.map((t) => (
+          {talles.map((t) => (
             <OptionCard
               key={t.id}
               selected={talleId === t.id}
@@ -145,7 +209,7 @@ export default function ComprarFlow({ compact = false }) {
       <div>
         <StepTitle n={2}>Opción de Entrega</StepTitle>
         <div className="grid gap-3 sm:grid-cols-2">
-          {ENTREGAS.map((e) => (
+          {entregas.map((e) => (
             <OptionCard
               key={e.id}
               selected={entregaId === e.id}
@@ -160,7 +224,7 @@ export default function ComprarFlow({ compact = false }) {
       <div>
         <StepTitle n={3}>Métodos de Pago</StepTitle>
         <div className="grid gap-3 sm:grid-cols-3">
-          {PAGOS.map((p) => (
+          {pagos.map((p) => (
             <OptionCard
               key={p.id}
               selected={pagoId === p.id}
@@ -174,6 +238,30 @@ export default function ComprarFlow({ compact = false }) {
             </OptionCard>
           ))}
         </div>
+
+        {showPagoQr ? (
+          <div className="mt-4 flex flex-col items-center gap-3 rounded-2xl border border-stone-200 bg-stone-50 px-4 py-5">
+            <p className="text-sm font-medium text-aguara-ink">Escaneá para pagar</p>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={catalog.pago_qr_url}
+              alt="QR de pago"
+              className="h-48 w-48 rounded-xl bg-white object-contain p-2 shadow-sm"
+            />
+          </div>
+        ) : null}
+
+        {showTransferenciaDatos ? (
+          <div className="mt-4 space-y-1 rounded-2xl border border-stone-200 bg-white px-4 py-4 text-sm text-stone-600">
+            <p className="font-semibold text-aguara-ink">Datos para transferir</p>
+            {catalog.transferencia.titular ? (
+              <p>Titular: {catalog.transferencia.titular}</p>
+            ) : null}
+            {catalog.transferencia.banco ? <p>Banco: {catalog.transferencia.banco}</p> : null}
+            {catalog.transferencia.alias ? <p>Alias: {catalog.transferencia.alias}</p> : null}
+            {catalog.transferencia.cbu ? <p>CBU/CVU: {catalog.transferencia.cbu}</p> : null}
+          </div>
+        ) : null}
       </div>
 
       <div className="flex flex-wrap items-end justify-between gap-4 rounded-2xl border border-stone-200 bg-white px-4 py-4">

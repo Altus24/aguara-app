@@ -153,7 +153,7 @@ export default function PacientesSection({ clinicaId, compactHeader = false }) {
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Buscar por nombre, especie o raza"
+          placeholder="Buscar por nombre, N° sistema (AG-…), chapita, especie o raza"
           className={fieldClass}
         />
         <button type="button" className={secondaryBtnClass} onClick={() => reload(q)}>
@@ -205,6 +205,7 @@ export default function PacientesSection({ clinicaId, compactHeader = false }) {
                       ) : null}
                     </p>
                     <p className="text-sm text-stone-500">
+                      {p.nro_sistema ? `${p.nro_sistema} · ` : ""}
                       {p.especie}
                       {p.raza ? ` · ${p.raza}` : ""} · Dueño:{" "}
                       {p.clinica_clientes?.nombre_completo || "—"}
@@ -946,6 +947,7 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
               />
               <ReadField label="Color" value={paciente.color} />
               <ReadField label="Chip" value={paciente.chip} />
+              <ReadField label="N° sistema" value={paciente.nro_sistema} />
               <ReadField label="Identificador" value={paciente.chapita_codigo} />
               <ReadField label="Enfermedad" value={paciente.enfermedad} className="sm:col-span-2" />
               <ReadField label="Alergias" value={paciente.alergias} className="sm:col-span-2" />
@@ -1104,7 +1106,7 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
           secondaryBtnClass={secondaryBtnClass}
           busy={busyFicha}
           canUpdateVacuna={(v) => v.origen !== "tutor"}
-          onRegistrar={async ({ nombre, fecha, proxima_fecha }) => {
+          onRegistrar={async ({ nombre, fecha, proxima_fecha, imagen_url }) => {
             setBusyFicha(true);
             setFichaMsg("");
             setFichaErr("");
@@ -1114,6 +1116,7 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
                 nombre,
                 fecha,
                 proxima_fecha,
+                imagen_url: imagen_url || null,
               });
               setFichaMsg("Vacuna registrada.");
               await reloadFicha();
@@ -1121,7 +1124,7 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
               setBusyFicha(false);
             }
           }}
-          onActualizarFecha={async (vacuna, { fecha, proxima_fecha }) => {
+          onActualizarFecha={async (vacuna, { fecha, proxima_fecha, imagen_url }) => {
             if (vacuna.origen === "tutor") {
               throw new Error("Las vacunas del tutor se actualizan desde el portal del tutor.");
             }
@@ -1129,14 +1132,18 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
             setFichaMsg("");
             setFichaErr("");
             try {
-              await actualizarVacuna(vacuna.id, {
+              const patch = {
                 nombre: vacuna.nombre,
                 fecha,
                 proxima_fecha,
                 lote: vacuna.lote || null,
                 notas: vacuna.notas || null,
                 veterinario_id: vacuna.veterinario_id || null,
-              });
+              };
+              if (imagen_url !== undefined) {
+                patch.imagen_url = imagen_url || null;
+              }
+              await actualizarVacuna(vacuna.id, patch);
               setFichaMsg("Fecha de vacuna actualizada.");
               await reloadFicha();
             } finally {

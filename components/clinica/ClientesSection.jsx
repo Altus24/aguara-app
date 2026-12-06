@@ -386,12 +386,12 @@ export function NuevoClienteForm({ clinicaId, clinicaNombre, onCreated }) {
 
         {mascotaModo === "asociar" ? (
           <div className="space-y-3 rounded-xl border border-stone-200 bg-stone-50/60 p-3">
-            <Field label="Código de identificador Aguará" id="cli-asoc-codigo">
+            <Field label="N° sistema o identificador Aguará" id="cli-asoc-codigo">
               <div className="flex flex-col gap-2 sm:flex-row">
                 <input
                   id="cli-asoc-codigo"
                   className={fieldClass}
-                  placeholder="Ej. T1-001 o DIG-…"
+                  placeholder="Ej. AG-000001, T1-001 o DIG-…"
                   value={codigoIdentificador}
                   onChange={(e) => {
                     setCodigoIdentificador(e.target.value);
@@ -414,6 +414,9 @@ export function NuevoClienteForm({ clinicaId, clinicaNombre, onCreated }) {
                 {mascotaPreview.especie ? ` · ${mascotaPreview.especie}` : ""}
                 {mascotaPreview.raza ? ` · ${mascotaPreview.raza}` : ""}
                 <span className="mt-0.5 block text-xs text-emerald-800/80">
+                  {mascotaPreview.nro_sistema
+                    ? `${mascotaPreview.nro_sistema} · `
+                    : ""}
                   ID {mascotaPreview.id}
                 </span>
               </p>

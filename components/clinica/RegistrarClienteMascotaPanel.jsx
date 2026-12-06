@@ -306,12 +306,12 @@ export default function RegistrarClienteMascotaPanel({
           />
         ) : (
           <div className="space-y-3 rounded-xl border border-stone-200 bg-white/70 p-3">
-            <Field label="Código de identificador Aguará" id={`${fotoInputId}-codigo`}>
+            <Field label="N° sistema o identificador Aguará" id={`${fotoInputId}-codigo`}>
               <div className="flex flex-col gap-2 sm:flex-row">
                 <input
                   id={`${fotoInputId}-codigo`}
                   className={fieldClass}
-                  placeholder="Ej. T1-001 o DIG-…"
+                  placeholder="Ej. AG-000001, T1-001 o DIG-…"
                   value={codigoIdentificador}
                   onChange={(e) => {
                     setCodigoIdentificador(e.target.value);
@@ -332,7 +332,12 @@ export default function RegistrarClienteMascotaPanel({
               <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
                 Encontrada: <strong>{mascotaPreview.nombre_mascota}</strong>
                 {mascotaPreview.especie ? ` · ${mascotaPreview.especie}` : ""}
-                <span className="mt-0.5 block text-xs">ID {mascotaPreview.id}</span>
+                <span className="mt-0.5 block text-xs">
+                  {mascotaPreview.nro_sistema
+                    ? `${mascotaPreview.nro_sistema} · `
+                    : ""}
+                  ID {mascotaPreview.id}
+                </span>
               </p>
             ) : null}
             <Field label="O mascota ya cargada en esta clínica" id={`${fotoInputId}-pac`}>

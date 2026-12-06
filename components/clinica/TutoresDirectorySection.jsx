@@ -55,7 +55,13 @@ export default function TutoresDirectorySection({
     const needle = q.trim().toLowerCase();
     if (!needle) return true;
     if (t.nombre_completo.toLowerCase().includes(needle)) return true;
-    return (t.mascotas || []).some((m) => m.nombre?.toLowerCase().includes(needle));
+    return (t.mascotas || []).some(
+      (m) =>
+        m.nombre?.toLowerCase().includes(needle) ||
+        String(m.nro_sistema || "")
+          .toLowerCase()
+          .includes(needle),
+    );
   });
 
   async function pedirAcceso(tutor) {
@@ -283,7 +289,7 @@ export default function TutoresDirectorySection({
               className={fieldClass}
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              placeholder="Buscar por tutor o mascota"
+              placeholder="Buscar por tutor, mascota o N° sistema (AG-…)"
             />
             <button type="button" className={secondaryBtnClass} onClick={reload}>
               Actualizar

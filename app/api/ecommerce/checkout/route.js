@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { PAGOS, TALLES, ENTREGAS } from "@/lib/ecommerce/catalog";
+import { catalogFromConfig, loadEcommerceConfig } from "@/lib/ecommerce/config";
 import { crearPreferenciaCheckout } from "@/lib/ecommerce/mercadopago";
 
 export async function POST(request) {
@@ -11,13 +11,16 @@ export async function POST(request) {
     const pagoId = String(body.pagoId || "");
     const cantidad = Number(body.cantidad) || 1;
 
-    if (!TALLES.some((t) => t.id === talleId)) {
+    const config = await loadEcommerceConfig();
+    const catalog = catalogFromConfig(config);
+
+    if (!catalog.TALLES.some((t) => t.id === talleId)) {
       return NextResponse.json({ error: "Elegí un talle válido." }, { status: 400 });
     }
-    if (!ENTREGAS.some((e) => e.id === entregaId)) {
+    if (!catalog.ENTREGAS.some((e) => e.id === entregaId)) {
       return NextResponse.json({ error: "Elegí una opción de entrega." }, { status: 400 });
     }
-    if (!PAGOS.some((p) => p.id === pagoId)) {
+    if (!catalog.PAGOS.some((p) => p.id === pagoId)) {
       return NextResponse.json({ error: "Elegí un método de pago." }, { status: 400 });
     }
 
@@ -26,6 +29,7 @@ export async function POST(request) {
       entregaId,
       pagoId,
       cantidad,
+      catalog,
     });
 
     return NextResponse.json({
@@ -33,6 +37,8 @@ export async function POST(request) {
       initPoint: pref.initPoint,
       preferenceId: pref.id,
       total: pref.total,
+      pagoQrUrl: catalog.pago_qr_url || null,
+      transferencia: catalog.transferencia,
     });
   } catch (err) {
     console.error("[api/ecommerce/checkout]", err);
