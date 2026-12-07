@@ -23,17 +23,19 @@ export function TutorAuthProvider({ children }) {
 
   useEffect(() => {
     let cancelled = false;
+    const cached = readTutorSession();
 
-    async function hydrate() {
-      const cached = readTutorSession();
-      if (!cached?.id) {
-        if (!cancelled) {
-          setTutor(null);
-          setAuthLoading(false);
-        }
-        return;
-      }
+    if (!cached?.id) {
+      setTutor(null);
+      setAuthLoading(false);
+      return undefined;
+    }
 
+    // Pintar de inmediato con caché; refrescar en background.
+    setTutor(cached);
+    setAuthLoading(false);
+
+    async function refresh() {
       try {
         const { data, error } = await supabase
           .from("tutores")
@@ -44,9 +46,10 @@ export function TutorAuthProvider({ children }) {
         if (cancelled) return;
 
         if (error) {
-          // Red/API: mantener caché; si el tutor no existe, data viene null.
-          setTutor(cached);
-        } else if (!data) {
+          // Red/API: mantener caché.
+          return;
+        }
+        if (!data) {
           clearTutorSession();
           setTutor(null);
         } else {
@@ -54,14 +57,11 @@ export function TutorAuthProvider({ children }) {
           setTutor(data);
         }
       } catch {
-        if (cancelled) return;
-        setTutor(cached);
-      } finally {
-        if (!cancelled) setAuthLoading(false);
+        // Mantener caché.
       }
     }
 
-    hydrate();
+    refresh();
     return () => {
       cancelled = true;
     };

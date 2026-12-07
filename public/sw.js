@@ -1,5 +1,5 @@
 /* Aguará PWA — shell + Web Push. */
-const CACHE = "aguara-shell-v4";
+const CACHE = "aguara-shell-v5";
 const PRECACHE = ["/", "/icons/icon-192x192.png", "/icons/icon-512x512.png"];
 const DEFAULT_ICON = "/icons/icon-192x192.png";
 
@@ -33,16 +33,12 @@ self.addEventListener("fetch", (event) => {
   // Nunca cachear el runtime de Next: evita HTML/JS desfasados (hydration mismatch).
   if (url.pathname.startsWith("/_next/")) return;
 
-  // Navegación: red primero, fallback a cache (modo offline básico).
+  // Navegación: siempre red. No cachear HTML (hashes de /_next cambian y dejan pantalla en blanco).
   if (request.mode === "navigate") {
     event.respondWith(
-      fetch(request)
-        .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE).then((cache) => cache.put(request, copy));
-          return res;
-        })
-        .catch(() => caches.match(request).then((cached) => cached || caches.match("/"))),
+      fetch(request).catch(() =>
+        caches.match("/").then((cached) => cached || Response.error()),
+      ),
     );
     return;
   }

@@ -15,6 +15,7 @@ import {
   IconUsers,
 } from "@/components/clinica/v3/icons";
 import "@/components/clinica/v3/clinica-v3.css";
+import DashboardSectionV3 from "@/components/tutor/v3/DashboardSectionV3";
 import { useBindPanelView, usePanelView } from "@/context/PanelViewContext";
 import { useTutorAuth } from "@/context/TutorAuthContext";
 import { panelShellClassName } from "@/lib/chapitas/panelViewPrefs";
@@ -33,10 +34,6 @@ function SectionLoading() {
   return <p className="text-sm text-stone-500">Cargando…</p>;
 }
 
-const DashboardSectionV3 = dynamic(
-  () => import("@/components/tutor/v3/DashboardSectionV3"),
-  { loading: SectionLoading },
-);
 const AgendaSection = dynamic(() => import("@/components/tutor/AgendaSection"), {
   loading: SectionLoading,
 });
@@ -545,14 +542,6 @@ export default function TutorPanelV3() {
 
         <main className="px-4 py-5 sm:px-6">{panelContent}</main>
       </div>
-    );
-  }
-
-  if (!useDesktopShell) {
-    return (
-      <section className="flex min-h-[60vh] items-center justify-center bg-[#f8fafc] px-4 text-sm text-slate-500">
-        Cargando vista…
-      </section>
     );
   }
 

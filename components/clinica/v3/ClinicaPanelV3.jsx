@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 
 import PushEnableControl from "@/components/chapitas/PushEnableControl";
 import { ClinicaLogoMark } from "@/components/clinica/ui";
+import DashboardSectionV3 from "@/components/clinica/v3/DashboardSectionV3";
 import {
   IconBox,
   IconCalendar,
@@ -40,10 +41,6 @@ function SectionLoading() {
   return <p className="p-4 text-sm text-slate-500">Cargando…</p>;
 }
 
-const DashboardSectionV3 = dynamic(
-  () => import("@/components/clinica/v3/DashboardSectionV3"),
-  { loading: SectionLoading },
-);
 const TutoresDirectorySection = dynamic(
   () => import("@/components/clinica/TutoresDirectorySection"),
   { loading: SectionLoading },
@@ -216,10 +213,18 @@ export default function ClinicaPanelV3() {
     };
   }, [clinica?.id, tab]);
 
-  if (authLoading || !isAuthenticated || !clinica) {
+  if (authLoading) {
     return (
       <section className="flex min-h-[60vh] items-center justify-center bg-[#f8fafc] px-4 text-sm text-slate-500">
-        Cargando panel v3…
+        Cargando panel…
+      </section>
+    );
+  }
+
+  if (!isAuthenticated || !clinica) {
+    return (
+      <section className="flex min-h-[60vh] items-center justify-center bg-[#f8fafc] px-4 text-sm text-slate-500">
+        Redirigiendo al ingreso…
       </section>
     );
   }
@@ -554,14 +559,6 @@ export default function ClinicaPanelV3() {
 
         <main className="px-4 py-5 sm:px-6">{panelContent}</main>
       </div>
-    );
-  }
-
-  if (!useDesktopShell) {
-    return (
-      <section className="flex min-h-[60vh] items-center justify-center bg-[#f8fafc] px-4 text-sm text-slate-500">
-        Cargando vista…
-      </section>
     );
   }
 

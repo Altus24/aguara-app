@@ -33,7 +33,6 @@ export default function DashboardSectionV3({ tutor, onNavigate }) {
   const [citasProximas, setCitasProximas] = useState([]);
   const [recordatoriosCount, setRecordatoriosCount] = useState(0);
   const [solicitudesCount, setSolicitudesCount] = useState(0);
-  const [consultasRecientes, setConsultasRecientes] = useState([]);
 
   useEffect(() => {
     if (!tutor?.id) return undefined;
@@ -46,7 +45,6 @@ export default function DashboardSectionV3({ tutor, onNavigate }) {
           listarMascotasTutorCompletas(tutor.id, tutor.email),
           listarCitasTutor(tutor.id, tutor.email),
           historialClinicoTutor(tutor.id, tutor.email).catch(() => ({
-            consultas: [],
             vacunas: [],
             desparasitaciones: [],
             recordatorios: [],
@@ -72,7 +70,6 @@ export default function DashboardSectionV3({ tutor, onNavigate }) {
         setCitasProximas((citasData.proximas || []).slice(0, 5));
         setRecordatoriosCount(recordatorios.length);
         setSolicitudesCount((sols?.length || 0) + (shares?.length || 0));
-        setConsultasRecientes((historial.consultas || []).slice(0, 5));
       } catch (err) {
         if (!cancelled) {
           setError(err instanceof Error ? err.message : "No se pudo cargar el resumen.");
@@ -106,7 +103,7 @@ export default function DashboardSectionV3({ tutor, onNavigate }) {
         subtitle="Resumen de tus mascotas, citas y recordatorios"
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <button type="button" className="text-left" onClick={() => onNavigate?.("mascotas")}>
           <V3KpiCard
             tone="blue"
@@ -145,78 +142,41 @@ export default function DashboardSectionV3({ tutor, onNavigate }) {
         </button>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <V3Card
-          title="Próximas citas"
-          action={
-            <button
-              type="button"
-              className="text-sm font-medium text-[#f37021] hover:text-[#d85a12]"
-              onClick={() => onNavigate?.("agenda")}
-            >
-              Ver todas
-            </button>
-          }
-        >
-          {citasProximas.length ? (
-            <ul className="divide-y divide-slate-100">
-              {citasProximas.map((c) => (
-                <li key={c.id} className="flex items-start justify-between gap-3 py-3 first:pt-0 last:pb-0">
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-slate-900">
-                      {c.clinica_pacientes?.nombre || c.mascota_nombre || "Mascota"}
-                    </p>
-                    <p className="mt-0.5 text-xs text-slate-500">
-                      {c.clinicas?.nombre || c.clinica_nombre || "Clínica"}
-                      {c.clinica_servicios?.nombre ? ` · ${c.clinica_servicios.nombre}` : ""}
-                    </p>
-                  </div>
-                  <p className="shrink-0 text-xs tabular-nums text-slate-500">
-                    {formatDateTime(c.inicio || c.fecha)}
+      <V3Card
+        title="Próximas citas"
+        action={
+          <button
+            type="button"
+            className="text-sm font-medium text-[#f37021] hover:text-[#d85a12]"
+            onClick={() => onNavigate?.("agenda")}
+          >
+            Ver todas
+          </button>
+        }
+      >
+        {citasProximas.length ? (
+          <ul className="divide-y divide-slate-100">
+            {citasProximas.map((c) => (
+              <li key={c.id} className="flex items-start justify-between gap-3 py-3 first:pt-0 last:pb-0">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium text-slate-900">
+                    {c.clinica_pacientes?.nombre || c.mascota_nombre || "Mascota"}
                   </p>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <V3Empty message="Sin citas próximas. Cuando reserves un turno, aparece acá." />
-          )}
-        </V3Card>
-
-        <V3Card
-          title="Historial reciente"
-          action={
-            <button
-              type="button"
-              className="text-sm font-medium text-[#f37021] hover:text-[#d85a12]"
-              onClick={() => onNavigate?.("historial")}
-            >
-              Ver historial
-            </button>
-          }
-        >
-          {consultasRecientes.length ? (
-            <ul className="divide-y divide-slate-100">
-              {consultasRecientes.map((c) => (
-                <li key={c.id} className="flex items-start justify-between gap-3 py-3 first:pt-0 last:pb-0">
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-slate-900">
-                      {c.clinica_pacientes?.nombre || c.mascota_nombre || "Consulta"}
-                    </p>
-                    <p className="mt-0.5 truncate text-xs text-slate-500">
-                      {c.motivo || c.diagnostico || "Sin detalle"}
-                    </p>
-                  </div>
-                  <p className="shrink-0 text-xs tabular-nums text-slate-500">
-                    {formatDateTime(c.fecha || c.creado_en)}
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    {c.clinicas?.nombre || c.clinica_nombre || "Clínica"}
+                    {c.clinica_servicios?.nombre ? ` · ${c.clinica_servicios.nombre}` : ""}
                   </p>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <V3Empty message="Sin consultas recientes. El historial clínico de tus mascotas se muestra acá." />
-          )}
-        </V3Card>
-      </div>
+                </div>
+                <p className="shrink-0 text-xs tabular-nums text-slate-500">
+                  {formatDateTime(c.inicio || c.fecha)}
+                </p>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <V3Empty message="Sin citas próximas. Cuando reserves un turno, aparece acá." />
+        )}
+      </V3Card>
     </div>
   );
 }

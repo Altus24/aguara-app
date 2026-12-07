@@ -1505,14 +1505,16 @@ export function DetalleConsulta({
       )}
 
       <div className={hideBack ? "space-y-5" : `${cardClass} space-y-5`}>
-        {/* Header */}
+        {/* Header — mismo patrón visual que la lectura del tutor */}
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <h2 className="text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl">
-              Historia clínica · {nombrePaciente}
+            <p className="text-sm font-medium text-[#f37021]">Historia clínica</p>
+            <h2 className="mt-0.5 text-xl font-semibold tracking-tight text-slate-900">
+              {nombrePaciente}
             </h2>
             <p className="mt-1 text-sm text-slate-500">
               {formatDateTime(consulta.fecha)}
+              {consulta.clinicas?.nombre ? ` · ${consulta.clinicas.nombre}` : ""}
               {consulta.clinica_veterinarios?.nombre
                 ? ` · ${consulta.clinica_veterinarios.nombre}${
                     consulta.clinica_veterinarios.matricula
@@ -1521,9 +1523,37 @@ export function DetalleConsulta({
                   }`
                 : ""}
             </p>
+            {(tutor?.nombre_completo || pacienteMeta.length > 0) && (
+              <p className="mt-1 text-xs text-slate-500">
+                {tutor?.nombre_completo ? `Tutor: ${tutor.nombre_completo}` : null}
+                {tutor?.nombre_completo && pacienteMeta.length ? " · " : null}
+                {pacienteMeta.join(" · ")}
+                {paciente?.enfermedad ? ` · Enfermedad: ${paciente.enfermedad}` : ""}
+                {paciente?.alergias ? ` · Alergias: ${paciente.alergias}` : ""}
+              </p>
+            )}
           </div>
-          <div className="flex shrink-0 flex-wrap gap-2">
-            {propia ? (
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <span
+              className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                consulta.cerrada
+                  ? "bg-stone-100 text-stone-700"
+                  : porCompletar
+                    ? "bg-amber-100 text-amber-900"
+                    : "bg-emerald-50 text-emerald-800"
+              }`}
+            >
+              {consulta.cerrada
+                ? "Firmada"
+                : porCompletar
+                  ? "Borrador · pendiente"
+                  : "Borrador"}
+            </span>
+            {!propia ? (
+              <span className="inline-flex rounded-full bg-stone-100 px-2.5 py-0.5 text-xs font-semibold text-stone-700">
+                Solo lectura
+              </span>
+            ) : (
               <button
                 type="button"
                 className={porCompletar ? v3PrimaryBtn : v3SecondaryBtn}
@@ -1531,10 +1561,6 @@ export function DetalleConsulta({
               >
                 {porCompletar ? "Completar" : "Editar"}
               </button>
-            ) : (
-              <p className="text-xs text-amber-800">
-                Historia de otra clínica ({consulta.clinicas?.nombre || "—"}). Solo lectura.
-              </p>
             )}
           </div>
         </div>
@@ -1550,70 +1576,16 @@ export function DetalleConsulta({
             Consulta firmada. Podés seguir editándola; la firma queda registrada.
           </p>
         ) : null}
-
-        {/* Paciente + tutor */}
-        <div className="rounded-xl border border-sky-100 bg-sky-50/80 p-4 sm:p-5">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
-            <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-full border border-sky-100 bg-white shadow-sm">
-              {paciente?.foto_url ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={paciente.foto_url}
-                  alt={nombrePaciente}
-                  className="h-full w-full object-cover"
-                />
-              ) : (
-                <span className="text-2xl font-semibold text-[#f37021]">
-                  {(nombrePaciente || "?").slice(0, 1).toUpperCase()}
-                </span>
-              )}
-            </div>
-            <div className="grid min-w-0 flex-1 gap-3 sm:grid-cols-2">
-              <div className="space-y-1 text-sm text-slate-700">
-                <p>
-                  <span className="font-semibold text-slate-900">Tutor:</span>{" "}
-                  {tutor?.nombre_completo || "—"}
-                </p>
-                <p>
-                  <span className="font-semibold text-slate-900">DNI:</span>{" "}
-                  {tutor?.dni || "—"}
-                </p>
-                <p>
-                  <span className="font-semibold text-slate-900">Domicilio:</span>{" "}
-                  {tutor?.direccion || "—"}
-                </p>
-              </div>
-              <div className="space-y-1 text-sm text-slate-700">
-                <p>
-                  <span className="font-semibold text-slate-900">Paciente:</span>{" "}
-                  {nombrePaciente}
-                </p>
-                <p className="text-slate-600">{pacienteMeta.join(" · ") || "—"}</p>
-                {paciente?.enfermedad ? (
-                  <p className="text-amber-800">Enfermedad: {paciente.enfermedad}</p>
-                ) : null}
-                {paciente?.alergias ? (
-                  <p className="text-amber-800">Alergias: {paciente.alergias}</p>
-                ) : null}
-              </div>
-            </div>
-          </div>
-          <div className="mt-4 flex flex-wrap items-center gap-2">
-            {consulta.cerrada ? (
-              <V3Badge tone="gray">Firmada</V3Badge>
-            ) : porCompletar ? (
-              <V3Badge tone="yellow">Borrador · pendiente</V3Badge>
-            ) : (
-              <V3Badge tone="green">Borrador</V3Badge>
-            )}
-            {!propia ? <V3Badge tone="gray">Solo lectura</V3Badge> : null}
-          </div>
-        </div>
+        {!propia ? (
+          <p className="text-xs text-amber-800">
+            Historia de otra clínica ({consulta.clinicas?.nombre || "—"}). Solo lectura.
+          </p>
+        ) : null}
 
         {/* Motivo, anamnesis, examen */}
         <section className="space-y-3">
           <h3 className="text-base font-semibold text-slate-900">
-            Motivo de consulta, anamnesis y examen físico
+            Motivo, anamnesis y examen físico
           </h3>
           <HcTextBlock label="Motivo de consulta" value={consulta.motivo} />
           <HcTextBlock label="Anamnesis" value={consulta.anamnesis} />
@@ -1627,24 +1599,26 @@ export function DetalleConsulta({
         <section className="space-y-3">
           <h3 className="text-base font-semibold text-slate-900">Parámetros</h3>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <HcParam label="Mucosas" value={consulta.mucosas} />
-            <HcParam label="TLLC" value={consulta.tllc} />
             <HcParam label="Temperatura" value={tempLabel} />
             <HcParam label="Peso" value={pesoParam} />
+            <HcParam label="Mucosas" value={consulta.mucosas} />
+            <HcParam label="TLLC" value={consulta.tllc} />
           </div>
         </section>
 
         {/* Diagnóstico / tratamiento / medicación */}
         <section className="space-y-3">
           <h3 className="text-base font-semibold text-slate-900">Diagnóstico</h3>
-          {consulta.diagnostico ? (
-            <HcTextBlock
-              label="Diagnóstico"
-              value={`${consulta.diagnostico}${
-                consulta.incluir_diagnostico_receta ? " · (incluido en receta)" : ""
-              }`}
-            />
-          ) : null}
+          <HcTextBlock
+            label="Diagnóstico"
+            value={
+              consulta.diagnostico
+                ? `${consulta.diagnostico}${
+                    consulta.incluir_diagnostico_receta ? " · (incluido en receta)" : ""
+                  }`
+                : null
+            }
+          />
           {consulta.incluir_uso_veterinario_receta ? (
             <p className="text-xs text-slate-500">Leyenda USO VETERINARIO incluida en la receta.</p>
           ) : null}
@@ -1661,7 +1635,7 @@ export function DetalleConsulta({
           <div className="grid gap-3 sm:grid-cols-2">
             <HcTextBlock label="Tratamiento" value={consulta.tratamiento} />
             <HcTextBlock
-              label="Medicación administrada"
+              label="Medicación"
               value={medicacionTxt}
               tone="orange"
             />

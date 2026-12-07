@@ -45,8 +45,11 @@ import {
   enVentanaRecordatorio,
   etiquetaDiasVencimiento,
 } from "@/lib/chapitas/recordatoriosVentana";
-import { formatHcMedicacionDisplay } from "@/lib/chapitas/hcMedicacion";
 import { razasParaEspecie } from "@/lib/chapitas/razas";
+import {
+  ConsultaHcLecturaModal,
+  ConsultaHistorialList,
+} from "@/components/hc/ConsultaHistorialUi";
 import {
   Field,
   cardClass,
@@ -1096,88 +1099,11 @@ export default function TutorMascotaPerfil() {
               <h3 className="text-base font-semibold text-aguara-ink">
                 Historial de consultas
               </h3>
-              {(perfil.consultas || []).length === 0 ? (
-                <p className="mt-2 text-sm text-stone-500">Sin consultas registradas.</p>
-              ) : (
-                <ul className="mt-3 divide-y divide-stone-100">
-                  {perfil.consultas.map((c) => {
-                    const recetaArchivo = archivoConsultaPorTipo(
-                      perfil.archivos,
-                      c.id,
-                      ["receta"],
-                    );
-                    const estudioArchivo = archivoConsultaPorTipo(
-                      perfil.archivos,
-                      c.id,
-                      ["pedido_estudio", "estudio"],
-                    );
-                    return (
-                      <li key={c.id} className="py-1">
-                        <div className="flex items-start gap-2 rounded-xl px-2 py-3 transition hover:bg-[#FFF1E8]/70">
-                          <button
-                            type="button"
-                            onClick={() => setConsultaAbierta(c)}
-                            className="min-w-0 flex-1 text-left text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F26419]"
-                          >
-                            <p className="font-medium text-aguara-ink">
-                              {formatDateTime(c.fecha)}
-                              {c.clinicas?.nombre ? ` · ${c.clinicas.nombre}` : ""}
-                            </p>
-                            <p className="mt-1 text-stone-600">Motivo: {c.motivo || "—"}</p>
-                            <p className="text-stone-600">
-                              Diagnóstico: {c.diagnostico || "—"}
-                            </p>
-                            {c.tratamiento ? (
-                              <p className="text-stone-600">
-                                Tratamiento: {c.tratamiento}
-                              </p>
-                            ) : null}
-                          </button>
-                          <div className="flex shrink-0 items-center gap-1 pt-0.5">
-                            {recetaArchivo ? (
-                              <a
-                                href={recetaArchivo.url}
-                                target="_blank"
-                                rel="noreferrer"
-                                download={recetaArchivo.nombre || "receta.jpg"}
-                                className="grid size-8 place-items-center rounded-full bg-[#FFF1E8] text-xs font-bold text-[#F26419] hover:bg-[#ffe4d1]"
-                                aria-label="Ver o descargar receta"
-                                title="Receta"
-                                onClick={(e) => e.stopPropagation()}
-                              >
-                                R
-                              </a>
-                            ) : null}
-                            {estudioArchivo ? (
-                              <a
-                                href={estudioArchivo.url}
-                                target="_blank"
-                                rel="noreferrer"
-                                download={estudioArchivo.nombre || "pedido-estudio.jpg"}
-                                className="grid size-8 place-items-center rounded-full bg-[#FFF1E8] text-xs font-bold text-[#F26419] hover:bg-[#ffe4d1]"
-                                aria-label="Ver o descargar pedido de estudio"
-                                title="Pedido de estudio"
-                                onClick={(e) => e.stopPropagation()}
-                              >
-                                E
-                              </a>
-                            ) : null}
-                            <button
-                              type="button"
-                              onClick={() => setConsultaAbierta(c)}
-                              className="grid size-8 place-items-center rounded-full text-[#F26419] hover:bg-[#FFF1E8]"
-                              aria-label="Ver historia clínica"
-                              title="Ver historia clínica"
-                            >
-                              <IconVer className="h-5 w-5" />
-                            </button>
-                          </div>
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
+              <ConsultaHistorialList
+                consultas={perfil.consultas || []}
+                archivos={perfil.archivos || []}
+                onOpen={setConsultaAbierta}
+              />
             </div>
           ) : null}
 
@@ -1196,7 +1122,8 @@ export default function TutorMascotaPerfil() {
       {consultaAbierta ? (
         <ConsultaHcLecturaModal
           consulta={consultaAbierta}
-          perfil={perfil}
+          perfilNombre={perfil?.nombre}
+          perfilPeso={perfil?.peso}
           archivos={(perfil.archivos || []).filter(
             (a) => a.consulta_id === consultaAbierta.id,
           )}
@@ -1700,18 +1627,6 @@ function TratamientosPerfilSection({
   );
 }
 
-function archivoConsultaPorTipo(archivos, consultaId, tipos) {
-  const wanted = new Set((tipos || []).map((t) => String(t).toLowerCase()));
-  return (
-    (archivos || []).find(
-      (a) =>
-        a.consulta_id === consultaId &&
-        wanted.has(String(a.tipo || "").toLowerCase()) &&
-        a.url,
-    ) || null
-  );
-}
-
 function PerfilDatoIcon({ icon, label, value, mono = false, className = "" }) {
   return (
     <div className={`flex items-start gap-2.5 text-sm ${className}`}>
@@ -1725,203 +1640,6 @@ function PerfilDatoIcon({ icon, label, value, mono = false, className = "" }) {
         >
           {value}
         </p>
-      </div>
-    </div>
-  );
-}
-
-function HcLecturaBlock({ label, value, tone = "stone" }) {
-  const box =
-    tone === "orange"
-      ? "border-[#F26419]/20 bg-[#FFF1E8]/50"
-      : "border-stone-200 bg-stone-50";
-  return (
-    <div className={`rounded-xl border px-3 py-3 ${box}`}>
-      <p className="text-xs font-semibold uppercase tracking-wide text-stone-500">{label}</p>
-      <p className="mt-1.5 whitespace-pre-line text-sm text-aguara-ink">{value || "—"}</p>
-    </div>
-  );
-}
-
-function HcLecturaParam({ label, value }) {
-  return (
-    <div className="rounded-xl border border-stone-200 bg-stone-50 px-3 py-3">
-      <p className="text-xs font-medium text-stone-500">{label}</p>
-      <p className="mt-1 text-sm font-semibold text-aguara-ink">{value || "—"}</p>
-    </div>
-  );
-}
-
-function ConsultaHcLecturaModal({ consulta, perfil, archivos = [], onClose }) {
-  const medicacionTxt = formatHcMedicacionDisplay(consulta.medicacion) || "";
-  const vet = consulta.clinica_veterinarios;
-  const clinicaNombre = consulta.clinicas?.nombre || null;
-  const tempParam =
-    consulta.temperatura != null ? `${consulta.temperatura} °C` : null;
-  const tempLabel =
-    consulta.temperatura == null
-      ? "—"
-      : Number(consulta.temperatura) >= 37.5 && Number(consulta.temperatura) <= 39.2
-        ? `Normal (${tempParam})`
-        : tempParam;
-  const pesoParam =
-    consulta.peso != null
-      ? `${consulta.peso} kg`
-      : perfil?.peso != null
-        ? `${perfil.peso} kg`
-        : null;
-
-  return (
-    <div
-      className="fixed inset-0 z-[10000] flex items-start justify-center overflow-y-auto bg-black/45 p-4 sm:p-6"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="tutor-hc-lectura-title"
-      onClick={onClose}
-    >
-      <div
-        className="my-4 w-full max-w-3xl space-y-5 rounded-2xl border border-stone-200 bg-white p-5 shadow-xl sm:p-6"
-        onClick={(event) => event.stopPropagation()}
-      >
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-sm font-medium text-[#F26419]">Historia clínica</p>
-            <h2
-              id="tutor-hc-lectura-title"
-              className="mt-0.5 text-xl font-semibold tracking-tight text-aguara-ink"
-            >
-              {perfil?.nombre || "Mascota"}
-            </h2>
-            <p className="mt-1 text-sm text-stone-500">
-              {formatDateTime(consulta.fecha)}
-              {clinicaNombre ? ` · ${clinicaNombre}` : ""}
-              {vet?.nombre
-                ? ` · ${vet.nombre}${vet.matricula ? ` · Mat. ${vet.matricula}` : ""}`
-                : ""}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <span
-              className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                consulta.cerrada
-                  ? "bg-stone-100 text-stone-700"
-                  : "bg-amber-100 text-amber-900"
-              }`}
-            >
-              {consulta.cerrada ? "Firmada" : "Borrador"}
-            </span>
-            <button type="button" className={secondaryBtnClass} onClick={onClose}>
-              Cerrar
-            </button>
-          </div>
-        </div>
-
-        <section className="space-y-3">
-          <h3 className="text-base font-semibold text-aguara-ink">
-            Motivo, anamnesis y examen físico
-          </h3>
-          <HcLecturaBlock label="Motivo de consulta" value={consulta.motivo} />
-          <HcLecturaBlock label="Anamnesis" value={consulta.anamnesis} />
-          <HcLecturaBlock label="Examen físico" value={consulta.examen_fisico} />
-          {consulta.observaciones ? (
-            <HcLecturaBlock label="Observaciones" value={consulta.observaciones} />
-          ) : null}
-        </section>
-
-        <section className="space-y-3">
-          <h3 className="text-base font-semibold text-aguara-ink">Parámetros</h3>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <HcLecturaParam label="Temperatura" value={tempLabel} />
-            <HcLecturaParam label="Peso" value={pesoParam} />
-            <HcLecturaParam label="Mucosas" value={consulta.mucosas} />
-            <HcLecturaParam label="TLLC" value={consulta.tllc} />
-          </div>
-        </section>
-
-        <section className="space-y-3">
-          <h3 className="text-base font-semibold text-aguara-ink">Diagnóstico</h3>
-          <HcLecturaBlock
-            label="Diagnóstico"
-            value={
-              consulta.diagnostico
-                ? `${consulta.diagnostico}${
-                    consulta.incluir_diagnostico_receta ? " · (incluido en receta)" : ""
-                  }`
-                : null
-            }
-          />
-          {consulta.incluir_uso_veterinario_receta ? (
-            <p className="text-xs text-stone-500">
-              Leyenda USO VETERINARIO incluida en la receta.
-            </p>
-          ) : null}
-          {consulta.agregar_pedido_estudio ? (
-            <HcLecturaBlock
-              label="Pedido de estudio"
-              value={`${consulta.pedido_estudio_texto || "—"}${
-                consulta.incluir_diagnostico_pedido_estudio
-                  ? " · (incluye diagnóstico)"
-                  : ""
-              }`}
-            />
-          ) : null}
-          <div className="grid gap-3 sm:grid-cols-2">
-            <HcLecturaBlock label="Tratamiento" value={consulta.tratamiento} />
-            <HcLecturaBlock
-              label="Medicación"
-              value={medicacionTxt}
-              tone="orange"
-            />
-          </div>
-        </section>
-
-        {consulta.cerrada || consulta.firmado_por || consulta.firma_imagen ? (
-          <section className="space-y-3 rounded-xl border border-stone-200 bg-stone-50 px-4 py-4">
-            <h3 className="text-base font-semibold text-aguara-ink">Firma</h3>
-            {consulta.firmado_por ? (
-              <p className="text-sm text-stone-700">Firmado por: {consulta.firmado_por}</p>
-            ) : null}
-            {consulta.cerrado_en ? (
-              <p className="text-sm text-stone-500">
-                Cerrada: {formatDateTime(consulta.cerrado_en)}
-              </p>
-            ) : null}
-            {consulta.firma_imagen ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={consulta.firma_imagen}
-                alt="Firma del veterinario"
-                className="mt-2 max-h-24 rounded-lg border border-stone-200 bg-white object-contain p-2"
-              />
-            ) : null}
-          </section>
-        ) : null}
-
-        {archivos.length > 0 ? (
-          <section className="space-y-3">
-            <h3 className="text-base font-semibold text-aguara-ink">
-              Archivos de esta consulta
-            </h3>
-            <ul className="divide-y divide-stone-100 text-sm">
-              {archivos.map((a) => (
-                <li key={a.id} className="py-2.5">
-                  <a
-                    href={a.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="font-medium text-[#F26419] hover:underline"
-                  >
-                    {a.nombre}
-                  </a>
-                  <p className="text-stone-500">
-                    {a.tipo || "archivo"}
-                    {a.creado_en ? ` · ${formatDateTime(a.creado_en)}` : ""}
-                  </p>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ) : null}
       </div>
     </div>
   );
@@ -1995,20 +1713,3 @@ function IconIdBadge({ className = "h-3.5 w-3.5" }) {
   );
 }
 
-function IconVer({ className = "h-5 w-5" }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className}
-      aria-hidden
-    >
-      <path d="M2.5 12s3.5-7 9.5-7 9.5 7 9.5 7-3.5 7-9.5 7-9.5-7-9.5-7Z" />
-      <circle cx="12" cy="12" r="3" />
-    </svg>
-  );
-}

@@ -17,25 +17,44 @@ import { clinicaEstaRechazada } from "@/lib/chapitas/clinicaRegistro";
 
 const ClinicAuthContext = createContext(null);
 
+function withTimeout(promise, ms) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("timeout")), ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      },
+    );
+  });
+}
+
 export function ClinicAuthProvider({ children }) {
   const [clinica, setClinica] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
 
   useEffect(() => {
     let cancelled = false;
+    const cached = readClinicSession();
 
-    async function hydrate() {
-      const cached = readClinicSession();
-      if (!cached?.id) {
-        if (!cancelled) {
-          setClinica(null);
-          setAuthLoading(false);
-        }
-        return;
-      }
+    // Sin sesión: salir del loading al toque (el panel redirige al login).
+    if (!cached?.id) {
+      setClinica(null);
+      setAuthLoading(false);
+      return undefined;
+    }
 
+    // Con sesión: pintar de inmediato con caché; refrescar en background.
+    setClinica(cached);
+    setAuthLoading(false);
+
+    async function refresh() {
       try {
-        const fresh = await obtenerClinica(cached.id);
+        const fresh = await withTimeout(obtenerClinica(cached.id), 8000);
         if (cancelled) return;
         if (!fresh) {
           clearClinicSession();
@@ -45,15 +64,11 @@ export function ClinicAuthProvider({ children }) {
           setClinica(fresh);
         }
       } catch {
-        if (cancelled) return;
-        // Red/API: mantener caché temporal; si la clínica no existe, obtenerClinica → null.
-        setClinica(cached);
-      } finally {
-        if (!cancelled) setAuthLoading(false);
+        // Red/API/timeout: mantener caché temporal.
       }
     }
 
-    hydrate();
+    refresh();
     return () => {
       cancelled = true;
     };

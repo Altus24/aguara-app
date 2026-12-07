@@ -15,6 +15,7 @@ import {
   secondaryBtnClass,
 } from "@/components/clinica/ui";
 import { V3Modal } from "@/components/clinica/v3/ui";
+import { ConsultaHistorialList } from "@/components/hc/ConsultaHistorialUi";
 import MascotaRegistroFields, {
   ESPECIES_MASCOTA,
   SEXOS_MASCOTA,
@@ -1035,50 +1036,31 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
       </V3Modal>
 
       <div className={cardClass}>
-        <h3 className="font-semibold text-aguara-ink">Historial completo</h3>
+        <h3 className="font-semibold text-aguara-ink">Historial de consultas</h3>
         <p className="mt-1 text-xs text-stone-500">
           Incluye historias de otras clínicas con el mismo identificador (solo lectura).
         </p>
-        {consultas.length === 0 ? (
-          <p className="mt-3 text-sm text-stone-500">Sin consultas registradas.</p>
-        ) : (
-          <ul className="mt-3 divide-y divide-stone-100">
-            {consultas.map((c) => {
-              const porCompletar = consultaPendienteCompletar(c);
-              const propia = !c.clinica_id || c.clinica_id === clinicaId;
-              return (
-                <li key={c.id} className="flex flex-wrap items-start justify-between gap-3 py-3">
-                  <div className="min-w-0 flex-1">
-                    <p className="font-medium text-aguara-ink">
-                      {formatDateTime(c.fecha)}
-                      {c.cerrada
-                        ? " · Cerrada"
-                        : porCompletar
-                          ? " · Por completar"
-                          : " · Abierta"}
-                      {!propia
-                        ? ` · compartida (${c.clinicas?.nombre || "otra clínica"})`
-                        : ""}
-                      {porCompletar ? (
-                        <span className="ml-2 inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900">
-                          Completar
-                        </span>
-                      ) : null}
-                    </p>
-                    <p className="text-sm text-stone-600">{c.motivo || "Consulta"}</p>
-                  </div>
-                  <button
-                    type="button"
-                    className={porCompletar && propia ? primaryBtnClass : secondaryBtnClass}
-                    onClick={() => setSelectedConsultaId(c.id)}
-                  >
-                    {porCompletar && propia ? "Completar" : "Ver"}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
+        <ConsultaHistorialList
+          consultas={consultas}
+          archivos={archivos}
+          emptyText="Sin consultas registradas."
+          onOpen={(c) => setSelectedConsultaId(c.id)}
+          metaSuffixFor={(c) => {
+            const porCompletar = consultaPendienteCompletar(c);
+            const propia = !c.clinica_id || c.clinica_id === clinicaId;
+            return (
+              <p className="text-xs text-stone-500">
+                {c.cerrada ? "Firmada" : porCompletar ? "Por completar" : "Borrador"}
+                {!propia ? ` · compartida (${c.clinicas?.nombre || "otra clínica"})` : ""}
+                {porCompletar && propia ? (
+                  <span className="ml-2 inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900">
+                    Completar
+                  </span>
+                ) : null}
+              </p>
+            );
+          }}
+        />
       </div>
 
       <div>

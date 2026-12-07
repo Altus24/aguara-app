@@ -184,14 +184,14 @@ export default function MascotasSection({ tutor }) {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0">
           <h2 className="text-lg font-semibold text-aguara-ink">Mis mascotas</h2>
           <p className="text-sm text-stone-500">
             Creá el perfil sin identificador y vinculalo después con el código del QR
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex shrink-0 flex-row flex-wrap gap-2">
           <button
             type="button"
             className={primaryBtnClass}
@@ -302,95 +302,93 @@ export default function MascotasSection({ tutor }) {
         </form>
       ) : null}
 
-      <div className={cardClass}>
-        {loading ? (
-          <p className="text-sm text-stone-500">Cargando…</p>
-        ) : mascotas.length === 0 ? (
-          <p className="text-sm text-stone-600">
-            Todavía no tenés mascotas. Creá una sin identificador o activá un QR.
-          </p>
-        ) : (
-          <ul className="grid gap-4 sm:grid-cols-2">
-            {mascotas.map((m) => {
-              const href = m.chapita_id ? `/tutor/mascota/${m.chapita_id}` : null;
-              const content = (
-                <>
-                  {m.foto_url ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={m.foto_url}
-                      alt=""
-                      className="size-16 rounded-2xl object-cover"
-                    />
-                  ) : (
-                    <span className="grid size-16 place-items-center rounded-2xl bg-aguara-cream text-xl font-semibold text-aguara-orange">
-                      {m.nombre?.charAt(0)?.toUpperCase() || "·"}
-                    </span>
-                  )}
-                  <span className="min-w-0 flex-1">
-                    <span className="block font-semibold text-aguara-ink">
-                      {m.nombre}
-                      {m.fallecido ? (
-                        <span className="ml-2 rounded-full bg-stone-200 px-2 py-0.5 text-[11px] font-medium text-stone-700">
-                          fallecido/a
-                        </span>
-                      ) : null}
-                      {m.perdida ? (
-                        <span className="ml-2 rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-medium text-red-800">
-                          perdida
-                        </span>
-                      ) : null}
-                      {m.sin_chapita ? (
-                        <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-900">
-                          sin identificador
-                        </span>
-                      ) : m.chapita_id ? (
-                        <span className="ml-2 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-800">
-                          identificador
-                        </span>
-                      ) : m.origen === "clinico" ? (
-                        <span className="ml-2 rounded-full bg-stone-100 px-2 py-0.5 text-[11px] font-medium text-stone-700">
-                          clínica
-                        </span>
-                      ) : null}
-                    </span>
-                    <span className="mt-1 block text-sm text-stone-600">
-                      {m.especie}
-                      {m.raza ? ` · ${m.raza}` : ""}
-                    </span>
-                    <span className="mt-1 block text-sm text-stone-500">
-                      {m.nro_sistema ? `${m.nro_sistema} · ` : ""}
-                      {m.edad || "Edad sin cargar"}
-                      {m.sin_chapita
-                        ? " · Sin QR todavía"
-                        : m.chapita_id
-                          ? ` · Identificador ${m.chapita_id}`
-                          : ""}
-                    </span>
+      {loading ? (
+        <p className="text-sm text-stone-500">Cargando…</p>
+      ) : mascotas.length === 0 ? (
+        <p className="text-sm text-stone-600">
+          Todavía no tenés mascotas. Creá una sin identificador o activá un QR.
+        </p>
+      ) : (
+        <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3">
+          {mascotas.map((m) => {
+            const href = m.chapita_id ? `/tutor/mascota/${m.chapita_id}` : null;
+            const content = (
+              <>
+                {m.foto_url ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={m.foto_url}
+                    alt=""
+                    className="size-14 shrink-0 rounded-xl object-cover sm:size-16 sm:rounded-2xl"
+                  />
+                ) : (
+                  <span className="grid size-14 shrink-0 place-items-center rounded-xl bg-aguara-cream text-xl font-semibold text-aguara-orange sm:size-16 sm:rounded-2xl">
+                    {m.nombre?.charAt(0)?.toUpperCase() || "·"}
                   </span>
-                </>
-              );
+                )}
+                <span className="min-w-0 flex-1">
+                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1 font-semibold text-aguara-ink">
+                    <span className="truncate">{m.nombre}</span>
+                    {m.fallecido ? (
+                      <span className="rounded-full bg-stone-200 px-2 py-0.5 text-[11px] font-medium text-stone-700">
+                        fallecido/a
+                      </span>
+                    ) : null}
+                    {m.perdida ? (
+                      <span className="rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-medium text-red-800">
+                        perdida
+                      </span>
+                    ) : null}
+                    {m.sin_chapita ? (
+                      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-900">
+                        sin identificador
+                      </span>
+                    ) : m.chapita_id ? (
+                      <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-800">
+                        identificador
+                      </span>
+                    ) : m.origen === "clinico" ? (
+                      <span className="rounded-full bg-stone-100 px-2 py-0.5 text-[11px] font-medium text-stone-700">
+                        clínica
+                      </span>
+                    ) : null}
+                  </span>
+                  <span className="mt-1 block truncate text-sm text-stone-600">
+                    {m.especie}
+                    {m.raza ? ` · ${m.raza}` : ""}
+                  </span>
+                  <span className="mt-1 block truncate text-sm text-stone-500">
+                    {m.nro_sistema ? `${m.nro_sistema} · ` : ""}
+                    {m.edad || "Edad sin cargar"}
+                    {m.sin_chapita
+                      ? " · Sin QR todavía"
+                      : m.chapita_id
+                        ? ` · Identificador ${m.chapita_id}`
+                        : ""}
+                  </span>
+                </span>
+              </>
+            );
 
-              return (
-                <li key={m.key}>
-                  {href ? (
-                    <Link
-                      href={href}
-                      className="flex items-center gap-4 rounded-2xl border border-stone-100 p-3 transition hover:border-aguara-orange/40 hover:bg-aguara-cream/30"
-                    >
-                      {content}
-                    </Link>
-                  ) : (
-                    <div className="flex items-center gap-4 rounded-2xl border border-stone-100 p-3">
-                      {content}
-                    </div>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </div>
+            return (
+              <li key={m.key} className="min-w-0">
+                {href ? (
+                  <Link
+                    href={href}
+                    className="flex h-full items-center gap-3 rounded-xl border border-stone-200 bg-white p-3 transition hover:border-aguara-orange/40 hover:bg-aguara-cream/30 sm:gap-4"
+                  >
+                    {content}
+                  </Link>
+                ) : (
+                  <div className="flex h-full items-center gap-3 rounded-xl border border-stone-200 bg-white p-3 sm:gap-4">
+                    {content}
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </div>
   );
 }

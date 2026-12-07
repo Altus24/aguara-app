@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import MedicacionExtrasFields, {
   formatHorariosLabel,
@@ -33,19 +33,36 @@ function fechaSortKey(value) {
   return String(value).slice(0, 10);
 }
 
+function petName(row) {
+  return row?.mascota_nombre || row?.clinica_pacientes?.nombre || "Mascota";
+}
+
+function tipoLabel(tipo) {
+  if (tipo === "medicacion") return "Medicación";
+  if (tipo === "control") return "Control";
+  if (tipo === "vacuna") return "Vacuna";
+  return "Recordatorio";
+}
+
+const TIPOS_MANUAL = [
+  { id: "otro", label: "Otro" },
+  { id: "control", label: "Control" },
+  { id: "vacuna", label: "Vacuna" },
+];
+
 export default function RecordatoriosSection({ tutor }) {
   const [data, setData] = useState({
     mascotas: [],
     vacunas: [],
     desparasitaciones: [],
     recordatorios: [],
-    consultas: [],
     citasProximas: [],
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [showAdd, setShowAdd] = useState(false);
 
-  async function reload() {
+  const reload = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
@@ -64,104 +81,87 @@ export default function RecordatoriosSection({ tutor }) {
     } finally {
       setLoading(false);
     }
-  }
+  }, [tutor.id, tutor.email]);
 
   useEffect(() => {
     let cancelled = false;
-    async function load() {
-      setLoading(true);
-      setError("");
-      try {
-        const [hist, pets, citas] = await Promise.all([
-          historialClinicoTutor(tutor.id, tutor.email),
-          listarMascotasTutorCompletas(tutor.id, tutor.email),
-          listarCitasTutor(tutor.id, tutor.email),
-        ]);
-        if (cancelled) return;
-        setData({
-          ...hist,
-          mascotas: pets.mascotas || hist.mascotas || [],
-          citasProximas: citas.proximas || [],
-        });
-        // Dispara push de vencimientos ≤7 días (dedupe diario en el server).
-        fetch(
-          `/api/cron/recordatorios-vencimiento?tutorId=${encodeURIComponent(tutor.id)}`,
-          { method: "POST", keepalive: true },
-        ).catch(() => {});
-      } catch (err) {
-        if (!cancelled) {
-          setError(err instanceof Error ? err.message : "No se pudieron cargar recordatorios.");
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-    load();
+    (async () => {
+      await reload();
+      if (cancelled) return;
+      fetch(
+        `/api/cron/recordatorios-vencimiento?tutorId=${encodeURIComponent(tutor.id)}`,
+        { method: "POST", keepalive: true },
+      ).catch(() => {});
+    })();
     return () => {
       cancelled = true;
     };
-  }, [tutor.id, tutor.email]);
+  }, [reload, tutor.id]);
 
-  const hoy = new Date().toISOString().slice(0, 10);
-
-  const vacunasProx = (data.vacunas || []).filter((v) =>
-    enVentanaRecordatorio(v.proxima_fecha),
-  );
-  const desparasProx = (data.desparasitaciones || []).filter((d) =>
-    enVentanaRecordatorio(d.proxima_fecha),
-  );
-  const controles = (data.recordatorios || []).filter(
-    (r) => r.tipo === "control" && enVentanaRecordatorio(r.fecha_proxima),
-  );
-  const medicacion = (data.recordatorios || []).filter((r) => {
-    if (r.tipo !== "medicacion") return false;
-    if (r.de_por_vida) return true;
-    if (!r.fecha_proxima) return true;
-    return enVentanaRecordatorio(r.fecha_proxima);
-  });
-  const otros = (data.recordatorios || []).filter(
-    (r) =>
-      r.tipo !== "control" &&
-      r.tipo !== "medicacion" &&
-      enVentanaRecordatorio(r.fecha_proxima),
-  );
+  const medicacion = useMemo(() => {
+    return (data.recordatorios || []).filter((r) => {
+      if (r.tipo !== "medicacion") return false;
+      if (r.de_por_vida) return true;
+      if (!r.fecha_proxima) return true;
+      return enVentanaRecordatorio(r.fecha_proxima);
+    });
+  }, [data.recordatorios]);
 
   const timeline = useMemo(() => {
     const rows = [];
-    for (const v of vacunasProx) {
+
+    for (const v of data.vacunas || []) {
+      if (!enVentanaRecordatorio(v.proxima_fecha)) continue;
       const dias = diasHastaFecha(v.proxima_fecha);
       rows.push({
         id: `vac-${v.origen || "c"}-${v.id}`,
         tipo: "Vacuna",
-        title: `${v.mascota_nombre || v.clinica_pacientes?.nombre || "Mascota"} · ${v.nombre}`,
+        title: `${petName(v)} · ${v.nombre}`,
         date: v.proxima_fecha,
         diasLabel: etiquetaDiasVencimiento(dias),
+        origen: v.origen,
         sort: fechaSortKey(v.proxima_fecha),
       });
     }
-    for (const d of desparasProx) {
+
+    for (const d of data.desparasitaciones || []) {
+      if (!enVentanaRecordatorio(d.proxima_fecha)) continue;
       const dias = diasHastaFecha(d.proxima_fecha);
       rows.push({
         id: `desp-${d.id}`,
         tipo: "Desparasitación",
-        title: `${d.mascota_nombre || d.clinica_pacientes?.nombre || "Mascota"} · ${d.producto}`,
+        title: `${petName(d)} · ${d.producto}`,
         date: d.proxima_fecha,
         diasLabel: etiquetaDiasVencimiento(dias),
         sort: fechaSortKey(d.proxima_fecha),
       });
     }
-    for (const r of [...controles, ...medicacion, ...otros]) {
+
+    for (const r of data.recordatorios || []) {
+      const esMed = r.tipo === "medicacion";
+      // Medicación sin fecha o de por vida: solo en la sección Medicación.
+      if (esMed && (r.de_por_vida || !r.fecha_proxima)) continue;
       const dias = diasHastaFecha(r.fecha_proxima);
+      // Los del tutor se listan aunque estén más allá de 7 días (si no están vencidos).
+      const visible =
+        r.origen === "tutor" && !esMed
+          ? dias != null && dias >= 0
+          : enVentanaRecordatorio(r.fecha_proxima);
+      if (!visible) continue;
+
       rows.push({
         id: `rec-${r.origen || "c"}-${r.id}`,
-        tipo: r.tipo === "medicacion" ? "Medicación" : r.tipo === "control" ? "Control" : "Recordatorio",
-        title: `${r.mascota_nombre || r.clinica_pacientes?.nombre || "Mascota"} · ${r.titulo}`,
+        recordatorioId: r.origen === "tutor" ? r.id : null,
+        tipo: tipoLabel(r.tipo),
+        title: `${petName(r)} · ${r.titulo}`,
         date: r.fecha_proxima,
         diasLabel: etiquetaDiasVencimiento(dias),
         detail: r.detalle,
+        origen: r.origen,
         sort: fechaSortKey(r.fecha_proxima),
       });
     }
+
     for (const c of data.citasProximas || []) {
       const inicio = c.inicio ? String(c.inicio).slice(0, 10) : null;
       if (!enVentanaRecordatorio(inicio)) continue;
@@ -169,7 +169,7 @@ export default function RecordatoriosSection({ tutor }) {
       rows.push({
         id: `cita-${c.id}`,
         tipo: "Cita",
-        title: `${c.clinica_pacientes?.nombre || "Mascota"} · ${c.clinicas?.nombre || "Clínica"}`,
+        title: `${petName(c)} · ${c.clinicas?.nombre || "Clínica"}`,
         date: c.inicio,
         dateLabel: c.inicio ? formatDateTime(c.inicio) : null,
         diasLabel: etiquetaDiasVencimiento(dias),
@@ -177,16 +177,37 @@ export default function RecordatoriosSection({ tutor }) {
         sort: fechaSortKey(c.inicio),
       });
     }
+
     return rows.sort((a, b) => a.sort.localeCompare(b.sort));
-  }, [vacunasProx, desparasProx, controles, medicacion, otros, data.citasProximas, hoy]);
+  }, [data.vacunas, data.desparasitaciones, data.recordatorios, data.citasProximas]);
+
+  const pets = useMemo(
+    () => (data.mascotas || []).filter((m) => m.chapita_id || m.paciente_clinico_id),
+    [data.mascotas],
+  );
 
   return (
     <div className="space-y-5">
-      <div>
-        <h2 className="text-lg font-semibold text-aguara-ink">Recordatorios</h2>
-        <p className="text-sm text-stone-500">
-          Vencimientos de los próximos 7 días. Te avisamos por push con los días restantes.
-        </p>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-lg font-semibold text-aguara-ink">Recordatorios</h2>
+          <p className="text-sm text-stone-500">
+            Vencimientos de los próximos 7 días. Te avisamos por push con los días restantes.
+          </p>
+        </div>
+        <button
+          type="button"
+          aria-label="Agregar recordatorio"
+          title="Agregar recordatorio"
+          aria-expanded={showAdd}
+          onClick={() => {
+            setShowAdd((v) => !v);
+            setError("");
+          }}
+          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#f37021] text-xl font-semibold leading-none text-white shadow-sm transition hover:bg-[#d85a12]"
+        >
+          {showAdd ? "×" : "+"}
+        </button>
       </div>
 
       {error ? (
@@ -195,31 +216,72 @@ export default function RecordatoriosSection({ tutor }) {
         </p>
       ) : null}
 
+      {showAdd ? (
+        <AddRecordatorioForm
+          tutor={tutor}
+          pets={pets}
+          onCancel={() => setShowAdd(false)}
+          onError={setError}
+          onSaved={async () => {
+            setShowAdd(false);
+            await reload();
+          }}
+        />
+      ) : null}
+
       {loading ? <p className="text-sm text-stone-500">Cargando…</p> : null}
 
       <div className={cardClass}>
-        <h3 className="font-semibold text-aguara-ink">Próximos 7 días</h3>
+        <h3 className="font-semibold text-aguara-ink">Próximos vencimientos</h3>
         {!loading && timeline.length === 0 ? (
           <p className="mt-3 text-sm text-stone-500">
-            No hay vencimientos en la próxima semana.
+            No hay vencimientos próximos. Tocá + para cargar uno.
           </p>
         ) : (
           <ul className="mt-3 divide-y divide-stone-100">
             {timeline.map((item) => (
-              <li key={item.id} className="flex flex-wrap items-start justify-between gap-2 py-3 text-sm">
-                <div>
+              <li
+                key={item.id}
+                className="flex flex-wrap items-start justify-between gap-2 py-3 text-sm"
+              >
+                <div className="min-w-0">
                   <p className="text-xs font-medium uppercase tracking-wide text-aguara-orange">
                     {item.tipo}
                   </p>
                   <p className="font-medium text-aguara-ink">{item.title}</p>
+                  {item.origen === "tutor" || item.origen === "clinica" ? (
+                    <p className="text-xs text-stone-500">
+                      {item.origen === "tutor" ? "cargado por vos" : "cargado por la clínica"}
+                    </p>
+                  ) : null}
                   {item.detail ? <p className="text-stone-500">{item.detail}</p> : null}
+                  {item.recordatorioId ? (
+                    <button
+                      type="button"
+                      className="mt-1 text-xs text-stone-500 underline"
+                      onClick={async () => {
+                        if (!(await confirmEliminar(`el recordatorio “${item.title}”`))) return;
+                        try {
+                          await eliminarRecordatorioTutor(tutor.id, item.recordatorioId);
+                          await reload();
+                        } catch (err) {
+                          setError(
+                            err instanceof Error
+                              ? err.message
+                              : "No se pudo eliminar el recordatorio.",
+                          );
+                        }
+                      }}
+                    >
+                      Quitar
+                    </button>
+                  ) : null}
                 </div>
                 <div className="shrink-0 text-right">
-                  <p className="font-medium text-aguara-ink">
-                    {item.diasLabel || "—"}
-                  </p>
+                  <p className="font-medium text-aguara-ink">{item.diasLabel || "—"}</p>
                   <p className="text-stone-600">
-                    {item.dateLabel || (item.date ? formatDate(String(item.date).slice(0, 10)) : "—")}
+                    {item.dateLabel ||
+                      (item.date ? formatDate(String(item.date).slice(0, 10)) : "—")}
                   </p>
                 </div>
               </li>
@@ -228,85 +290,159 @@ export default function RecordatoriosSection({ tutor }) {
         )}
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-2">
-        <ReminderCard
-          title="Vacunas  "
-          empty="Sin vacunas por vencer esta semana."
-          items={vacunasProx.map((v) => ({
-            id: `${v.origen || "clinica"}-${v.id}`,
-            title: `${v.mascota_nombre || v.clinica_pacientes?.nombre || "Mascota"} · ${v.nombre}`,
-            date: v.proxima_fecha,
-            diasLabel: etiquetaDiasVencimiento(diasHastaFecha(v.proxima_fecha)),
-            origen: v.origen,
-          }))}
-        />
-        <ReminderCard
-          title="Desparasitaciones  "
-          empty="Sin desparasitaciones por vencer esta semana."
-          items={desparasProx.map((d) => ({
-            id: d.id,
-            title: `${d.mascota_nombre || d.clinica_pacientes?.nombre || "Mascota"} · ${d.producto}`,
-            date: d.proxima_fecha,
-            diasLabel: etiquetaDiasVencimiento(diasHastaFecha(d.proxima_fecha)),
-            detail: "Caducidad / próxima dosis",
-          }))}
-        />
-        <ReminderCard
-          title="Controles  "
-          empty="Sin controles por vencer esta semana."
-          items={controles.map((r) => ({
-            id: `${r.origen || "clinica"}-${r.id}`,
-            title: `${r.mascota_nombre || r.clinica_pacientes?.nombre || "Mascota"} · ${r.titulo}`,
-            date: r.fecha_proxima,
-            diasLabel: etiquetaDiasVencimiento(diasHastaFecha(r.fecha_proxima)),
-            detail: r.detalle,
-            origen: r.origen,
-          }))}
-        />
-        <MedicacionCard
-          tutor={tutor}
-          mascotas={data.mascotas || []}
-          items={medicacion}
-          onChanged={reload}
-          onError={setError}
-        />
-      </div>
+      <MedicacionCard
+        tutor={tutor}
+        mascotas={data.mascotas || []}
+        items={medicacion}
+        onChanged={reload}
+        onError={setError}
+      />
     </div>
   );
 }
 
-function origenLabel(origen) {
-  if (origen === "tutor") return "cargado por vos";
-  if (origen === "clinica") return "cargado por la clínica";
-  return null;
-}
+function AddRecordatorioForm({ tutor, pets, onCancel, onSaved, onError }) {
+  const unicaKey =
+    pets.length === 1 ? pets[0].chapita_id || pets[0].paciente_clinico_id : "";
+  const [saving, setSaving] = useState(false);
+  const [form, setForm] = useState({
+    mascota_key: unicaKey,
+    tipo: "otro",
+    titulo: "",
+    detalle: "",
+    fecha_proxima: "",
+  });
 
-function ReminderCard({ title, empty, items }) {
+  useEffect(() => {
+    if (unicaKey) {
+      setForm((f) => (f.mascota_key ? f : { ...f, mascota_key: unicaKey }));
+    }
+  }, [unicaKey]);
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    if (!tutor?.id) return;
+    const pet = pets.find(
+      (m) => (m.chapita_id || m.paciente_clinico_id) === form.mascota_key,
+    );
+    if (!pet) {
+      onError("Elegí una mascota.");
+      return;
+    }
+    if (!form.fecha_proxima) {
+      onError("Indicá la fecha del recordatorio.");
+      return;
+    }
+    if (!(await confirmGuardar(`el recordatorio “${form.titulo.trim()}”`))) return;
+    setSaving(true);
+    onError("");
+    try {
+      await crearRecordatorioTutor(tutor.id, {
+        mascota_id: pet.chapita_id || null,
+        paciente_id: pet.paciente_clinico_id || null,
+        tipo: form.tipo || "otro",
+        titulo: form.titulo,
+        detalle: form.detalle,
+        fecha_proxima: form.fecha_proxima,
+        de_por_vida: false,
+        horarios: [],
+      });
+      await onSaved();
+    } catch (err) {
+      onError(err instanceof Error ? err.message : "No se pudo guardar el recordatorio.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (pets.length === 0) {
+    return (
+      <div className={cardClass}>
+        <p className="text-sm text-stone-500">
+          Primero registrá una mascota para poder cargar un recordatorio.
+        </p>
+      </div>
+    );
+  }
+
   return (
-    <div className={cardClass}>
-      <h3 className="font-semibold text-aguara-ink">{title}</h3>
-      {!items?.length ? (
-        <p className="mt-3 text-sm text-stone-500">{empty}</p>
-      ) : (
-        <ul className="mt-3 space-y-3">
-          {items.map((item) => (
-            <li key={item.id} className="rounded-xl bg-aguara-cream/40 px-3 py-2 text-sm">
-              <p className="font-medium text-aguara-ink">{item.title}</p>
-              {origenLabel(item.origen) ? (
-                <p className="text-xs text-stone-500">{origenLabel(item.origen)}</p>
-              ) : null}
-              {item.diasLabel ? (
-                <p className="font-medium text-aguara-orange">{item.diasLabel}</p>
-              ) : null}
-              {item.date ? (
-                <p className="text-stone-600">Fecha: {formatDate(item.date)}</p>
-              ) : null}
-              {item.detail ? <p className="text-stone-500">{item.detail}</p> : null}
-            </li>
+    <form onSubmit={handleSubmit} className={`${cardClass} grid gap-3`}>
+      <h3 className="font-semibold text-aguara-ink">Nuevo recordatorio</h3>
+      <Field label="Mascota" id="rec-manual-mascota">
+        <select
+          id="rec-manual-mascota"
+          required
+          className={fieldClass}
+          value={form.mascota_key}
+          onChange={(e) => setForm((f) => ({ ...f, mascota_key: e.target.value }))}
+        >
+          <option value="">Elegí una mascota</option>
+          {pets.map((m) => (
+            <option
+              key={m.chapita_id || m.paciente_clinico_id}
+              value={m.chapita_id || m.paciente_clinico_id}
+            >
+              {m.nombre}
+            </option>
           ))}
-        </ul>
-      )}
-    </div>
+        </select>
+      </Field>
+      <Field label="Tipo" id="rec-manual-tipo">
+        <select
+          id="rec-manual-tipo"
+          className={fieldClass}
+          value={form.tipo}
+          onChange={(e) => setForm((f) => ({ ...f, tipo: e.target.value }))}
+        >
+          {TIPOS_MANUAL.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.label}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Field label="Título" id="rec-manual-titulo">
+        <input
+          id="rec-manual-titulo"
+          required
+          className={fieldClass}
+          value={form.titulo}
+          onChange={(e) => setForm((f) => ({ ...f, titulo: e.target.value }))}
+          placeholder="Ej. Control anual, baño, etc."
+        />
+      </Field>
+      <Field label="Fecha" id="rec-manual-fecha">
+        <input
+          id="rec-manual-fecha"
+          type="date"
+          required
+          className={fieldClass}
+          value={form.fecha_proxima}
+          onChange={(e) => setForm((f) => ({ ...f, fecha_proxima: e.target.value }))}
+        />
+      </Field>
+      <Field label="Detalle (opcional)" id="rec-manual-det">
+        <input
+          id="rec-manual-det"
+          className={fieldClass}
+          value={form.detalle}
+          onChange={(e) => setForm((f) => ({ ...f, detalle: e.target.value }))}
+          placeholder="Notas…"
+        />
+      </Field>
+      <div className="flex flex-wrap gap-2">
+        <button type="submit" disabled={saving} className={primaryBtnClass}>
+          {saving ? "…" : "Guardar recordatorio"}
+        </button>
+        <button
+          type="button"
+          className="rounded-xl px-4 py-2 text-sm text-stone-500 hover:bg-stone-100"
+          onClick={onCancel}
+        >
+          Cancelar
+        </button>
+      </div>
+    </form>
   );
 }
 
@@ -397,7 +533,7 @@ function MedicacionCard({ tutor, mascotas, items, onChanged, onError }) {
             >
               <div>
                 <p className="font-medium text-aguara-ink">
-                  {r.mascota_nombre || r.clinica_pacientes?.nombre || "Mascota"} · {r.titulo}
+                  {petName(r)} · {r.titulo}
                 </p>
                 <p className="text-xs text-stone-500">
                   {r.origen === "tutor" ? "cargado por vos" : "cargado por la clínica"}

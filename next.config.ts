@@ -4,9 +4,6 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   serverExternalPackages: ["web-push"],
-  experimental: {
-    optimizePackageImports: ["lucide-react"],
-  },
   images: {
     formats: ["image/avif", "image/webp"],
   },
