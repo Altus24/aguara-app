@@ -3,6 +3,7 @@ import Link from "next/link";
 import ComprarFlow from "@/components/ecommerce/ComprarFlow";
 import { LandingFooter } from "@/components/landing/footer";
 import { LandingHeader } from "@/components/landing/header";
+import { WhatsAppFloat } from "@/components/landing/whatsapp-float";
 import { JsonLd } from "@/components/seo/JsonLd";
 import { formatArs, PRECIO_IDENTIFICADOR_ARS } from "@/lib/ecommerce/catalog";
 import { buildPageMetadata, productJsonLd } from "@/lib/seo";
@@ -53,6 +54,7 @@ export default function ComprarPage() {
         </div>
       </main>
       <LandingFooter />
+      <WhatsAppFloat />
     </div>
   );
 }

@@ -9,6 +9,7 @@ import {
   IconList,
   IconSearch,
 } from "@/components/clinica/v3/icons";
+import { V3Modal } from "@/components/clinica/v3/ui";
 import {
   cardClass,
   EstadoBadge,
@@ -401,12 +402,6 @@ export default function AgendaSection({
     });
     setDefaultDay(cita?.inicio ? new Date(cita.inicio) : new Date());
     setShowForm(true);
-    requestAnimationFrame(() => {
-      document.getElementById("agenda-cita-form")?.scrollIntoView({
-        behavior: "smooth",
-        block: "start",
-      });
-    });
   }
 
   function openNewAt(day, timeLabel) {
@@ -423,12 +418,11 @@ export default function AgendaSection({
     });
     setSelectedCita(null);
     setShowForm(true);
-    requestAnimationFrame(() => {
-      document.getElementById("agenda-cita-form")?.scrollIntoView({
-        behavior: "smooth",
-        block: "start",
-      });
-    });
+  }
+
+  function closeCitaForm() {
+    setShowForm(false);
+    setEditing(null);
   }
 
   const todayKey = toDateKey(new Date());
@@ -765,40 +759,39 @@ export default function AgendaSection({
         </p>
       )}
 
-      {showForm ? (
-        <div id="agenda-cita-form">
-          <CitaForm
-            key={editing?.id ? `edit-${editing.id}` : `new-${editing?.inicio || "cita"}`}
-            clinicaId={clinicaId}
-            pacientes={pacientes}
-            clientes={clientes}
-            vets={vets}
-            servicios={servicios}
-            citaId={editing?.id || null}
-            omitirPendiente={!editing?.id}
-            initial={
-              editing?.id
-                ? editing
-                : { ...(editing || {}), estado: editing?.estado || "confirmada" }
-            }
-            defaultDay={defaultDay}
-            onPacientesChange={setPacientes}
-            onClientesChange={setClientes}
-            onCancel={() => {
-              setShowForm(false);
-              setEditing(null);
-            }}
-            onSaved={async () => {
-              const wasEdit = Boolean(editing?.id);
-              setShowForm(false);
-              setEditing(null);
-              setSelectedCita(null);
-              setMessage(wasEdit ? "Turno reprogramado." : "Turno creado.");
-              await reload();
-            }}
-          />
-        </div>
-      ) : null}
+      <V3Modal
+        open={showForm}
+        size="xl"
+        title={editing?.id ? "Reprogramar turno" : "Nuevo turno"}
+        onClose={closeCitaForm}
+      >
+        <CitaForm
+          key={editing?.id ? `edit-${editing.id}` : `new-${editing?.inicio || "cita"}`}
+          clinicaId={clinicaId}
+          pacientes={pacientes}
+          clientes={clientes}
+          vets={vets}
+          servicios={servicios}
+          citaId={editing?.id || null}
+          omitirPendiente={!editing?.id}
+          initial={
+            editing?.id
+              ? editing
+              : { ...(editing || {}), estado: editing?.estado || "confirmada" }
+          }
+          defaultDay={defaultDay}
+          onPacientesChange={setPacientes}
+          onClientesChange={setClientes}
+          onCancel={closeCitaForm}
+          onSaved={async () => {
+            const wasEdit = Boolean(editing?.id);
+            closeCitaForm();
+            setSelectedCita(null);
+            setMessage(wasEdit ? "Turno reprogramado." : "Turno creado.");
+            await reload();
+          }}
+        />
+      </V3Modal>
 
       {error ? (
         <p className="text-sm text-red-700" role="alert">

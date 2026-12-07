@@ -6,6 +6,7 @@ import { LandingHeader } from "@/components/landing/header";
 import { Hero } from "@/components/landing/hero";
 import { HowItWorks } from "@/components/landing/how-it-works";
 import { Trust } from "@/components/landing/trust";
+import { WhatsAppFloat } from "@/components/landing/whatsapp-float";
 import { JsonLd } from "@/components/seo/JsonLd";
 import {
   buildPageMetadata,
@@ -44,6 +45,7 @@ export default function HomePage() {
         <FinalCta />
       </main>
       <LandingFooter />
+      <WhatsAppFloat />
     </div>
   );
 }

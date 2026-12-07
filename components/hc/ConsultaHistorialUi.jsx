@@ -1,6 +1,7 @@
 "use client";
 
 import { formatHcMedicacionDisplay } from "@/lib/chapitas/hcMedicacion";
+import { parsePedidosEstudio } from "@/lib/chapitas/pedidoEstudio";
 import { formatDateTime, secondaryBtnClass } from "@/components/tutor/ui";
 
 export function archivoConsultaPorTipo(archivos, consultaId, tipos) {
@@ -12,6 +13,16 @@ export function archivoConsultaPorTipo(archivos, consultaId, tipos) {
         wanted.has(String(a.tipo || "").toLowerCase()) &&
         a.url,
     ) || null
+  );
+}
+
+export function archivosConsultaPorTipo(archivos, consultaId, tipos) {
+  const wanted = new Set((tipos || []).map((t) => String(t).toLowerCase()));
+  return (archivos || []).filter(
+    (a) =>
+      a.consulta_id === consultaId &&
+      wanted.has(String(a.tipo || "").toLowerCase()) &&
+      a.url,
   );
 }
 
@@ -65,8 +76,8 @@ export function ConsultaHistorialRow({
   onDownload = null,
   actionSlot = null,
 }) {
-  const recetaArchivo = archivoConsultaPorTipo(archivos, consulta.id, ["receta"]);
-  const estudioArchivo = archivoConsultaPorTipo(archivos, consulta.id, [
+  const recetasArchivo = archivosConsultaPorTipo(archivos, consulta.id, ["receta"]);
+  const estudiosArchivo = archivosConsultaPorTipo(archivos, consulta.id, [
     "pedido_estudio",
     "estudio",
   ]);
@@ -92,34 +103,50 @@ export function ConsultaHistorialRow({
           ) : null}
         </button>
         <div className="flex shrink-0 items-center gap-0.5 pt-0.5 sm:gap-1">
-          {recetaArchivo ? (
+          {recetasArchivo.map((archivo, idx) => (
             <a
-              href={recetaArchivo.url}
+              key={archivo.id || `receta-${idx}`}
+              href={archivo.url}
               target="_blank"
               rel="noreferrer"
-              download={recetaArchivo.nombre || "receta.jpg"}
+              download={archivo.nombre || "receta.jpg"}
               className="grid size-8 place-items-center rounded-full bg-[#FFF1E8] text-xs font-bold text-[#F26419] hover:bg-[#ffe4d1]"
-              aria-label="Ver o descargar receta"
-              title="Receta"
+              aria-label={
+                recetasArchivo.length > 1
+                  ? `Ver o descargar receta ${idx + 1}`
+                  : "Ver o descargar receta"
+              }
+              title={
+                recetasArchivo.length > 1 ? `Receta ${idx + 1}` : "Receta"
+              }
               onClick={(e) => e.stopPropagation()}
             >
-              R
+              {recetasArchivo.length > 1 ? `R${idx + 1}` : "R"}
             </a>
-          ) : null}
-          {estudioArchivo ? (
+          ))}
+          {estudiosArchivo.map((archivo, idx) => (
             <a
-              href={estudioArchivo.url}
+              key={archivo.id || `estudio-${idx}`}
+              href={archivo.url}
               target="_blank"
               rel="noreferrer"
-              download={estudioArchivo.nombre || "pedido-estudio.jpg"}
+              download={archivo.nombre || "pedido-estudio.jpg"}
               className="grid size-8 place-items-center rounded-full bg-[#FFF1E8] text-xs font-bold text-[#F26419] hover:bg-[#ffe4d1]"
-              aria-label="Ver o descargar pedido de estudio"
-              title="Pedido de estudio"
+              aria-label={
+                estudiosArchivo.length > 1
+                  ? `Ver o descargar pedido de estudio ${idx + 1}`
+                  : "Ver o descargar pedido de estudio"
+              }
+              title={
+                estudiosArchivo.length > 1
+                  ? `Pedido de estudio ${idx + 1}`
+                  : "Pedido de estudio"
+              }
               onClick={(e) => e.stopPropagation()}
             >
-              E
+              {estudiosArchivo.length > 1 ? `E${idx + 1}` : "E"}
             </a>
-          ) : null}
+          ))}
           {actionSlot}
           {typeof onDownload === "function" ? (
             <button
@@ -307,7 +334,7 @@ export function ConsultaHcLecturaModal({
             value={
               consulta.diagnostico
                 ? `${consulta.diagnostico}${
-                    consulta.incluir_diagnostico_receta ? " · (incluido en receta)" : ""
+                    consulta.incluir_diagnostico_receta ? "" : ""
                   }`
                 : null
             }
@@ -317,16 +344,15 @@ export function ConsultaHcLecturaModal({
               Leyenda USO VETERINARIO incluida en la receta.
             </p>
           ) : null}
-          {consulta.agregar_pedido_estudio ? (
+          {parsePedidosEstudio(consulta).map((pedido, idx, arr) => (
             <HcLecturaBlock
-              label="Pedido de estudio"
-              value={`${consulta.pedido_estudio_texto || "—"}${
-                consulta.incluir_diagnostico_pedido_estudio
-                  ? " · (incluye diagnóstico)"
-                  : ""
+              key={`pedido-hc-${idx}`}
+              label={arr.length > 1 ? `Pedido de estudio ${idx + 1}` : "Pedido de estudio"}
+              value={`${pedido.texto}${
+                pedido.incluir_diagnostico ? " · (incluye diagnóstico)" : ""
               }`}
             />
-          ) : null}
+          ))}
           <div className="grid gap-3 sm:grid-cols-2">
             <HcLecturaBlock label="Tratamiento" value={consulta.tratamiento} />
             <HcLecturaBlock label="Medicación" value={medicacionTxt} tone="orange" />

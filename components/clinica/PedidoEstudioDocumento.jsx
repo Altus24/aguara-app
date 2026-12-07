@@ -233,22 +233,23 @@ const PedidoEstudioDocumento = forwardRef(function PedidoEstudioDocumento(
           />
         ) : null}
 
-        <div className="relative z-[1] space-y-4">
-          <p
-            className="font-bold leading-none tracking-wide"
-            style={{ color: accent, fontSize: fs(22) }}
-          >
-            Pedido de estudio
-          </p>
+        <p
+          className="relative z-[1] font-bold leading-tight"
+          style={{ color: accent, fontSize: fs(20) }}
+        >
+          Pedido de estudio
+        </p>
+
+        <div className="absolute inset-0 z-[1] flex items-center justify-center px-2">
           {cuerpo ? (
             <p
-              className="whitespace-pre-wrap leading-relaxed text-stone-900"
-              style={{ fontSize: fs(16) }}
+              className="w-full max-w-[620px] whitespace-pre-wrap text-center leading-relaxed text-stone-900"
+              style={{ fontSize: fs(22) }}
             >
               {cuerpo}
             </p>
           ) : (
-            <p className="text-stone-500" style={{ fontSize: fs(14) }}>
+            <p className="text-center text-stone-500" style={{ fontSize: fs(18) }}>
               Sin texto de pedido.
             </p>
           )}

@@ -988,7 +988,7 @@ function Veterinarios({ clinicaId }) {
       >
         <form id="vet-perfil-form" onSubmit={handleSubmit} className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Nombre completo" id="vet-nombre">
+            <Field label="Nombre y apellido" id="vet-nombre">
               <input
                 id="vet-nombre"
                 required

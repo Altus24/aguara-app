@@ -378,7 +378,7 @@ function NuevoPacienteForm({ clinicaId, clientes, onCreated, onClientCreated }) 
             Tutores.
           </p>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Nombre completo *" id="np-dueno">
+            <Field label="Nombre y apellido *" id="np-dueno">
               <input
                 id="np-dueno"
                 required

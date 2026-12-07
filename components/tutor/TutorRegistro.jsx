@@ -150,7 +150,7 @@ export default function TutorRegistro({ embedded = false }) {
           <h2 className="text-lg font-semibold text-aguara-ink">Tus datos</h2>
           <div>
             <label htmlFor="reg-tutor-nombre" className="mb-1 block text-sm font-medium text-stone-800">
-              Nombre completo
+              Nombre y apellido
             </label>
             <input
               id="reg-tutor-nombre"

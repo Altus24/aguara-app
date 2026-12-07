@@ -435,7 +435,7 @@ export default function PerfilSection({ tutor, onSolicitudesChange, compactHeade
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <ReadField label="Nombre completo" value={tutor.nombre_completo} />
+            <ReadField label="Nombre y apellido" value={tutor.nombre_completo} />
             <ReadField label="Email" value={tutor.email} />
             <ReadField label="Teléfono" value={tutor.telefono} />
             <ReadField label="Teléfono secundario" value={tutor.telefono_secundario} />
@@ -530,7 +530,7 @@ export default function PerfilSection({ tutor, onSolicitudesChange, compactHeade
             ) : null}
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Nombre completo" id="tu-nombre">
+            <Field label="Nombre y apellido" id="tu-nombre">
               <input
                 id="tu-nombre"
                 required

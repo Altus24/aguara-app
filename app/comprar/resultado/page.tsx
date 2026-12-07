@@ -4,6 +4,7 @@ import { Suspense } from "react";
 
 import { LandingFooter } from "@/components/landing/footer";
 import { LandingHeader } from "@/components/landing/header";
+import { WhatsAppFloat } from "@/components/landing/whatsapp-float";
 import { primaryButtonClass, secondaryButtonClass } from "@/components/ui/form";
 
 export const metadata: Metadata = {
@@ -90,6 +91,7 @@ export default function ComprarResultadoPage({
         </Suspense>
       </main>
       <LandingFooter />
+      <WhatsAppFloat />
     </div>
   );
 }

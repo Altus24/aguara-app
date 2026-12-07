@@ -204,7 +204,7 @@ export default function RegistrarClienteMascotaPanel({
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Nombre completo *" id={`${fotoInputId}-dueno`}>
+        <Field label="Nombre y apellido *" id={`${fotoInputId}-dueno`}>
           <input
             id={`${fotoInputId}-dueno`}
             required

@@ -283,7 +283,7 @@ export function NuevoClienteForm({ clinicaId, clinicaNombre, onCreated }) {
         Tutores.
       </p>
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Nombre completo" id="cli-nom">
+        <Field label="Nombre y apellido" id="cli-nom">
           <input
             id="cli-nom"
             required
@@ -767,7 +767,7 @@ export function FichaCliente({
               </button>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Nombre completo" id="edit-nom">
+              <Field label="Nombre y apellido" id="edit-nom">
                 <input
                   id="edit-nom"
                   required
@@ -862,7 +862,7 @@ export function FichaCliente({
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
-              <ReadField label="Nombre completo" value={cliente.nombre_completo} />
+              <ReadField label="Nombre y apellido" value={cliente.nombre_completo} />
               <ReadField label="Email" value={cliente.email} />
               <ReadField label="Teléfono" value={cliente.telefono} />
               <ReadField label="Tel. secundario" value={cliente.telefono_secundario} />

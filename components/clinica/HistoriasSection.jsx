@@ -32,6 +32,11 @@ import {
   serializeHcMedicacion,
 } from "@/lib/chapitas/hcMedicacion";
 import {
+  emptyPedidoEstudioItem,
+  parsePedidosEstudio,
+  serializePedidosEstudio,
+} from "@/lib/chapitas/pedidoEstudio";
+import {
   actualizarConsulta,
   cerrarConsulta,
   consultaPendienteCompletar,
@@ -237,10 +242,12 @@ export function ConsultaForm({
     incluir_diagnostico_receta: Boolean(initial?.incluir_diagnostico_receta),
     incluir_uso_veterinario_receta: Boolean(initial?.incluir_uso_veterinario_receta),
     agregar_pedido_estudio: Boolean(initial?.agregar_pedido_estudio),
-    pedido_estudio_texto: initial?.pedido_estudio_texto || "",
-    incluir_diagnostico_pedido_estudio: Boolean(initial?.incluir_diagnostico_pedido_estudio),
   });
   const [medItems, setMedItems] = useState(() => parseHcMedicacion(initial?.medicacion));
+  const [pedidoItems, setPedidoItems] = useState(() => {
+    const parsed = parsePedidosEstudio(initial);
+    return parsed.length ? parsed : [emptyPedidoEstudioItem()];
+  });
   const [saving, setSaving] = useState(false);
   const [finalizando, setFinalizando] = useState(false);
   const [firmaVetId, setFirmaVetId] = useState(
@@ -381,12 +388,12 @@ export function ConsultaForm({
       setError("Elegí una mascota del cliente (o creá una nueva).");
       return;
     }
-    if (
-      form.agregar_pedido_estudio &&
-      !String(form.pedido_estudio_texto || "").trim()
-    ) {
-      setError("Redactá el texto del pedido de estudio.");
-      return;
+    if (form.agregar_pedido_estudio) {
+      const pedidosOk = pedidoItems.filter((p) => String(p.texto || "").trim());
+      if (!pedidosOk.length) {
+        setError("Redactá al menos un pedido de estudio.");
+        return;
+      }
     }
     const submitter = event.nativeEvent?.submitter;
     const quiereFinalizar = submitter?.dataset?.action === "finalizar";
@@ -432,13 +439,7 @@ export function ConsultaForm({
         medicacion: medicacionTexto,
         incluir_diagnostico_receta: Boolean(form.incluir_diagnostico_receta),
         incluir_uso_veterinario_receta: Boolean(form.incluir_uso_veterinario_receta),
-        agregar_pedido_estudio: Boolean(form.agregar_pedido_estudio),
-        pedido_estudio_texto: form.agregar_pedido_estudio
-          ? String(form.pedido_estudio_texto || "").trim()
-          : "",
-        incluir_diagnostico_pedido_estudio: Boolean(
-          form.agregar_pedido_estudio && form.incluir_diagnostico_pedido_estudio,
-        ),
+        ...serializePedidosEstudio(form.agregar_pedido_estudio ? pedidoItems : []),
         cliente_id: paciente?.cliente_id || clienteId || null,
       };
       let saved = null;
@@ -462,9 +463,7 @@ export function ConsultaForm({
             incluir_diagnostico_receta: Boolean(payload.incluir_diagnostico_receta),
             incluir_uso_veterinario_receta: Boolean(payload.incluir_uso_veterinario_receta),
             agregar_pedido_estudio: Boolean(payload.agregar_pedido_estudio),
-            pedido_estudio_texto: payload.agregar_pedido_estudio
-              ? payload.pedido_estudio_texto || null
-              : null,
+            pedido_estudio_texto: payload.pedido_estudio_texto || null,
             incluir_diagnostico_pedido_estudio: Boolean(
               payload.incluir_diagnostico_pedido_estudio,
             ),
@@ -512,11 +511,9 @@ export function ConsultaForm({
         });
         const docs = [];
         if (formatHcMedicacionLines(saved.medicacion).length > 0) docs.push("receta");
-        if (
-          Boolean(saved.agregar_pedido_estudio) &&
-          Boolean(String(saved.pedido_estudio_texto || "").trim())
-        ) {
-          docs.push("pedido");
+        const pedidosGuardados = parsePedidosEstudio(saved);
+        for (let i = 0; i < pedidosGuardados.length; i += 1) {
+          docs.push(`pedido:${i}`);
         }
         meta = {
           finalizada: true,
@@ -749,52 +746,91 @@ export function ConsultaForm({
               type="checkbox"
               className="mt-1"
               checked={Boolean(form.agregar_pedido_estudio)}
-              onChange={(e) =>
-                setForm((f) => ({
-                  ...f,
-                  agregar_pedido_estudio: e.target.checked,
-                  ...(e.target.checked
-                    ? {}
-                    : {
-                        pedido_estudio_texto: "",
-                        incluir_diagnostico_pedido_estudio: false,
-                      }),
-                }))
-              }
+              onChange={(e) => {
+                const on = e.target.checked;
+                setForm((f) => ({ ...f, agregar_pedido_estudio: on }));
+                if (on) {
+                  setPedidoItems((rows) =>
+                    rows.length ? rows : [emptyPedidoEstudioItem()],
+                  );
+                }
+              }}
             />
             <span>Agregar pedido de estudio</span>
           </label>
           {form.agregar_pedido_estudio ? (
             <div className="mt-3 space-y-3 rounded-xl border border-stone-200 bg-stone-50/70 p-3">
-              <Field label="Texto del pedido" id="hc-pedido-texto">
-                <textarea
-                  id="hc-pedido-texto"
-                  rows={3}
-                  className={fieldClass}
-                  placeholder='Ej. Solicito radiografía de tórax L-L y V-D'
-                  value={form.pedido_estudio_texto}
-                  onChange={(e) =>
-                    setForm((f) => ({ ...f, pedido_estudio_texto: e.target.value }))
-                  }
-                />
-              </Field>
-              <label className="flex items-start gap-2 text-sm text-stone-700">
-                <input
-                  type="checkbox"
-                  className="mt-1"
-                  checked={Boolean(form.incluir_diagnostico_pedido_estudio)}
-                  onChange={(e) =>
-                    setForm((f) => ({
-                      ...f,
-                      incluir_diagnostico_pedido_estudio: e.target.checked,
-                    }))
-                  }
-                />
-                <span>Incluir diagnóstico en el pedido de estudio</span>
-              </label>
+              {pedidoItems.map((item, idx) => (
+                <div
+                  key={`pedido-${idx}`}
+                  className="space-y-3 rounded-lg border border-stone-200 bg-white p-3"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-sm font-medium text-stone-800">
+                      Pedido {pedidoItems.length > 1 ? idx + 1 : ""}
+                    </p>
+                    {pedidoItems.length > 1 ? (
+                      <button
+                        type="button"
+                        className="text-xs text-stone-500 underline hover:text-stone-800"
+                        onClick={() =>
+                          setPedidoItems((rows) => rows.filter((_, i) => i !== idx))
+                        }
+                      >
+                        Quitar
+                      </button>
+                    ) : null}
+                  </div>
+                  <Field label="Texto del pedido" id={`hc-pedido-texto-${idx}`}>
+                    <textarea
+                      id={`hc-pedido-texto-${idx}`}
+                      rows={3}
+                      className={fieldClass}
+                      placeholder="Ej. Solicito radiografía de tórax L-L y V-D"
+                      value={item.texto}
+                      onChange={(e) => {
+                        const value = e.target.value;
+                        setPedidoItems((rows) =>
+                          rows.map((row, i) =>
+                            i === idx ? { ...row, texto: value } : row,
+                          ),
+                        );
+                      }}
+                    />
+                  </Field>
+                  <label className="flex items-start gap-2 text-sm text-stone-700">
+                    <input
+                      type="checkbox"
+                      className="mt-1"
+                      checked={Boolean(item.incluir_diagnostico)}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        setPedidoItems((rows) =>
+                          rows.map((row, i) =>
+                            i === idx
+                              ? { ...row, incluir_diagnostico: checked }
+                              : row,
+                          ),
+                        );
+                      }}
+                    />
+                    <span>Incluir diagnóstico en este pedido</span>
+                  </label>
+                </div>
+              ))}
+              <button
+                type="button"
+                className={secondaryBtnClass}
+                onClick={() =>
+                  setPedidoItems((rows) => [...rows, emptyPedidoEstudioItem()])
+                }
+              >
+                + Otro pedido de estudio
+              </button>
               <p className="text-xs text-stone-500">
-                El documento usa el mismo encabezado que la receta. La firma del veterinario y
-                la fecha se agregan al generar el pedido (consulta firmada).
+                Cada pedido se guarda por separado. El documento usa el mismo encabezado que
+                la receta; la firma y la fecha se agregan al generar el pedido (consulta
+                firmada).
               </p>
             </div>
           ) : null}
@@ -1059,12 +1095,14 @@ export function DetalleConsulta({
   const [recetaClinica, setRecetaClinica] = useState(null);
   const [recetaCliente, setRecetaCliente] = useState(null);
   const [pedidoOpen, setPedidoOpen] = useState(false);
+  /** Índice del pedido en parsePedidosEstudio(consulta). */
+  const [pedidoActivoIdx, setPedidoActivoIdx] = useState(0);
   /** "" | "abrir" | "guardar" | "descargar" */
   const [pedidoBusy, setPedidoBusy] = useState("");
   const [pedidoError, setPedidoError] = useState("");
   const [pedidoClinica, setPedidoClinica] = useState(null);
   const [pedidoCliente, setPedidoCliente] = useState(null);
-  /** Cola de documentos a abrir tras finalizar: "receta" | "pedido" */
+  /** Cola de documentos a abrir tras finalizar: "receta" | "pedido:N" */
   const [docQueue, setDocQueue] = useState([]);
   /** Docs a persistir automáticamente al abrir el modal (post-finalizar). */
   const [autoSaveDocs, setAutoSaveDocs] = useState([]);
@@ -1090,6 +1128,16 @@ export function DetalleConsulta({
   function cerrarPedidoModal() {
     setPedidoOpen(false);
     setPedidoError("");
+    setPedidoActivoIdx(0);
+  }
+
+  function pedidosDeConsulta() {
+    return parsePedidosEstudio(consulta);
+  }
+
+  function pedidoActivo() {
+    const items = pedidosDeConsulta();
+    return items[pedidoActivoIdx] || items[0] || null;
   }
 
   function nombreArchivoDocumento(prefijo) {
@@ -1098,7 +1146,10 @@ export function DetalleConsulta({
       .trim()
       .replace(/\s+/g, "-")
       .slice(0, 40);
-    return `${prefijo}-${mascotaNombre || "paciente"}-${formatDate(new Date()).replace(/\//g, "-")}.jpg`;
+    const ahora = new Date();
+    const fecha = formatDate(ahora).replace(/\//g, "-");
+    const hora = `${String(ahora.getHours()).padStart(2, "0")}${String(ahora.getMinutes()).padStart(2, "0")}${String(ahora.getSeconds()).padStart(2, "0")}`;
+    return `${prefijo}-${mascotaNombre || "paciente"}-${fecha}-${hora}.jpg`;
   }
 
   function nombreArchivoReceta() {
@@ -1259,7 +1310,7 @@ export function DetalleConsulta({
       });
       await loadArchivosConsulta(paciente.id, consulta.id);
       if (closeOnSuccess) cerrarRecetaModal();
-      setFichaMsg("Receta guardada en el perfil de la mascota.");
+      setFichaMsg("Receta guardada por separado en esta historia.");
       return true;
     } catch (err) {
       setRecetaError(err instanceof Error ? err.message : "No se pudo guardar la receta.");
@@ -1273,12 +1324,14 @@ export function DetalleConsulta({
     await persistirRecetaJpeg();
   }
 
-  async function abrirPedidoEstudio() {
+  async function abrirPedidoEstudio(index = 0) {
     setPedidoError("");
-    if (!String(consulta.pedido_estudio_texto || "").trim()) {
+    const items = pedidosDeConsulta();
+    if (!items.length) {
       setPedidoError("La historia no tiene texto de pedido de estudio.");
       return false;
     }
+    const idx = Math.min(Math.max(0, Number(index) || 0), items.length - 1);
     setPedidoBusy("abrir");
     try {
       const clienteId = consulta.cliente_id || paciente?.cliente_id || null;
@@ -1288,6 +1341,7 @@ export function DetalleConsulta({
       ]);
       setPedidoClinica(clinicaData);
       setPedidoCliente(clienteData);
+      setPedidoActivoIdx(idx);
       setPedidoOpen(true);
       return true;
     } catch (err) {
@@ -1335,7 +1389,7 @@ export function DetalleConsulta({
       });
       await loadArchivosConsulta(paciente.id, consulta.id);
       if (closeOnSuccess) cerrarPedidoModal();
-      setFichaMsg("Pedido de estudio guardado en el perfil de la mascota.");
+      setFichaMsg("Pedido de estudio guardado por separado en esta historia.");
       return true;
     } catch (err) {
       setPedidoError(
@@ -1359,7 +1413,9 @@ export function DetalleConsulta({
   useEffect(() => {
     if (!autoOpenDoc) return;
     if (Array.isArray(autoOpenDoc)) enqueueDocs(autoOpenDoc);
-    else if (autoOpenDoc === "receta" || autoOpenDoc === "pedido") enqueueDocs([autoOpenDoc]);
+    else if (autoOpenDoc === "receta" || String(autoOpenDoc).startsWith("pedido")) {
+      enqueueDocs([autoOpenDoc === "pedido" ? "pedido:0" : autoOpenDoc]);
+    }
     onAutoOpenDocConsumed?.();
   }, [autoOpenDoc, onAutoOpenDocConsumed]);
 
@@ -1375,12 +1431,13 @@ export function DetalleConsulta({
     const next = docQueue[0];
     setDocQueue((q) => q.slice(1));
     void (async () => {
-      const opened =
-        next === "receta"
-          ? await abrirReceta()
-          : next === "pedido"
-            ? await abrirPedidoEstudio()
-            : false;
+      let opened = false;
+      if (next === "receta") {
+        opened = await abrirReceta();
+      } else if (String(next).startsWith("pedido")) {
+        const idx = Number(String(next).split(":")[1] || 0);
+        opened = await abrirPedidoEstudio(Number.isFinite(idx) ? idx : 0);
+      }
       if (!opened) {
         docGateRef.current = false;
         markAutoSaveDone(next);
@@ -1413,19 +1470,21 @@ export function DetalleConsulta({
   }, [recetaOpen, autoSaveDocs, consulta?.id]);
 
   useEffect(() => {
-    if (!pedidoOpen || !consulta?.id || !autoSaveDocs.includes("pedido")) return;
-    const lockKey = `${consulta.id}:pedido`;
+    if (!pedidoOpen || !consulta?.id) return;
+    const autoKey = autoSaveDocs.find((d) => String(d).startsWith("pedido"));
+    if (!autoKey) return;
+    const lockKey = `${consulta.id}:${autoKey}`;
     if (autoSaveLockRef.current.has(lockKey)) return;
     autoSaveLockRef.current.add(lockKey);
     void (async () => {
       try {
         await persistirPedidoJpeg({ skipConfirm: true, closeOnSuccess: false });
       } finally {
-        markAutoSaveDone("pedido");
+        markAutoSaveDone(autoKey);
       }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pedidoOpen, autoSaveDocs, consulta?.id]);
+  }, [pedidoOpen, autoSaveDocs, consulta?.id, pedidoActivoIdx]);
 
   if (loading) return <p className="text-sm text-stone-500">Cargando consulta…</p>;
   if (error) return <p className="text-sm text-red-700">{error}</p>;
@@ -1448,7 +1507,7 @@ export function DetalleConsulta({
               ? meta.abrirDocs
               : [
                   meta?.abrirReceta ? "receta" : null,
-                  meta?.abrirPedido ? "pedido" : null,
+                  meta?.abrirPedido ? "pedido:0" : null,
                 ].filter(Boolean);
           if (docs.length) enqueueDocs(docs);
           else if (meta?.finalizada) {
@@ -1481,6 +1540,15 @@ export function DetalleConsulta({
   const medicacionTxt = formatHcMedicacionDisplay(consulta.medicacion) || "";
   const propia = consulta.clinica_id === clinicaId;
   const porCompletar = consultaPendienteCompletar(consulta);
+  const recetasGuardadas = (archivosConsulta || []).filter(
+    (a) => String(a.tipo || "").toLowerCase() === "receta",
+  );
+  const pedidosGuardados = (archivosConsulta || []).filter((a) =>
+    ["pedido_estudio", "estudio"].includes(String(a.tipo || "").toLowerCase()),
+  );
+  const pedidosConsulta = parsePedidosEstudio(consulta);
+  const mostrarCrearReceta = true;
+  const mostrarCrearPedido = pedidosConsulta.length > 0;
   const pesoParam =
     consulta.peso != null
       ? `${consulta.peso} kg`
@@ -1537,16 +1605,16 @@ export function DetalleConsulta({
             <span
               className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${
                 consulta.cerrada
-                  ? "bg-stone-100 text-stone-700"
+                  ? "bg-emerald-50 text-emerald-800"
                   : porCompletar
-                    ? "bg-amber-100 text-amber-900"
-                    : "bg-emerald-50 text-emerald-800"
+                    ? "bg-orange-100 text-orange-900"
+                    : "bg-amber-100 text-amber-900"
               }`}
             >
               {consulta.cerrada
                 ? "Firmada"
                 : porCompletar
-                  ? "Borrador · pendiente"
+                  ? "Por completar"
                   : "Borrador"}
             </span>
             {!propia ? (
@@ -1614,7 +1682,7 @@ export function DetalleConsulta({
             value={
               consulta.diagnostico
                 ? `${consulta.diagnostico}${
-                    consulta.incluir_diagnostico_receta ? " · (incluido en receta)" : ""
+                    consulta.incluir_diagnostico_receta ? "" : ""
                   }`
                 : null
             }
@@ -1622,15 +1690,22 @@ export function DetalleConsulta({
           {consulta.incluir_uso_veterinario_receta ? (
             <p className="text-xs text-slate-500">Leyenda USO VETERINARIO incluida en la receta.</p>
           ) : null}
-          {consulta.agregar_pedido_estudio ? (
-            <HcTextBlock
-              label="Pedido de estudio"
-              value={`${consulta.pedido_estudio_texto || "—"}${
-                consulta.incluir_diagnostico_pedido_estudio
-                  ? " · (incluye diagnóstico)"
-                  : ""
-              }`}
-            />
+          {pedidosConsulta.length ? (
+            <div className="space-y-2">
+              {pedidosConsulta.map((pedido, idx) => (
+                <HcTextBlock
+                  key={`pedido-view-${idx}`}
+                  label={
+                    pedidosConsulta.length > 1
+                      ? `Pedido de estudio ${idx + 1}`
+                      : "Pedido de estudio"
+                  }
+                  value={`${pedido.texto}${
+                    pedido.incluir_diagnostico ? " · (incluye diagnóstico)" : ""
+                  }`}
+                />
+              ))}
+            </div>
           ) : null}
           <div className="grid gap-3 sm:grid-cols-2">
             <HcTextBlock label="Tratamiento" value={consulta.tratamiento} />
@@ -2020,33 +2095,62 @@ export function DetalleConsulta({
                   {pedidoError}
                 </p>
               ) : null}
-              {propia && paciente && !formatHcMedicacionLines(consulta.medicacion).length ? (
+              {propia &&
+              paciente &&
+              !formatHcMedicacionLines(consulta.medicacion).length ? (
                 <p className="text-xs text-amber-800">
                   Agregá medicación en la historia para poder generar la receta.
                 </p>
               ) : null}
+              {recetasGuardadas.length || pedidosGuardados.length ? (
+                <p className="text-xs text-emerald-800">
+                  {recetasGuardadas.length
+                    ? `${recetasGuardadas.length} receta${recetasGuardadas.length === 1 ? "" : "s"} guardada${recetasGuardadas.length === 1 ? "" : "s"}`
+                    : null}
+                  {recetasGuardadas.length && pedidosGuardados.length ? " · " : null}
+                  {pedidosGuardados.length
+                    ? `${pedidosGuardados.length} pedido${pedidosGuardados.length === 1 ? "" : "s"} de estudio`
+                    : null}
+                  . Podés crear otra y se guarda por separado.
+                </p>
+              ) : null}
             </div>
-            {propia && paciente ? (
+            {propia && paciente && (mostrarCrearReceta || mostrarCrearPedido) ? (
               <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  className={v3PrimaryBtn}
-                  disabled={Boolean(recetaBusy) || Boolean(pedidoBusy)}
-                  onClick={abrirReceta}
-                >
-                  {recetaBusy === "abrir" ? "Preparando…" : "Crear receta"}
-                </button>
-                {consulta.agregar_pedido_estudio &&
-                String(consulta.pedido_estudio_texto || "").trim() ? (
+                {mostrarCrearReceta ? (
                   <button
                     type="button"
-                    className={v3SecondaryBtn}
+                    className={v3PrimaryBtn}
                     disabled={Boolean(recetaBusy) || Boolean(pedidoBusy)}
-                    onClick={abrirPedidoEstudio}
+                    onClick={abrirReceta}
                   >
-                    {pedidoBusy === "abrir" ? "Preparando…" : "Crear pedido de estudio"}
+                    {recetaBusy === "abrir"
+                      ? "Preparando…"
+                      : recetasGuardadas.length
+                        ? "Crear otra receta"
+                        : "Crear receta"}
                   </button>
                 ) : null}
+                {mostrarCrearPedido
+                  ? pedidosConsulta.map((pedido, idx) => (
+                      <button
+                        key={`crear-pedido-${idx}`}
+                        type="button"
+                        className={v3SecondaryBtn}
+                        disabled={Boolean(recetaBusy) || Boolean(pedidoBusy)}
+                        onClick={() => abrirPedidoEstudio(idx)}
+                        title={pedido.texto}
+                      >
+                        {pedidoBusy === "abrir" && pedidoActivoIdx === idx
+                          ? "Preparando…"
+                          : pedidosConsulta.length > 1
+                            ? `Crear pedido ${idx + 1}`
+                            : pedidosGuardados.length
+                              ? "Crear otro pedido de estudio"
+                              : "Crear pedido de estudio"}
+                      </button>
+                    ))
+                  : null}
               </div>
             ) : null}
           </div>
@@ -2124,20 +2228,29 @@ export function DetalleConsulta({
           <section className="space-y-2">
             <h3 className="text-sm font-semibold text-slate-900">Archivos de esta historia</h3>
             <ul className="space-y-1.5 text-sm">
-              {archivosConsulta.map((a) => (
-                <li key={a.id} className="flex flex-wrap items-center gap-2">
-                  <V3Badge tone="gray">{a.tipo || "archivo"}</V3Badge>
-                  <a
-                    href={a.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="font-medium text-[#f37021] hover:underline"
-                  >
-                    {a.nombre}
-                  </a>
-                  <span className="text-xs text-slate-400">{formatDateTime(a.creado_en)}</span>
-                </li>
-              ))}
+              {archivosConsulta.map((a) => {
+                const tipo = String(a.tipo || "").toLowerCase();
+                const etiqueta =
+                  tipo === "receta"
+                    ? "Receta"
+                    : tipo === "pedido_estudio" || tipo === "estudio"
+                      ? "Pedido de estudio"
+                      : a.tipo || "archivo";
+                return (
+                  <li key={a.id} className="flex flex-wrap items-center gap-2">
+                    <V3Badge tone="gray">{etiqueta}</V3Badge>
+                    <a
+                      href={a.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="font-medium text-[#f37021] hover:underline"
+                    >
+                      {a.nombre}
+                    </a>
+                    <span className="text-xs text-slate-400">{formatDateTime(a.creado_en)}</span>
+                  </li>
+                );
+              })}
             </ul>
           </section>
         ) : null}
@@ -2216,7 +2329,10 @@ export function DetalleConsulta({
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-4 py-3 sm:px-5">
               <div>
                 <p className="text-sm font-medium text-[#f37021]">Vista previa</p>
-                <h3 className="text-lg font-semibold text-slate-900">Pedido de estudio</h3>
+                <h3 className="text-lg font-semibold text-slate-900">
+                  Pedido de estudio
+                  {pedidosDeConsulta().length > 1 ? ` ${pedidoActivoIdx + 1}` : ""}
+                </h3>
               </div>
               <div className="flex flex-wrap gap-2">
                 <button
@@ -2257,11 +2373,9 @@ export function DetalleConsulta({
                   clinica={pedidoClinica}
                   paciente={paciente}
                   cliente={pedidoCliente}
-                  texto={consulta.pedido_estudio_texto}
+                  texto={pedidoActivo()?.texto || ""}
                   diagnostico={
-                    consulta.incluir_diagnostico_pedido_estudio
-                      ? consulta.diagnostico
-                      : ""
+                    pedidoActivo()?.incluir_diagnostico ? consulta.diagnostico : ""
                   }
                   firmaImagen={consulta.firma_imagen}
                   firmadoPor={consulta.firmado_por}
