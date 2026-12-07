@@ -7,13 +7,14 @@ import { LogoLink } from "@/components/logo";
 import { primaryButtonClass } from "@/components/ui/form";
 
 const CENTER_LINKS = [
-  { href: "#beneficios", label: "Beneficios" },
-  { href: "#como-funciona", label: "¿Cómo funciona?" },
+  { href: "/#como-funciona", label: "Cómo funciona" },
+  { href: "/#beneficios", label: "Beneficios" },
+  { href: "/#clinicas", label: "Para clínicas" },
 ] as const;
 
 const MOBILE_LINKS = [
   ...CENTER_LINKS,
-  { href: "/login", label: "Ingresar", external: true },
+  { href: "/login", label: "Ingresar" },
 ] as const;
 
 export function LandingHeader() {
@@ -33,19 +34,19 @@ export function LandingHeader() {
   }, [open]);
 
   return (
-    <header className="sticky top-0 z-20 border-b border-stone-200/70 bg-aguara-paper/90 backdrop-blur-md">
+    <header className="sticky top-0 z-30 border-b border-stone-200/70 bg-aguara-paper/90 backdrop-blur-md">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
         <LogoLink />
 
         <nav className="hidden items-center gap-8 text-sm text-stone-600 lg:flex">
           {CENTER_LINKS.map((item) => (
-            <a
+            <Link
               key={item.href}
               href={item.href}
               className="transition hover:text-aguara-ink"
             >
               {item.label}
-            </a>
+            </Link>
           ))}
         </nav>
 
@@ -58,10 +59,10 @@ export function LandingHeader() {
           </Link>
           <Link
             href="/comprar"
-            className={`${primaryButtonClass} h-9 px-3 text-sm sm:px-4`}
+            className={`${primaryButtonClass} landing-cta-primary h-9 px-3 text-sm sm:px-4`}
           >
-            <span className="sm:hidden">Comprar QR</span>
-            <span className="hidden sm:inline">Comprar identificador QR</span>
+            <span className="sm:hidden">Comprar</span>
+            <span className="hidden sm:inline">Comprar identificador</span>
           </Link>
           <button
             type="button"
@@ -102,27 +103,16 @@ export function LandingHeader() {
           className="border-t border-stone-200 bg-aguara-paper lg:hidden"
         >
           <nav className="mx-auto flex max-w-6xl flex-col gap-1 px-4 py-3 sm:px-6">
-            {MOBILE_LINKS.map((item) =>
-              "external" in item && item.external ? (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className="rounded-xl px-3 py-3 text-sm font-medium text-stone-700 hover:bg-aguara-cream/60 hover:text-aguara-ink"
-                  onClick={() => setOpen(false)}
-                >
-                  {item.label}
-                </Link>
-              ) : (
-                <a
-                  key={item.href}
-                  href={item.href}
-                  className="rounded-xl px-3 py-3 text-sm font-medium text-stone-700 hover:bg-aguara-cream/60 hover:text-aguara-ink"
-                  onClick={() => setOpen(false)}
-                >
-                  {item.label}
-                </a>
-              ),
-            )}
+            {MOBILE_LINKS.map((item) => (
+              <Link
+                key={item.href}
+                href={item.href}
+                className="rounded-xl px-3 py-3 text-sm font-medium text-stone-700 hover:bg-aguara-cream/60 hover:text-aguara-ink"
+                onClick={() => setOpen(false)}
+              >
+                {item.label}
+              </Link>
+            ))}
           </nav>
         </div>
       ) : null}

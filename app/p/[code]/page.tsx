@@ -12,6 +12,7 @@ import { isSupabaseConfigured } from "@/lib/env";
 
 export const metadata: Metadata = {
   title: "Perfil QR",
+  robots: { index: false, follow: false },
 };
 
 async function QrRoute({ params }: { params: Promise<{ code: string }> }) {

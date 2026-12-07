@@ -330,7 +330,7 @@ export default function CitaForm({
         enfermedad: petForm.enfermedad,
         medicacion: petForm.medicacion,
         datos_adicionales: petForm.datos_adicionales,
-        clinica_cabecera_id: petForm.clinica_cabecera_id || clinicaId,
+        clinica_cabecera_id: petForm.clinica_cabecera_id || null,
         clinica_ref_nombre: petForm.clinica_ref_nombre,
         clinica_ref_direccion: petForm.clinica_ref_direccion,
         clinica_ref_telefono: petForm.clinica_ref_telefono,

@@ -8,6 +8,7 @@ import { primaryButtonClass, secondaryButtonClass } from "@/components/ui/form";
 
 export const metadata: Metadata = {
   title: "Resultado de la compra",
+  robots: { index: false, follow: false },
 };
 
 export const instant = false;

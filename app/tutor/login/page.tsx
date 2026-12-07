@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 
 export const metadata: Metadata = {
   title: "Ingreso tutores",
+  robots: { index: false, follow: false },
 };
 
 /** Redirect que lee searchParams: no puede ser navegación instantánea. */

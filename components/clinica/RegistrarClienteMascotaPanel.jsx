@@ -9,7 +9,7 @@ import {
   secondaryBtnClass,
 } from "@/components/clinica/ui";
 import MascotaRegistroFields, {
-  emptyPetFormConCabecera,
+  EMPTY_PET_FORM,
   validateMascotaRegistroForm,
 } from "@/components/mascotas/MascotaRegistroFields";
 import {
@@ -43,7 +43,7 @@ export default function RegistrarClienteMascotaPanel({
 }) {
   const [owner, setOwner] = useState(emptyOwner);
   const [mascotaModo, setMascotaModo] = useState("crear"); // crear | asociar
-  const [petForm, setPetForm] = useState(() => emptyPetFormConCabecera(clinicaId));
+  const [petForm, setPetForm] = useState(() => ({ ...EMPTY_PET_FORM }));
   const [codigoIdentificador, setCodigoIdentificador] = useState("");
   const [mascotaPreview, setMascotaPreview] = useState(null);
   const [pacienteExistenteId, setPacienteExistenteId] = useState("");
@@ -53,12 +53,6 @@ export default function RegistrarClienteMascotaPanel({
   const [error, setError] = useState("");
 
   const clinicasCabecera = useClinicaCabeceraOptions(clinicaId);
-
-  useEffect(() => {
-    setPetForm((f) =>
-      f.clinica_cabecera_id === clinicaId ? f : { ...f, clinica_cabecera_id: clinicaId || "" },
-    );
-  }, [clinicaId]);
 
   useEffect(() => {
     if (mascotaModo !== "asociar") return;
@@ -169,7 +163,7 @@ export default function RegistrarClienteMascotaPanel({
           enfermedad: petForm.enfermedad,
           medicacion: petForm.medicacion,
           datos_adicionales: petForm.datos_adicionales,
-          clinica_cabecera_id: petForm.clinica_cabecera_id || clinicaId,
+          clinica_cabecera_id: petForm.clinica_cabecera_id || null,
           clinica_ref_nombre: petForm.clinica_ref_nombre,
           clinica_ref_direccion: petForm.clinica_ref_direccion,
           clinica_ref_telefono: petForm.clinica_ref_telefono,

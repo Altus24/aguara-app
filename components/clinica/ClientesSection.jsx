@@ -17,7 +17,7 @@ import {
   secondaryBtnClass,
 } from "@/components/clinica/ui";
 import MascotaRegistroFields, {
-  emptyPetFormConCabecera,
+  EMPTY_PET_FORM,
   validateMascotaRegistroForm,
 } from "@/components/mascotas/MascotaRegistroFields";
 import {
@@ -162,7 +162,7 @@ export function NuevoClienteForm({ clinicaId, clinicaNombre, onCreated }) {
     notas: "",
   });
   const [mascotaModo, setMascotaModo] = useState("crear"); // ninguna | crear | asociar
-  const [petForm, setPetForm] = useState(() => emptyPetFormConCabecera(clinicaId));
+  const [petForm, setPetForm] = useState(() => ({ ...EMPTY_PET_FORM }));
   const [codigoIdentificador, setCodigoIdentificador] = useState("");
   const [mascotaPreview, setMascotaPreview] = useState(null);
   const [pacienteExistenteId, setPacienteExistenteId] = useState("");
@@ -172,12 +172,6 @@ export function NuevoClienteForm({ clinicaId, clinicaNombre, onCreated }) {
   const [error, setError] = useState("");
 
   const clinicasCabecera = useClinicaCabeceraOptions(clinicaId);
-
-  useEffect(() => {
-    setPetForm((f) =>
-      f.clinica_cabecera_id === clinicaId ? f : { ...f, clinica_cabecera_id: clinicaId || "" },
-    );
-  }, [clinicaId]);
 
   useEffect(() => {
     if (mascotaModo !== "asociar") return;
@@ -262,7 +256,7 @@ export function NuevoClienteForm({ clinicaId, clinicaNombre, onCreated }) {
           enfermedad: petForm.enfermedad,
           medicacion: petForm.medicacion,
           datos_adicionales: petForm.datos_adicionales,
-          clinica_cabecera_id: petForm.clinica_cabecera_id || clinicaId,
+          clinica_cabecera_id: petForm.clinica_cabecera_id || null,
           clinica_ref_nombre: petForm.clinica_ref_nombre,
           clinica_ref_direccion: petForm.clinica_ref_direccion,
           clinica_ref_telefono: petForm.clinica_ref_telefono,
@@ -475,18 +469,12 @@ function NuevaMascotaEnClienteForm({
   onCreated,
   onCancel,
 }) {
-  const [petForm, setPetForm] = useState(() => emptyPetFormConCabecera(clinicaId));
+  const [petForm, setPetForm] = useState(() => ({ ...EMPTY_PET_FORM }));
   const [chapitaCodigo, setChapitaCodigo] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
   const clinicasCabecera = useClinicaCabeceraOptions(clinicaId);
-
-  useEffect(() => {
-    setPetForm((f) =>
-      f.clinica_cabecera_id === clinicaId ? f : { ...f, clinica_cabecera_id: clinicaId || "" },
-    );
-  }, [clinicaId]);
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -519,7 +507,7 @@ function NuevaMascotaEnClienteForm({
         medicacion: petForm.medicacion,
         datos_adicionales: petForm.datos_adicionales,
         chapita_codigo: chapitaCodigo.trim() || null,
-        clinica_cabecera_id: petForm.clinica_cabecera_id || clinicaId,
+        clinica_cabecera_id: petForm.clinica_cabecera_id || null,
         clinica_ref_nombre: petForm.clinica_ref_nombre,
         clinica_ref_direccion: petForm.clinica_ref_direccion,
         clinica_ref_telefono: petForm.clinica_ref_telefono,

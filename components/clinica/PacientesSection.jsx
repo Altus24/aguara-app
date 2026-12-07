@@ -346,7 +346,7 @@ function NuevoPacienteForm({ clinicaId, clientes, onCreated, onClientCreated }) 
         datos_adicionales: form.datos_adicionales,
         foto_url: fotoUrl,
         chapita_codigo: form.chapita_codigo,
-        clinica_cabecera_id: form.clinica_cabecera_id || clinicaId,
+        clinica_cabecera_id: form.clinica_cabecera_id || null,
         clinica_ref_nombre: form.clinica_ref_nombre,
         clinica_ref_direccion: form.clinica_ref_direccion,
         clinica_ref_telefono: form.clinica_ref_telefono,

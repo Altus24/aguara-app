@@ -8,6 +8,9 @@ import {
   formatAccuracyLabel,
   getCurrentPositionHighAccuracy,
   getPreciseDevicePosition,
+  GPS_AUTO_SEND_MAX_ACCURACY_M,
+  GPS_LOW_ACCURACY_HINT_M,
+  isGpsAccuracyAcceptable,
 } from '@/lib/chapitas/deviceGeo';
 import {
   supabase,
@@ -114,6 +117,9 @@ function FichaMascota() {
   const [fetchError, setFetchError] = useState(false);
   const [gpsMsg, setGpsMsg] = useState('');
   const [gpsLoading, setGpsLoading] = useState(false);
+  const [gpsFix, setGpsFix] = useState(null);
+  const [gpsPhase, setGpsPhase] = useState('idle'); // idle | locating | ready | low | denied | error
+  const [gpsSent, setGpsSent] = useState(false);
 
   useEffect(() => {
     if (!mascota && chapitaId && canActivate) {
@@ -123,9 +129,8 @@ function FichaMascota() {
     }
   }, [mascota, chapitaId, canActivate]);
 
-  // Escaneo público en 2 pasos (sin romper la ficha si falla el GPS):
-  // 1) aviso inmediato (IP / sin coords)
-  // 2) getCurrentPosition high accuracy → 2ª alerta con coords + precisión en metros
+  // Escaneo: primero GPS (watchPosition). IP solo si rechazo/timeout sin fix.
+  // No auto-envía GPS malo (> ~80 m); deja que el usuario mejore o envíe a mano.
   useEffect(() => {
     if (!mascota?.id) return;
 
@@ -145,32 +150,72 @@ function FichaMascota() {
         keepalive: true,
       }).catch(() => null);
 
+    let cancelled = false;
+
     (async () => {
-      // Paso 1: registrar ya (ubicación por IP si aplica).
-      try {
+      if (typeof window !== 'undefined' && !window.isSecureContext) {
+        setGpsPhase('error');
+        setGpsMsg('La ubicación GPS requiere HTTPS.');
         await postEscaneo({ mascotaId: mascota.id });
-      } catch {
-        /* ignore */
+        return;
       }
 
-      // Paso 2: GPS preciso. HTTPS + permiso; rechazo/timeout no rompe la pantalla.
+      setGpsPhase('locating');
+      setGpsMsg('Buscando ubicación precisa… En iPhone activá “Ubicación precisa”.');
+
       try {
-        if (typeof window !== 'undefined' && !window.isSecureContext) {
-          return;
-        }
-        const coords = await getCurrentPositionHighAccuracy({ timeoutMs: 15000 });
-        await postEscaneo({
-          mascotaId: mascota.id,
-          coords: {
-            lat: coords.lat,
-            lon: coords.lon,
-            accuracy: coords.accuracy,
+        const coords = await getCurrentPositionHighAccuracy({
+          timeoutMs: 12000,
+          targetAccuracy: 35,
+          minWait: 2000,
+          onUpdate: (fix) => {
+            if (cancelled) return;
+            setGpsFix(fix);
+            const label = formatAccuracyLabel(fix.accuracy);
+            if (label) setGpsMsg(`Precisión actual: ${label}`);
           },
         });
+        if (cancelled) return;
+
+        setGpsFix(coords);
+        const label = formatAccuracyLabel(coords.accuracy);
+
+        if (isGpsAccuracyAcceptable(coords.accuracy, GPS_AUTO_SEND_MAX_ACCURACY_M)) {
+          await postEscaneo({
+            mascotaId: mascota.id,
+            coords: {
+              lat: coords.lat,
+              lon: coords.lon,
+              accuracy: coords.accuracy,
+            },
+          });
+          if (cancelled) return;
+          setGpsSent(true);
+          setGpsPhase('ready');
+          setGpsMsg(label ? `Ubicación enviada al tutor (${label}).` : 'Ubicación enviada al tutor.');
+          return;
+        }
+
+        setGpsPhase('low');
+        setGpsMsg(
+          label
+            ? `La ubicación no es muy precisa (${label}). ¿Podés salir un poco al aire libre?`
+            : 'La ubicación no es muy precisa. ¿Podés salir un poco al aire libre?',
+        );
       } catch {
-        /* permiso denegado / timeout / HTTP: se queda el aviso del paso 1 */
+        if (cancelled) return;
+        // Sin GPS: fallback IP (aviso aproximado al tutor).
+        setGpsPhase('denied');
+        setGpsMsg(
+          'No pudimos usar el GPS. Activá la ubicación (en iPhone: Ubicación precisa) o enviá a mano más abajo.',
+        );
+        await postEscaneo({ mascotaId: mascota.id });
       }
     })();
+
+    return () => {
+      cancelled = true;
+    };
   }, [mascota?.id]);
 
   useEffect(() => {
@@ -273,68 +318,122 @@ function FichaMascota() {
     null;
   const clinicaTelefono = clinicaCabecera?.telefono || mascota?.clinica_ref_telefono || null;
 
-  async function handleShareGps() {
-    setGpsMsg('');
+  async function postGpsEscaneo(pos) {
+    await fetch('/api/chapitas/escaneo', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        mascotaId: mascota.id,
+        coords: { lat: pos.lat, lon: pos.lon, accuracy: pos.accuracy },
+      }),
+      keepalive: true,
+    });
+  }
+
+  async function refreshGpsFix({ timeoutMs = 15000, targetAccuracy = 35 } = {}) {
     if (!navigator.geolocation) {
+      setGpsPhase('error');
       setGpsMsg('Tu navegador no permite compartir ubicación.');
-      return;
+      return null;
     }
     if (typeof window !== 'undefined' && !window.isSecureContext) {
+      setGpsPhase('error');
       setGpsMsg('La ubicación GPS requiere HTTPS (no funciona por HTTP).');
-      return;
+      return null;
     }
+
+    setGpsLoading(true);
+    setGpsPhase('locating');
+    setGpsMsg('Mejorando precisión… Salí al aire libre si podés.');
+
+    try {
+      const pos = await getPreciseDevicePosition({
+        timeoutMs,
+        targetAccuracy,
+        minWait: 2000,
+        onUpdate: (fix) => {
+          setGpsFix(fix);
+          const label = formatAccuracyLabel(fix.accuracy);
+          if (label) setGpsMsg(`Precisión actual: ${label}`);
+        },
+      });
+      setGpsFix(pos);
+      const label = formatAccuracyLabel(pos.accuracy);
+      const low =
+        pos.accuracy != null &&
+        Number.isFinite(pos.accuracy) &&
+        pos.accuracy > GPS_LOW_ACCURACY_HINT_M;
+      setGpsPhase(low ? 'low' : 'ready');
+      if (low) {
+        setGpsMsg(
+          label
+            ? `Mejor fix: ${label}. Todavía puede mejorar al aire libre.`
+            : 'Ubicación lista, pero la precisión es baja.',
+        );
+      } else {
+        setGpsMsg(label ? `Ubicación lista (${label}).` : 'Ubicación lista.');
+      }
+      return pos;
+    } catch {
+      setGpsPhase(gpsFix ? 'low' : 'error');
+      setGpsMsg(
+        'No pudimos mejorar el GPS. Activá ubicación precisa, dale permiso al navegador y, si podés, salí al aire libre.',
+      );
+      return null;
+    } finally {
+      setGpsLoading(false);
+    }
+  }
+
+  async function handleSendLocationToTutor({ openWhatsApp = false } = {}) {
+    setGpsMsg('');
+    let pos = gpsFix;
+    if (!pos || gpsPhase === 'locating') {
+      pos = await refreshGpsFix();
+    }
+    if (!pos) return;
+
     setGpsLoading(true);
     try {
-      const pos = await getPreciseDevicePosition({ timeoutMs: 15000 });
+      await postGpsEscaneo(pos);
+      setGpsSent(true);
       const accLabel = formatAccuracyLabel(pos.accuracy);
-      const text = accLabel
-        ? `Hola, encontré a ${mascota.nombre_mascota}. Mi ubicación (${accLabel}): ${pos.mapsUrl}`
-        : `Hola, encontré a ${mascota.nombre_mascota}. Mi ubicación: ${pos.mapsUrl}`;
-      setGpsLoading(false);
-      if (accLabel && pos.accuracy != null && pos.accuracy > 150) {
-        setGpsMsg(
-          `Ubicación lista (${accLabel}). Para más precisión salí al aire libre o esperá unos segundos y volvé a intentar.`,
-        );
-      } else if (accLabel) {
-        setGpsMsg(`Ubicación lista (${accLabel}).`);
-      }
-      // También actualiza el historial / alerta del tutor con esta fijación.
-      try {
-        await fetch('/api/chapitas/escaneo', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            mascotaId: mascota.id,
-            coords: { lat: pos.lat, lon: pos.lon, accuracy: pos.accuracy },
-          }),
-          keepalive: true,
-        });
-      } catch {
-        /* no bloquea el share */
-      }
-      if (whatsappPhone) {
-        window.open(
-          `https://wa.me/${whatsappPhone}?text=${encodeURIComponent(text)}`,
-          '_blank',
-          'noopener,noreferrer',
-        );
-        return;
-      }
-      if (navigator.share) {
-        try {
-          await navigator.share({ title: mascota.nombre_mascota, text, url: pos.mapsUrl });
-        } catch {
-          setGpsMsg(pos.mapsUrl);
-        }
-        return;
-      }
-      setGpsMsg(pos.mapsUrl);
-    } catch {
-      setGpsLoading(false);
-      setGpsMsg(
-        'No pudimos obtener la ubicación. Activá el GPS, dale permiso al navegador (y usá HTTPS) y, si podés, salí al aire libre.',
+      setGpsMsg(accLabel ? `Ubicación enviada al tutor (${accLabel}).` : 'Ubicación enviada al tutor.');
+      setGpsPhase(
+        pos.accuracy != null && pos.accuracy > GPS_LOW_ACCURACY_HINT_M ? 'low' : 'ready',
       );
+
+      if (openWhatsApp) {
+        const text = accLabel
+          ? `Hola, encontré a ${mascota.nombre_mascota}. Mi ubicación (${accLabel}): ${pos.mapsUrl}`
+          : `Hola, encontré a ${mascota.nombre_mascota}. Mi ubicación: ${pos.mapsUrl}`;
+        if (whatsappPhone) {
+          window.open(
+            `https://wa.me/${whatsappPhone}?text=${encodeURIComponent(text)}`,
+            '_blank',
+            'noopener,noreferrer',
+          );
+        } else if (navigator.share) {
+          try {
+            await navigator.share({ title: mascota.nombre_mascota, text, url: pos.mapsUrl });
+          } catch {
+            /* cancelado */
+          }
+        }
+      }
+    } catch {
+      setGpsMsg('No pudimos avisar al tutor. Reintentá en unos segundos.');
+    } finally {
+      setGpsLoading(false);
     }
+  }
+
+  async function handleImproveGps() {
+    await refreshGpsFix({ timeoutMs: 18000, targetAccuracy: 25 });
+  }
+
+  async function handleShareGps() {
+    await handleSendLocationToTutor({ openWhatsApp: true });
   }
 
   if (!chapitaId) {
@@ -531,25 +630,77 @@ function FichaMascota() {
                 </a>
               ) : null}
 
+              <div
+                className={`rounded-2xl border px-4 py-3 ${
+                  gpsPhase === 'low'
+                    ? 'border-amber-200 bg-amber-50'
+                    : gpsPhase === 'ready' || gpsSent
+                      ? 'border-emerald-200 bg-emerald-50'
+                      : 'border-stone-200 bg-stone-50'
+                }`}
+              >
+                <div className="flex items-start gap-2.5">
+                  <span className="mt-0.5 text-aguara-orange">
+                    <PinIcon className="size-5" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold text-aguara-ink">
+                      {gpsPhase === 'locating'
+                        ? 'Obteniendo ubicación…'
+                        : gpsFix
+                          ? `Precisión: ${formatAccuracyLabel(gpsFix.accuracy) || '—'}`
+                          : 'Ubicación GPS'}
+                    </p>
+                    <p className="mt-1 text-xs leading-5 text-stone-600">
+                      {gpsMsg ||
+                        'Activá la ubicación (en iPhone: Ubicación precisa). Mejor al aire libre.'}
+                    </p>
+                    {gpsFix?.mapsUrl ? (
+                      <a
+                        href={gpsFix.mapsUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="mt-2 inline-block text-xs font-medium text-aguara-orange hover:text-aguara-orange-deep"
+                      >
+                        Ver en Google Maps
+                      </a>
+                    ) : null}
+                  </div>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => handleSendLocationToTutor({ openWhatsApp: false })}
+                disabled={gpsLoading}
+                className="flex w-full items-center justify-center gap-2.5 rounded-full bg-aguara-orange px-5 py-3.5 text-base font-semibold text-white shadow-sm transition hover:bg-aguara-orange-deep disabled:opacity-60"
+              >
+                <PinIcon />
+                {gpsLoading
+                  ? 'Obteniendo GPS…'
+                  : gpsSent
+                    ? 'Reenviar ubicación al tutor'
+                    : 'Enviar ubicación al tutor'}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleImproveGps}
+                disabled={gpsLoading}
+                className="flex w-full items-center justify-center gap-2.5 rounded-full border border-stone-200 bg-white px-5 py-3.5 text-base font-semibold text-aguara-ink transition hover:bg-stone-50 disabled:opacity-60"
+              >
+                {gpsLoading ? 'Mejorando precisión…' : 'Mejorar precisión'}
+              </button>
+
               <button
                 type="button"
                 onClick={handleShareGps}
                 disabled={gpsLoading}
                 className="flex w-full items-center justify-center gap-2.5 rounded-full bg-stone-100 px-5 py-3.5 text-base font-semibold text-aguara-ink transition hover:bg-stone-200 disabled:opacity-60"
               >
-                <PinIcon />
-                {gpsLoading
-                  ? 'Obteniendo GPS… (hasta 15 s)'
-                  : 'Compartir mi Ubicación GPS'}
+                <WhatsAppIcon />
+                {gpsLoading ? 'Preparando WhatsApp…' : 'Enviar ubicación por WhatsApp'}
               </button>
-              {gpsMsg ? (
-                <p className="break-all text-center text-xs text-stone-500">{gpsMsg}</p>
-              ) : (
-                <p className="text-center text-xs text-stone-400">
-                  Probá por HTTPS en el celular, con permiso de ubicación y GPS activo (mejor al aire
-                  libre o cerca de una ventana).
-                </p>
-              )}
             </div>
           </div>
         </article>

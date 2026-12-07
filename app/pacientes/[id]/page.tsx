@@ -8,6 +8,7 @@ import { isSupabaseConfigured } from "@/lib/env";
 
 export const metadata: Metadata = {
   title: "Ficha clínica",
+  robots: { index: false, follow: false },
 };
 
 export default function PacientePage({ params }: { params: Promise<{ id: string }> }) {

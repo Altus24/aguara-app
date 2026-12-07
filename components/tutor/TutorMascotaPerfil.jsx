@@ -761,9 +761,7 @@ export default function TutorMascotaPerfil() {
                     onChange={(e) => handleClinicaSelectChange(e.target.value)}
                     className={fieldClass}
                   >
-                    {!clinicaCabeceraId && !clinicaRefNombre.trim() ? (
-                      <option value="">Elegí una clínica</option>
-                    ) : null}
+                    <option value="">Sin clínica de cabecera</option>
                     <option value={CLINICA_AGREGAR_VALUE}>Agregar clínica</option>
                     {clinicas.map((c) => (
                       <option key={c.id} value={c.id}>

@@ -2,9 +2,11 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 
 import TutorMascotaPerfil from "@/components/tutor/TutorMascotaPerfil";
+import { NOINDEX_ROBOTS } from "@/lib/seo";
 
 export const metadata: Metadata = {
   title: "Mi mascota",
+  robots: NOINDEX_ROBOTS,
 };
 
 export const instant = false;

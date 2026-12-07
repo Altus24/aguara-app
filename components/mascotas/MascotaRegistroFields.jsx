@@ -87,28 +87,21 @@ export default function MascotaRegistroFields({
   const cabeceraEnLista = clinicasValidas.some(
     (c) => String(c.id) === String(form.clinica_cabecera_id || ""),
   );
-  // Si el id guardado apunta a una clínica borrada, no lo mostramos como valor fantasma.
+  // Vacío = “Sin clínica de cabecera”. Si el id apunta a una borrada, no lo mostramos fantasma.
   const clinicaSelectValue = cabeceraEnLista
     ? form.clinica_cabecera_id
     : tieneClinicaRef
       ? CLINICA_AGREGAR_VALUE
-      : clinicasValidas.length === 1
-        ? clinicasValidas[0].id
-        : "";
+      : "";
 
-  // Alta desde clínica: default = primera opción (clínica actual) si falta o es huérfana.
+  // Si el id guardado ya no está en la lista, limpiamos (queda “Sin clínica de cabecera”).
+  // No forzamos la primera clínica: vacío es una opción válida.
   useEffect(() => {
     if (!Array.isArray(clinicas)) return;
     if (tieneClinicaRef) return;
-    if (!clinicasValidas.length) {
-      if (form.clinica_cabecera_id) onChange("clinica_cabecera_id", "");
-      return;
-    }
+    if (!form.clinica_cabecera_id) return;
     if (cabeceraEnLista) return;
-    const preferred = clinicasValidas[0]?.id;
-    if (!preferred) return;
-    if (String(form.clinica_cabecera_id || "") === String(preferred)) return;
-    onChange("clinica_cabecera_id", preferred);
+    onChange("clinica_cabecera_id", "");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clinicasValidas.map((c) => c.id).join("|"), form.clinica_cabecera_id, tieneClinicaRef]);
 
@@ -130,12 +123,11 @@ export default function MascotaRegistroFields({
     }
     setShowClinicaRefModal(false);
     set("clinica_cabecera_id", value);
-    if (value) {
-      set("clinica_ref_nombre", "");
-      set("clinica_ref_direccion", "");
-      set("clinica_ref_telefono", "");
-      setClinicaRefMsg("");
-    }
+    // Lista o “Sin clínica de cabecera”: limpia la clínica de referencia manual.
+    set("clinica_ref_nombre", "");
+    set("clinica_ref_direccion", "");
+    set("clinica_ref_telefono", "");
+    setClinicaRefMsg("");
   }
 
   async function handleGuardarClinicaRef() {
@@ -366,8 +358,8 @@ export default function MascotaRegistroFields({
           <span className="font-normal text-stone-500">(opcional)</span>
         </p>
         <p className="text-xs text-stone-500">
-          Por defecto queda la clínica donde estás registrando. También podés usar “Agregar
-          clínica” para una de referencia.
+          Podés dejarla sin clínica de cabecera, elegir una de la lista o usar “Agregar clínica”
+          para una de referencia.
         </p>
 
         <div>
@@ -383,7 +375,7 @@ export default function MascotaRegistroFields({
             onChange={(e) => handleClinicaSelectChange(e.target.value)}
             className={fieldClass}
           >
-            {!clinicaSelectValue ? <option value="">Elegí una clínica</option> : null}
+            <option value="">Sin clínica de cabecera</option>
             {clinicasValidas.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.nombre}

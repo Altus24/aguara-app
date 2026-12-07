@@ -10,6 +10,7 @@ import { isSupabaseConfigured } from "@/lib/env";
 
 export const metadata: Metadata = {
   title: "Pacientes",
+  robots: { index: false, follow: false },
 };
 
 export default function PacientesPage({

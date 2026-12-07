@@ -2,9 +2,11 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 
 import UnifiedRegistro from "@/components/auth/UnifiedRegistro";
+import { NOINDEX_ROBOTS } from "@/lib/seo";
 
 export const metadata: Metadata = {
   title: "Crear cuenta",
+  robots: NOINDEX_ROBOTS,
 };
 
 export default function RegistroPage() {

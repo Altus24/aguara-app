@@ -9,8 +9,10 @@ import { SetupRequired } from "@/components/patients/states";
 import { isSupabaseConfigured } from "@/lib/env";
 
 export const metadata: Metadata = {
-  title: "Registrar mascota",
-  description: "Formulario en blanco del QR para registrar mascota y tutor en Aguará App.",
+  title: "Registrar mascota con identificador QR",
+  description:
+    "Formulario para registrar mascota y tutor con el Identificador QR Aguará. Activá el perfil digital del collar en minutos.",
+  robots: { index: true, follow: true },
 };
 
 export const instant = false;
