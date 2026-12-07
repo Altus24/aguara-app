@@ -15,6 +15,7 @@ import {
   IconUsers,
 } from "@/components/clinica/v3/icons";
 import "@/components/clinica/v3/clinica-v3.css";
+import EscaneoMapa from "@/components/tutor/EscaneoMapa";
 import DashboardSectionV3 from "@/components/tutor/v3/DashboardSectionV3";
 import { useBindPanelView, usePanelView } from "@/context/PanelViewContext";
 import { useTutorAuth } from "@/context/TutorAuthContext";
@@ -22,6 +23,7 @@ import { panelShellClassName } from "@/lib/chapitas/panelViewPrefs";
 import { usePanelShellMode } from "@/lib/chapitas/usePanelShellMode";
 import {
   actualizarTutor,
+  getEscaneoById,
   listarMascotasTutorCompletas,
   listarNotificacionesTutor,
   listarSolicitudesCompartirTutor,
@@ -120,6 +122,10 @@ export default function TutorPanelV3() {
   const [notifMensaje, setNotifMensaje] = useState("");
   const [notifCita, setNotifCita] = useState(null);
   const [notifEscaneo, setNotifEscaneo] = useState(null);
+  const [escaneoDetalle, setEscaneoDetalle] = useState(null);
+  const [showEscaneoMapa, setShowEscaneoMapa] = useState(false);
+  /** Si el tutor cerró el banner a mano, no lo reabrimos en el poll hasta nuevo escaneo. */
+  const [escaneoDismissedId, setEscaneoDismissedId] = useState(null);
   const [perfilAlertDismissed, setPerfilAlertDismissed] = useState(false);
   const [agendaPrefill, setAgendaPrefill] = useState(null);
 
@@ -151,16 +157,45 @@ export default function TutorPanelV3() {
 
     const sacar = searchParams.get("sacar") === "1";
     const mascota = searchParams.get("mascota");
+    const escaneoFlag = searchParams.get("escaneo") === "1";
+
+    if (escaneoFlag) {
+      selectTab("mascotas");
+      setShowEscaneoMapa(true);
+    }
+
     if (sacar || mascota) {
       setAgendaPrefill({
         openForm: sacar,
         mascotaId: mascota || null,
       });
       if (sacar) selectTab("agenda");
+    }
+
+    if (sacar || mascota || escaneoFlag || NAV_IDS.has(mapped)) {
       router.replace("/tutor", { scroll: false });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams]);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      if (!notifEscaneo?.escaneo_id) {
+        setEscaneoDetalle(null);
+        return;
+      }
+      try {
+        const row = await getEscaneoById(notifEscaneo.escaneo_id);
+        if (!cancelled) setEscaneoDetalle(row);
+      } catch {
+        if (!cancelled) setEscaneoDetalle(null);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [notifEscaneo?.escaneo_id]);
 
   async function loadAlerts() {
     if (!tutor?.id) return;
@@ -180,7 +215,14 @@ export default function TutorPanelV3() {
       const citaNotif = notifs.find((n) => TIPOS_CITA_NOTIF.has(n.tipo)) || null;
       setNotifCita(citaNotif);
       const escaneoNotif = notifs.find((n) => TIPOS_ESCANEO_NOTIF.has(n.tipo)) || null;
-      setNotifEscaneo(escaneoNotif);
+      if (escaneoNotif && escaneoNotif.id === escaneoDismissedId) {
+        setNotifEscaneo(null);
+      } else {
+        setNotifEscaneo(escaneoNotif);
+        if (escaneoNotif?.id && escaneoNotif.id !== escaneoDismissedId) {
+          setEscaneoDismissedId(null);
+        }
+      }
       const perfilNotifs = notifs.filter(
         (n) => !TIPOS_CITA_NOTIF.has(n.tipo) && !TIPOS_ESCANEO_NOTIF.has(n.tipo),
       );
@@ -247,19 +289,29 @@ export default function TutorPanelV3() {
             <div className="min-w-0 flex-1">
               <p className="text-sm font-semibold text-emerald-950">{notifEscaneo.titulo}</p>
               <p className="mt-1 text-sm text-emerald-900/80">{notifEscaneo.mensaje}</p>
+              <p className="mt-2 text-xs font-medium text-emerald-800/70">
+                Este aviso permanece abierto hasta que lo cierres.
+              </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
+              {(notifEscaneo.maps_url ||
+                escaneoDetalle?.maps_url ||
+                escaneoDetalle?.latitud != null) && (
+                <button
+                  type="button"
+                  className="rounded-lg border border-emerald-300 bg-white px-4 py-2 text-sm font-medium text-emerald-900 hover:bg-emerald-100/70"
+                  onClick={() => setShowEscaneoMapa((v) => !v)}
+                >
+                  {showEscaneoMapa ? "Ocultar mapa" : "Ver mapa"}
+                </button>
+              )}
               <button
                 type="button"
                 className="rounded-lg bg-[#f37021] px-4 py-2 text-sm font-medium text-white hover:bg-[#d85a12]"
-                onClick={async () => {
+                onClick={() => {
+                  // No marca como leída ni cierra: el tutor sigue viendo el aviso.
                   selectTab("mascotas");
-                  try {
-                    await marcarNotificacionesTutorLeidas(tutor.id, { soloTiposEscaneo: true });
-                    setNotifEscaneo(null);
-                  } catch {
-                    /* ignore */
-                  }
+                  setShowEscaneoMapa(true);
                 }}
               >
                 Ver mis mascotas
@@ -267,17 +319,39 @@ export default function TutorPanelV3() {
               <NotifCloseButton
                 onClick={async () => {
                   try {
-                    if (notifEscaneo.id) await marcarNotificacionTutorLeida(notifEscaneo.id);
-                    else
-                      await marcarNotificacionesTutorLeidas(tutor.id, { soloTiposEscaneo: true });
+                    if (notifEscaneo.id) {
+                      setEscaneoDismissedId(notifEscaneo.id);
+                      await marcarNotificacionTutorLeida(notifEscaneo.id);
+                    } else {
+                      await marcarNotificacionesTutorLeidas(tutor.id, {
+                        soloTiposEscaneo: true,
+                      });
+                    }
                     setNotifEscaneo(null);
+                    setShowEscaneoMapa(false);
                   } catch {
                     setNotifEscaneo(null);
+                    setShowEscaneoMapa(false);
                   }
                 }}
               />
             </div>
           </div>
+          {showEscaneoMapa ? (
+            <div className="mt-3">
+              <EscaneoMapa
+                lat={escaneoDetalle?.latitud}
+                lon={escaneoDetalle?.longitud}
+                mapsUrl={
+                  escaneoDetalle?.maps_url || notifEscaneo.maps_url || null
+                }
+                label={
+                  escaneoDetalle?.ubicacion_label ||
+                  "Ubicación del escaneo del QR"
+                }
+              />
+            </div>
+          ) : null}
         </div>
       ) : null}
 

@@ -212,14 +212,9 @@ export default function TutorPanel() {
               <button
                 type="button"
                 className="rounded-full bg-aguara-orange px-4 py-2 text-sm font-medium text-white"
-                onClick={async () => {
+                onClick={() => {
+                  // No cierra ni marca como leída: el aviso queda hasta que el tutor lo cierre.
                   selectTab("mascotas");
-                  try {
-                    await marcarNotificacionesTutorLeidas(tutor.id, { soloTiposEscaneo: true });
-                    setNotifEscaneo(null);
-                  } catch {
-                    /* ignore */
-                  }
                 }}
               >
                 Ver mis mascotas

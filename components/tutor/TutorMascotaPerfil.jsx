@@ -18,6 +18,7 @@ import {
   chapitaDisponibleParaActivar,
   vincularChapitaAMascotaDigital,
 } from "@/lib/chapitas/mascotasTutor";
+import EscaneosMascotaSection from "@/components/tutor/EscaneosMascotaSection";
 import {
   actualizarDesparasitacionTutor,
   actualizarVacunaTutor,
@@ -1042,6 +1043,10 @@ export default function TutorMascotaPerfil() {
           </ul>
         ) : null}
       </section>
+
+      <div className="mb-5">
+        <EscaneosMascotaSection mascotaId={perfil.chapitaId || chapitaId} />
+      </div>
 
       <div className={`${cardClass} !p-0 overflow-hidden`}>
         <div
