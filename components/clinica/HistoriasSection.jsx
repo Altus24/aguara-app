@@ -10,6 +10,7 @@ import {
   primaryBtnClass,
   secondaryBtnClass,
 } from "@/components/clinica/ui";
+import ClienteSearchField from "@/components/clinica/ClienteSearchField";
 import RegistrarClienteMascotaPanel from "@/components/clinica/RegistrarClienteMascotaPanel";
 import useClinicaCabeceraOptions from "@/components/clinica/useClinicaCabeceraOptions";
 import { V3Badge, v3PrimaryBtn, v3SecondaryBtn } from "@/components/clinica/v3/ui";
@@ -509,12 +510,19 @@ export function ConsultaForm({
           firmaImagen: vet.firma_digital,
           clinicaId,
         });
+        const docs = [];
+        if (formatHcMedicacionLines(saved.medicacion).length > 0) docs.push("receta");
+        if (
+          Boolean(saved.agregar_pedido_estudio) &&
+          Boolean(String(saved.pedido_estudio_texto || "").trim())
+        ) {
+          docs.push("pedido");
+        }
         meta = {
           finalizada: true,
-          abrirReceta: formatHcMedicacionLines(saved.medicacion).length > 0,
-          abrirPedido:
-            Boolean(saved.agregar_pedido_estudio) &&
-            Boolean(String(saved.pedido_estudio_texto || "").trim()),
+          abrirReceta: docs.includes("receta"),
+          abrirPedido: docs.includes("pedido"),
+          abrirDocs: docs,
         };
       }
       await onSaved?.(saved, meta);
@@ -551,14 +559,13 @@ export function ConsultaForm({
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-2">
           <Field label="Cliente" id="hc-cliente">
-            <select
+            <ClienteSearchField
               id="hc-cliente"
+              clientes={clientesOpts}
+              value={clienteId}
               required={!showNuevoCliente}
               disabled={Boolean(initial?.id) || lockPaciente || showNuevoCliente}
-              className={fieldClass}
-              value={clienteId}
-              onChange={(e) => {
-                const next = e.target.value;
+              onChange={(next) => {
                 setClienteId(next);
                 setShowNuevaMascota(false);
                 setShowNuevoCliente(false);
@@ -571,15 +578,7 @@ export function ConsultaForm({
                   return { ...f, paciente_id: sigueValido ? f.paciente_id : "" };
                 });
               }}
-            >
-              <option value="">Seleccionar cliente…</option>
-              {clientesOpts.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.nombre_completo}
-                  {c.telefono ? ` · ${c.telefono}` : ""}
-                </option>
-              ))}
-            </select>
+            />
           </Field>
           {!initial?.id && !lockPaciente ? (
             <button
@@ -1065,11 +1064,33 @@ export function DetalleConsulta({
   const [pedidoError, setPedidoError] = useState("");
   const [pedidoClinica, setPedidoClinica] = useState(null);
   const [pedidoCliente, setPedidoCliente] = useState(null);
-  /** null | "receta" | "pedido" — abre documento tras finalizar desde el form */
-  const [postFinalizeDoc, setPostFinalizeDoc] = useState(null);
+  /** Cola de documentos a abrir tras finalizar: "receta" | "pedido" */
+  const [docQueue, setDocQueue] = useState([]);
+  /** Docs a persistir automáticamente al abrir el modal (post-finalizar). */
+  const [autoSaveDocs, setAutoSaveDocs] = useState([]);
+  const docGateRef = useRef(false);
+  /** Evita doble upload por remount / Strict Mode: keys `${consultaId}:receta|pedido`. */
+  const autoSaveLockRef = useRef(new Set());
   const archivoInputRef = useRef(null);
   const recetaRef = useRef(null);
   const pedidoRef = useRef(null);
+
+  function enqueueDocs(docs) {
+    const list = Array.isArray(docs) ? docs.filter(Boolean) : docs ? [docs] : [];
+    if (!list.length) return;
+    setDocQueue((prev) => [...prev, ...list.filter((d) => !prev.includes(d))]);
+    setAutoSaveDocs((prev) => [...prev, ...list.filter((d) => !prev.includes(d))]);
+  }
+
+  function cerrarRecetaModal() {
+    setRecetaOpen(false);
+    setRecetaError("");
+  }
+
+  function cerrarPedidoModal() {
+    setPedidoOpen(false);
+    setPedidoError("");
+  }
 
   function nombreArchivoDocumento(prefijo) {
     const mascotaNombre = (paciente?.nombre || consulta?.clinica_pacientes?.nombre || "paciente")
@@ -1095,6 +1116,33 @@ export function DetalleConsulta({
     link.download = filename;
     link.click();
     URL.revokeObjectURL(objectUrl);
+  }
+
+  async function waitForDocumentoReady(ref, { timeoutMs = 5000 } = {}) {
+    const start = Date.now();
+    while (!ref.current) {
+      if (Date.now() - start > timeoutMs) {
+        throw new Error("El documento no está listo para exportar.");
+      }
+      await new Promise((r) => requestAnimationFrame(r));
+    }
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const imgs = Array.from(ref.current.querySelectorAll("img"));
+    await Promise.all(
+      imgs.map((img) =>
+        img.complete
+          ? Promise.resolve()
+          : new Promise((resolve) => {
+              img.addEventListener("load", resolve, { once: true });
+              img.addEventListener("error", resolve, { once: true });
+            }),
+      ),
+    );
+    await new Promise((r) => setTimeout(r, 80));
+  }
+
+  function markAutoSaveDone(kind) {
+    setAutoSaveDocs((prev) => prev.filter((d) => d !== kind));
   }
 
   async function loadArchivosConsulta(pacienteId, consultaKey) {
@@ -1157,7 +1205,7 @@ export function DetalleConsulta({
     setRecetaError("");
     if (!formatHcMedicacionLines(consulta.medicacion).length) {
       setRecetaError("La historia no tiene medicación para armar la receta.");
-      return;
+      return false;
     }
     setRecetaBusy("abrir");
     try {
@@ -1169,8 +1217,10 @@ export function DetalleConsulta({
       setRecetaClinica(clinicaData);
       setRecetaCliente(clienteData);
       setRecetaOpen(true);
+      return true;
     } catch (err) {
       setRecetaError(err instanceof Error ? err.message : "No se pudo preparar la receta.");
+      return false;
     } finally {
       setRecetaBusy("");
     }
@@ -1180,6 +1230,7 @@ export function DetalleConsulta({
     setRecetaBusy("descargar");
     setRecetaError("");
     try {
+      await waitForDocumentoReady(recetaRef);
       const file = await exportRecetaJpeg(recetaRef.current, nombreArchivoReceta());
       descargarBlobLocal(file, file.name);
     } catch (err) {
@@ -1189,11 +1240,16 @@ export function DetalleConsulta({
     }
   }
 
-  async function guardarRecetaJpeg() {
-    if (!(await confirmGuardar("la receta"))) return;
+  async function persistirRecetaJpeg({ skipConfirm = false, closeOnSuccess = true } = {}) {
+    if (!paciente?.id || !consulta?.id) {
+      setRecetaError("No hay paciente vinculado para guardar la receta.");
+      return false;
+    }
+    if (!skipConfirm && !(await confirmGuardar("la receta"))) return false;
     setRecetaBusy("guardar");
     setRecetaError("");
     try {
+      await waitForDocumentoReady(recetaRef);
       const file = await exportRecetaJpeg(recetaRef.current, nombreArchivoReceta());
       await crearArchivosDesdeFiles(clinicaId, {
         paciente_id: paciente.id,
@@ -1202,20 +1258,26 @@ export function DetalleConsulta({
         files: [file],
       });
       await loadArchivosConsulta(paciente.id, consulta.id);
-      setRecetaOpen(false);
-      setFichaMsg("Receta guardada al final de la historia clínica.");
+      if (closeOnSuccess) cerrarRecetaModal();
+      setFichaMsg("Receta guardada en el perfil de la mascota.");
+      return true;
     } catch (err) {
       setRecetaError(err instanceof Error ? err.message : "No se pudo guardar la receta.");
+      return false;
     } finally {
       setRecetaBusy("");
     }
+  }
+
+  async function guardarRecetaJpeg() {
+    await persistirRecetaJpeg();
   }
 
   async function abrirPedidoEstudio() {
     setPedidoError("");
     if (!String(consulta.pedido_estudio_texto || "").trim()) {
       setPedidoError("La historia no tiene texto de pedido de estudio.");
-      return;
+      return false;
     }
     setPedidoBusy("abrir");
     try {
@@ -1227,10 +1289,12 @@ export function DetalleConsulta({
       setPedidoClinica(clinicaData);
       setPedidoCliente(clienteData);
       setPedidoOpen(true);
+      return true;
     } catch (err) {
       setPedidoError(
         err instanceof Error ? err.message : "No se pudo preparar el pedido de estudio.",
       );
+      return false;
     } finally {
       setPedidoBusy("");
     }
@@ -1240,6 +1304,7 @@ export function DetalleConsulta({
     setPedidoBusy("descargar");
     setPedidoError("");
     try {
+      await waitForDocumentoReady(pedidoRef);
       const file = await exportRecetaJpeg(pedidoRef.current, nombreArchivoPedido());
       descargarBlobLocal(file, file.name);
     } catch (err) {
@@ -1251,11 +1316,16 @@ export function DetalleConsulta({
     }
   }
 
-  async function guardarPedidoJpeg() {
-    if (!(await confirmGuardar("el pedido de estudio"))) return;
+  async function persistirPedidoJpeg({ skipConfirm = false, closeOnSuccess = true } = {}) {
+    if (!paciente?.id || !consulta?.id) {
+      setPedidoError("No hay paciente vinculado para guardar el pedido de estudio.");
+      return false;
+    }
+    if (!skipConfirm && !(await confirmGuardar("el pedido de estudio"))) return false;
     setPedidoBusy("guardar");
     setPedidoError("");
     try {
+      await waitForDocumentoReady(pedidoRef);
       const file = await exportRecetaJpeg(pedidoRef.current, nombreArchivoPedido());
       await crearArchivosDesdeFiles(clinicaId, {
         paciente_id: paciente.id,
@@ -1264,15 +1334,21 @@ export function DetalleConsulta({
         files: [file],
       });
       await loadArchivosConsulta(paciente.id, consulta.id);
-      setPedidoOpen(false);
-      setFichaMsg("Pedido de estudio guardado al final de la historia clínica.");
+      if (closeOnSuccess) cerrarPedidoModal();
+      setFichaMsg("Pedido de estudio guardado en el perfil de la mascota.");
+      return true;
     } catch (err) {
       setPedidoError(
         err instanceof Error ? err.message : "No se pudo guardar el pedido de estudio.",
       );
+      return false;
     } finally {
       setPedidoBusy("");
     }
+  }
+
+  async function guardarPedidoJpeg() {
+    await persistirPedidoJpeg();
   }
 
   useEffect(() => {
@@ -1281,20 +1357,75 @@ export function DetalleConsulta({
   }, [consultaId, clinicaId]);
 
   useEffect(() => {
-    if (autoOpenDoc === "receta" || autoOpenDoc === "pedido") {
-      setPostFinalizeDoc(autoOpenDoc);
-      onAutoOpenDocConsumed?.();
-    }
+    if (!autoOpenDoc) return;
+    if (Array.isArray(autoOpenDoc)) enqueueDocs(autoOpenDoc);
+    else if (autoOpenDoc === "receta" || autoOpenDoc === "pedido") enqueueDocs([autoOpenDoc]);
+    onAutoOpenDocConsumed?.();
   }, [autoOpenDoc, onAutoOpenDocConsumed]);
 
   useEffect(() => {
-    if (!postFinalizeDoc || editing || loading || !consulta?.cerrada) return;
-    const next = postFinalizeDoc;
-    setPostFinalizeDoc(null);
-    if (next === "receta") void abrirReceta();
-    else if (next === "pedido") void abrirPedidoEstudio();
+    if (recetaOpen || pedidoOpen) {
+      docGateRef.current = false;
+      return;
+    }
+    if (docGateRef.current) return;
+    if (!docQueue.length || editing || loading || !consulta?.cerrada) return;
+
+    docGateRef.current = true;
+    const next = docQueue[0];
+    setDocQueue((q) => q.slice(1));
+    void (async () => {
+      const opened =
+        next === "receta"
+          ? await abrirReceta()
+          : next === "pedido"
+            ? await abrirPedidoEstudio()
+            : false;
+      if (!opened) {
+        docGateRef.current = false;
+        markAutoSaveDone(next);
+      }
+    })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [postFinalizeDoc, editing, loading, consulta?.id, consulta?.cerrada]);
+  }, [
+    docQueue,
+    editing,
+    loading,
+    consulta?.id,
+    consulta?.cerrada,
+    recetaOpen,
+    pedidoOpen,
+  ]);
+
+  useEffect(() => {
+    if (!recetaOpen || !consulta?.id || !autoSaveDocs.includes("receta")) return;
+    const lockKey = `${consulta.id}:receta`;
+    if (autoSaveLockRef.current.has(lockKey)) return;
+    autoSaveLockRef.current.add(lockKey);
+    void (async () => {
+      try {
+        await persistirRecetaJpeg({ skipConfirm: true, closeOnSuccess: false });
+      } finally {
+        markAutoSaveDone("receta");
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recetaOpen, autoSaveDocs, consulta?.id]);
+
+  useEffect(() => {
+    if (!pedidoOpen || !consulta?.id || !autoSaveDocs.includes("pedido")) return;
+    const lockKey = `${consulta.id}:pedido`;
+    if (autoSaveLockRef.current.has(lockKey)) return;
+    autoSaveLockRef.current.add(lockKey);
+    void (async () => {
+      try {
+        await persistirPedidoJpeg({ skipConfirm: true, closeOnSuccess: false });
+      } finally {
+        markAutoSaveDone("pedido");
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pedidoOpen, autoSaveDocs, consulta?.id]);
 
   if (loading) return <p className="text-sm text-stone-500">Cargando consulta…</p>;
   if (error) return <p className="text-sm text-red-700">{error}</p>;
@@ -1312,8 +1443,14 @@ export function DetalleConsulta({
           setEditing(false);
           await load();
           await onChanged();
-          if (meta?.abrirReceta) setPostFinalizeDoc("receta");
-          else if (meta?.abrirPedido) setPostFinalizeDoc("pedido");
+          const docs =
+            Array.isArray(meta?.abrirDocs) && meta.abrirDocs.length
+              ? meta.abrirDocs
+              : [
+                  meta?.abrirReceta ? "receta" : null,
+                  meta?.abrirPedido ? "pedido" : null,
+                ].filter(Boolean);
+          if (docs.length) enqueueDocs(docs);
           else if (meta?.finalizada) {
             setFichaMsg(
               "Consulta firmada. Podés generar la receta o el pedido de estudio abajo.",
@@ -1925,7 +2062,8 @@ export function DetalleConsulta({
                 >
                   {recetaBusy === "abrir" ? "Preparando…" : "Crear receta"}
                 </button>
-                {consulta.agregar_pedido_estudio ? (
+                {consulta.agregar_pedido_estudio &&
+                String(consulta.pedido_estudio_texto || "").trim() ? (
                   <button
                     type="button"
                     className={v3SecondaryBtn}
@@ -2044,10 +2182,7 @@ export function DetalleConsulta({
                   type="button"
                   className={v3SecondaryBtn}
                   disabled={Boolean(recetaBusy)}
-                  onClick={() => {
-                    setRecetaOpen(false);
-                    setRecetaError("");
-                  }}
+                  onClick={cerrarRecetaModal}
                 >
                   Cancelar
                 </button>
@@ -2114,10 +2249,7 @@ export function DetalleConsulta({
                   type="button"
                   className={v3SecondaryBtn}
                   disabled={Boolean(pedidoBusy)}
-                  onClick={() => {
-                    setPedidoOpen(false);
-                    setPedidoError("");
-                  }}
+                  onClick={cerrarPedidoModal}
                 >
                   Cancelar
                 </button>

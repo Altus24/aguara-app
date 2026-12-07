@@ -1,19 +1,11 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import PushEnableControl from "@/components/chapitas/PushEnableControl";
-import AgendaSection from "@/components/clinica/AgendaSection";
-import ConfigSection from "@/components/clinica/ConfigSection";
-import TutoresDirectorySection from "@/components/clinica/TutoresDirectorySection";
 import { ClinicaLogoMark } from "@/components/clinica/ui";
-import ClientesSectionV3 from "@/components/clinica/v3/ClientesSectionV3";
-import DashboardSectionV3 from "@/components/clinica/v3/DashboardSectionV3";
-import HistorialesSectionV3 from "@/components/clinica/v3/HistorialesSectionV3";
-import InventarioSectionV3 from "@/components/clinica/v3/InventarioSectionV3";
-import MascotasSectionV3 from "@/components/clinica/v3/MascotasSectionV3";
-import PagosSectionV3 from "@/components/clinica/v3/PagosSectionV3";
 import {
   IconBox,
   IconCalendar,
@@ -43,6 +35,44 @@ import {
 } from "@/lib/chapitas/clinicaRegistro";
 import { panelShellClassName } from "@/lib/chapitas/panelViewPrefs";
 import { usePanelShellMode } from "@/lib/chapitas/usePanelShellMode";
+
+function SectionLoading() {
+  return <p className="p-4 text-sm text-slate-500">Cargando…</p>;
+}
+
+const DashboardSectionV3 = dynamic(
+  () => import("@/components/clinica/v3/DashboardSectionV3"),
+  { loading: SectionLoading },
+);
+const TutoresDirectorySection = dynamic(
+  () => import("@/components/clinica/TutoresDirectorySection"),
+  { loading: SectionLoading },
+);
+const MascotasSectionV3 = dynamic(
+  () => import("@/components/clinica/v3/MascotasSectionV3"),
+  { loading: SectionLoading },
+);
+const AgendaSection = dynamic(() => import("@/components/clinica/AgendaSection"), {
+  loading: SectionLoading,
+});
+const HistorialesSectionV3 = dynamic(
+  () => import("@/components/clinica/v3/HistorialesSectionV3"),
+  { loading: SectionLoading },
+);
+const ClientesSectionV3 = dynamic(
+  () => import("@/components/clinica/v3/ClientesSectionV3"),
+  { loading: SectionLoading },
+);
+const PagosSectionV3 = dynamic(() => import("@/components/clinica/v3/PagosSectionV3"), {
+  loading: SectionLoading,
+});
+const InventarioSectionV3 = dynamic(
+  () => import("@/components/clinica/v3/InventarioSectionV3"),
+  { loading: SectionLoading },
+);
+const ConfigSection = dynamic(() => import("@/components/clinica/ConfigSection"), {
+  loading: SectionLoading,
+});
 
 const NAV = [
   { id: "dashboard", label: "Dashboard", icon: IconGrid },

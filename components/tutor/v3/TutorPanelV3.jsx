@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
@@ -14,13 +15,6 @@ import {
   IconUsers,
 } from "@/components/clinica/v3/icons";
 import "@/components/clinica/v3/clinica-v3.css";
-import AgendaSection from "@/components/tutor/AgendaSection";
-import HistorialSection from "@/components/tutor/HistorialSection";
-import MascotasSection from "@/components/tutor/MascotasSection";
-import PerfilSection from "@/components/tutor/PerfilSection";
-import PermisosSection from "@/components/tutor/PermisosSection";
-import RecordatoriosSection from "@/components/tutor/RecordatoriosSection";
-import DashboardSectionV3 from "@/components/tutor/v3/DashboardSectionV3";
 import { useBindPanelView, usePanelView } from "@/context/PanelViewContext";
 import { useTutorAuth } from "@/context/TutorAuthContext";
 import { panelShellClassName } from "@/lib/chapitas/panelViewPrefs";
@@ -34,6 +28,34 @@ import {
   marcarNotificacionTutorLeida,
   marcarNotificacionesTutorLeidas,
 } from "@/lib/chapitas/tutorPortal";
+
+function SectionLoading() {
+  return <p className="text-sm text-stone-500">Cargando…</p>;
+}
+
+const DashboardSectionV3 = dynamic(
+  () => import("@/components/tutor/v3/DashboardSectionV3"),
+  { loading: SectionLoading },
+);
+const AgendaSection = dynamic(() => import("@/components/tutor/AgendaSection"), {
+  loading: SectionLoading,
+});
+const HistorialSection = dynamic(() => import("@/components/tutor/HistorialSection"), {
+  loading: SectionLoading,
+});
+const MascotasSection = dynamic(() => import("@/components/tutor/MascotasSection"), {
+  loading: SectionLoading,
+});
+const PerfilSection = dynamic(() => import("@/components/tutor/PerfilSection"), {
+  loading: SectionLoading,
+});
+const PermisosSection = dynamic(() => import("@/components/tutor/PermisosSection"), {
+  loading: SectionLoading,
+});
+const RecordatoriosSection = dynamic(
+  () => import("@/components/tutor/RecordatoriosSection"),
+  { loading: SectionLoading },
+);
 
 function NotifCloseButton({ onClick }) {
   return (

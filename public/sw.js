@@ -1,5 +1,5 @@
 /* Aguará PWA — shell + Web Push. */
-const CACHE = "aguara-shell-v3";
+const CACHE = "aguara-shell-v4";
 const PRECACHE = ["/", "/icons/icon-192x192.png", "/icons/icon-512x512.png"];
 const DEFAULT_ICON = "/icons/icon-192x192.png";
 

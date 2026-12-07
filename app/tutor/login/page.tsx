@@ -5,6 +5,9 @@ export const metadata: Metadata = {
   title: "Ingreso tutores",
 };
 
+/** Redirect que lee searchParams: no puede ser navegación instantánea. */
+export const instant = false;
+
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 function first(value: string | string[] | undefined) {

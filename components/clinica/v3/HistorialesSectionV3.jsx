@@ -326,8 +326,14 @@ export default function HistorialesSectionV3({
             await load();
             if (saved?.id) {
               setSelectedId(saved.id);
-              if (meta?.abrirReceta) setAutoOpenDoc("receta");
-              else if (meta?.abrirPedido) setAutoOpenDoc("pedido");
+              const docs =
+                Array.isArray(meta?.abrirDocs) && meta.abrirDocs.length
+                  ? meta.abrirDocs
+                  : [
+                      meta?.abrirReceta ? "receta" : null,
+                      meta?.abrirPedido ? "pedido" : null,
+                    ].filter(Boolean);
+              if (docs.length) setAutoOpenDoc(docs);
             }
           }}
           onCancel={() => setNuevoOpen(false)}

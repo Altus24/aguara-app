@@ -1,7 +1,6 @@
 "use client";
 
 import { forwardRef } from "react";
-import { toJpeg } from "html-to-image";
 
 import { formatHcMedicacionParts } from "@/lib/chapitas/hcMedicacion";
 import {
@@ -386,6 +385,7 @@ function withReadableStylesheets(run) {
 export async function exportRecetaJpeg(node, fileName = "receta.jpg") {
   if (!node) throw new Error("No hay documento de receta para exportar.");
 
+  const { toJpeg } = await import("html-to-image");
   const dataUrl = await withReadableStylesheets(() =>
     toJpeg(node, {
       quality: 0.95,

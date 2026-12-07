@@ -13,6 +13,8 @@ export const metadata: Metadata = {
   description: "Formulario en blanco del QR para registrar mascota y tutor en Aguará App.",
 };
 
+export const instant = false;
+
 async function RegisterContent({
   searchParams,
 }: {
