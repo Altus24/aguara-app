@@ -224,7 +224,7 @@ export default function AdminClinicaDetalleModal({
                       "Sin logo"
                     )}
                   </Row>
-                  <Row label="Citas de tutores">
+                  <Row label="Turnos de tutores">
                     {clinica.permite_citas_tutor ? "Permitidas" : "No permitidas"}
                   </Row>
                 </dl>

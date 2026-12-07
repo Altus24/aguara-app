@@ -421,11 +421,11 @@ function Ubicacion({ clinica, onSaved }) {
               className="sm:col-span-2"
             />
             <ReadField
-              label="Citas online"
+              label="Turnos online"
               value={
                 clinica.permite_citas_tutor === false
-                  ? "Los tutores no pueden solicitar ni reprogramar citas"
-                  : "Los tutores pueden solicitar / reprogramar citas"
+                  ? "Los tutores no pueden solicitar ni reprogramar turnos"
+                  : "Los tutores pueden solicitar / reprogramar turnos"
               }
               className="sm:col-span-2"
             />
@@ -712,7 +712,7 @@ function Ubicacion({ clinica, onSaved }) {
                   setForm((f) => ({ ...f, permite_citas_tutor: e.target.checked }))
                 }
               />
-              Permitir que tutores soliciten / reprogramen citas online
+              Permitir que tutores soliciten / reprogramen turnos online
             </label>
           </div>
           {error ? <p className="text-sm text-red-700">{error}</p> : null}
@@ -1566,7 +1566,7 @@ function VetServiciosPanel({ clinicaId, veterinarioId }) {
       <div>
         <h5 className="text-sm font-semibold text-aguara-ink">Servicios que ofrece</h5>
         <p className="text-xs text-stone-500">
-          Al crear una cita, solo se listarán estos servicios para este veterinario.
+          Al crear un turno, solo se listarán estos servicios para este veterinario.
         </p>
       </div>
       {servicios.length === 0 ? (

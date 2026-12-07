@@ -727,7 +727,7 @@ export function FichaCliente({
               setError("");
             }}
           >
-            {showCitaForm ? "Cerrar cita" : "Nueva cita"}
+            {showCitaForm ? "Cerrar turno" : "Nuevo turno"}
           </button>
           <button
             type="button"
@@ -915,7 +915,7 @@ export function FichaCliente({
           onPacientesChange={setMascotas}
           onSaved={async () => {
             setShowCitaForm(false);
-            setMessage("Cita creada y confirmada.");
+            setMessage("Turno creado y confirmado.");
             await load();
           }}
         />

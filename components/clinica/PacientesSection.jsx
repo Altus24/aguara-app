@@ -30,6 +30,7 @@ import MedicacionExtrasFields, {
 import VacunasCatalogoList from "@/components/mascotas/VacunasCatalogoList";
 import ReadField from "@/components/shared/ReadField";
 import {
+  actualizarNotasInternasPaciente,
   actualizarPaciente,
   actualizarVacuna,
   consultaPendienteCompletar,
@@ -89,7 +90,6 @@ function formFromPaciente(p) {
     chip: p?.chip || "",
     enfermedad: p?.enfermedad || "",
     alergias: p?.alergias || "",
-    notas: p?.notas || "",
     chapita_codigo: p?.chapita_codigo || "",
     fallecido: Boolean(p?.fallecido),
   };
@@ -533,6 +533,8 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
   const [editing, setEditing] = useState(Boolean(initialEditing));
   const [editForm, setEditForm] = useState(() => formFromPaciente(null));
   const [savingEdit, setSavingEdit] = useState(false);
+  const [notasInternas, setNotasInternas] = useState("");
+  const [savingNotasInternas, setSavingNotasInternas] = useState(false);
 
   function syncSeleccion(items, setCurrent) {
     setCurrent((prev) => {
@@ -559,6 +561,7 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
     ]);
     setPaciente(p);
     setEditForm(formFromPaciente(p));
+    setNotasInternas(p?.notas_internas || "");
     setConsultas(c);
     setVacunas(v);
     setDesparas(d);
@@ -605,7 +608,6 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
         chip: editForm.chip,
         enfermedad: editForm.enfermedad,
         alergias: editForm.alergias,
-        notas: editForm.notas,
         chapita_codigo: editForm.chapita_codigo,
       });
       let finalPaciente = updated;
@@ -620,6 +622,25 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
       setFichaErr(err instanceof Error ? err.message : "No se pudo guardar el perfil.");
     } finally {
       setSavingEdit(false);
+    }
+  }
+
+  async function handleSaveNotasInternas(event) {
+    event.preventDefault();
+    if (!paciente) return;
+    if (!(await confirmGuardar("las notas internas de la mascota"))) return;
+    setSavingNotasInternas(true);
+    setFichaErr("");
+    setFichaMsg("");
+    try {
+      const updated = await actualizarNotasInternasPaciente(paciente.id, notasInternas);
+      setPaciente((prev) => ({ ...prev, ...updated }));
+      setNotasInternas(updated?.notas_internas || "");
+      setFichaMsg("Notas internas guardadas (solo visibles para esta clínica).");
+    } catch (err) {
+      setFichaErr(err instanceof Error ? err.message : "No se pudieron guardar las notas internas.");
+    } finally {
+      setSavingNotasInternas(false);
     }
   }
 
@@ -681,7 +702,7 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
               setShowCitaForm((v) => !v);
             }}
           >
-            {showCitaForm ? "Cerrar cita" : "Programar cita"}
+            {showCitaForm ? "Cerrar turno" : "Programar turno"}
           </button>
           <button
             type="button"
@@ -872,15 +893,6 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
                   onChange={(e) => setEditForm((f) => ({ ...f, alergias: e.target.value }))}
                 />
               </Field>
-              <Field label="Notas" id="edit-pac-notas" className="sm:col-span-2">
-                <textarea
-                  id="edit-pac-notas"
-                  rows={2}
-                  className={fieldClass}
-                  value={editForm.notas}
-                  onChange={(e) => setEditForm((f) => ({ ...f, notas: e.target.value }))}
-                />
-              </Field>
             </div>
 
             <label className="flex items-start gap-3 rounded-xl border border-stone-200 bg-stone-50/80 px-3 py-3 text-sm">
@@ -952,7 +964,6 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
               <ReadField label="Identificador" value={paciente.chapita_codigo} />
               <ReadField label="Enfermedad" value={paciente.enfermedad} className="sm:col-span-2" />
               <ReadField label="Alergias" value={paciente.alergias} className="sm:col-span-2" />
-              <ReadField label="Notas" value={paciente.notas} className="sm:col-span-2" />
               <ReadField
                 label="Dueño"
                 value={
@@ -972,6 +983,41 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
             </div>
           </div>
         )}
+      </div>
+
+      <div className={cardClass}>
+        <form onSubmit={handleSaveNotasInternas} className="space-y-3">
+          <div>
+            <h3 className="font-semibold text-aguara-ink">Notas internas</h3>
+            <p className="mt-1 text-xs text-stone-500">
+              Solo visibles para esta clínica. El tutor no las ve y no se transfieren a otras
+              clínicas.
+            </p>
+          </div>
+          <textarea
+            id="pac-notas-internas"
+            rows={4}
+            className={fieldClass}
+            value={notasInternas}
+            onChange={(e) => setNotasInternas(e.target.value)}
+            placeholder="Observaciones internas del equipo…"
+          />
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="submit" disabled={savingNotasInternas} className={primaryBtnClass}>
+              {savingNotasInternas ? "Guardando…" : "Guardar notas internas"}
+            </button>
+            {notasInternas !== (paciente.notas_internas || "") ? (
+              <button
+                type="button"
+                className={secondaryBtnClass}
+                disabled={savingNotasInternas}
+                onClick={() => setNotasInternas(paciente.notas_internas || "")}
+              >
+                Descartar
+              </button>
+            ) : null}
+          </div>
+        </form>
       </div>
 
       {citaMsg ? <p className="text-sm text-emerald-700">{citaMsg}</p> : null}
@@ -994,7 +1040,7 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
           onCancel={() => setShowCitaForm(false)}
           onSaved={async () => {
             setShowCitaForm(false);
-            setCitaMsg(`Cita programada para ${paciente.nombre}.`);
+            setCitaMsg(`Turno programado para ${paciente.nombre}.`);
           }}
         />
       ) : null}

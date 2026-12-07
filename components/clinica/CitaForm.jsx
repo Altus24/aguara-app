@@ -32,7 +32,13 @@ import {
 import {
   esServicioVacunacion,
   listarServiciosDeVeterinario,
+  validarVeterinarioOfreceServicio,
 } from "@/lib/chapitas/clinicas";
+import {
+  VET_SEGUN_DISPONIBILIDAD,
+  elegirVeterinarioSegunDisponibilidad,
+  listarSlotsSegunDisponibilidad,
+} from "@/lib/chapitas/tutorPortal";
 import { confirmGuardar } from "@/lib/confirmAction";
 
 function etiquetaMascota(p) {
@@ -161,15 +167,19 @@ export default function CitaForm({
     );
   }, [pacientesLocal, form.cliente_id]);
 
+  const segunDisponibilidad = form.veterinario_id === VET_SEGUN_DISPONIBILIDAD;
+  // Si el vet tiene servicios cargados, solo esos. Si no, todos (compat. sin mapa vet↔servicio).
   const serviciosDisponibles =
-    form.veterinario_id && serviciosVet.length > 0 ? serviciosVet : servicios;
+    !segunDisponibilidad && form.veterinario_id && serviciosVet.length > 0
+      ? serviciosVet
+      : servicios;
   const servicioSeleccionado = serviciosDisponibles.find((s) => s.id === form.servicio_id);
   const esVacunacion = esServicioVacunacion(servicioSeleccionado);
 
   useEffect(() => {
     let cancelled = false;
     async function loadServiciosVet() {
-      if (!form.veterinario_id) {
+      if (!form.veterinario_id || form.veterinario_id === VET_SEGUN_DISPONIBILIDAD) {
         setServiciosVet([]);
         return;
       }
@@ -206,6 +216,38 @@ export default function CitaForm({
       setLoadingSlots(true);
       setDisponibilidadMsg("");
       try {
+        if (form.veterinario_id === VET_SEGUN_DISPONIBILIDAD) {
+          const data = await listarSlotsSegunDisponibilidad(clinicaId, fechaSeleccionada, {
+            citaIdExcluir: initial?.id,
+            servicioId: form.servicio_id || null,
+          });
+          if (cancelled) return;
+          setSlotsDia(data.slots);
+          setSlotsLibres(data.slots);
+          if (!data.vets?.length) {
+            setDisponibilidadMsg(
+              form.servicio_id
+                ? "Ningún veterinario atiende ese tipo de consulta."
+                : "Esta clínica no tiene veterinarios activos para turnos.",
+            );
+          } else if (!data.algunoConAgenda) {
+            setDisponibilidadMsg(
+              "Ningún veterinario tiene horarios cargados. Configurá su agenda antes de agendar.",
+            );
+          } else if (!data.slots.length) {
+            setDisponibilidadMsg(
+              form.servicio_id
+                ? "No hay horarios libres ese día para veterinarios de ese tipo de consulta."
+                : "No hay horarios libres ese día según la agenda de los veterinarios.",
+            );
+          } else if (horaSeleccionada && !data.slots.includes(horaSeleccionada)) {
+            setDisponibilidadMsg("Esa hora no está libre. Elegí otro turno disponible.");
+          } else {
+            setDisponibilidadMsg("");
+          }
+          return;
+        }
+
         const data = await listarDisponibilidadVeterinario({
           clinicaId,
           veterinarioId: form.veterinario_id,
@@ -217,7 +259,7 @@ export default function CitaForm({
         setSlotsLibres(data.slotsLibres);
         if (!data.horarios.length) {
           setDisponibilidadMsg(
-            "Este veterinario no tiene horarios cargados. Configurá su agenda antes de citar.",
+            "Este veterinario no tiene horarios cargados. Configurá su agenda antes de agendar turnos.",
           );
         } else if (!data.slotsDia.length) {
           setDisponibilidadMsg("El veterinario no atiende este día.");
@@ -251,6 +293,7 @@ export default function CitaForm({
   }, [
     clinicaId,
     form.veterinario_id,
+    form.servicio_id,
     form.estado,
     fechaSeleccionada,
     horaSeleccionada,
@@ -370,11 +413,11 @@ export default function CitaForm({
   async function handleSubmit(event) {
     event.preventDefault();
     if (showNuevoCliente) {
-      setError("Guardá el cliente nuevo (o cancelá) antes de continuar con la cita.");
+      setError("Guardá el cliente nuevo (o cancelá) antes de continuar con el turno.");
       return;
     }
     if (showNuevaMascota) {
-      setError("Guardá la nueva mascota para continuar con la cita.");
+      setError("Guardá la nueva mascota para continuar con el turno.");
       return;
     }
     if (!form.cliente_id) {
@@ -401,20 +444,40 @@ export default function CitaForm({
       setError("Indicá el nombre de la vacuna aplicada o a aplicar.");
       return;
     }
-    if (!(await confirmGuardar(editingId ? "los cambios de la cita" : "la nueva cita"))) {
+    if (!(await confirmGuardar(editingId ? "los cambios del turno" : "el nuevo turno"))) {
       return;
     }
     setSaving(true);
     setError("");
     try {
+      let vetAsignado = form.veterinario_id || null;
       if (form.estado !== "lista_espera") {
-        await validarDisponibilidadVeterinario({
-          clinicaId,
-          veterinarioId: form.veterinario_id,
-          inicio: form.inicio,
-          citaIdExcluir: editingId,
-          requerirVeterinario: true,
-        });
+        if (segunDisponibilidad) {
+          if (!fechaSeleccionada || !horaSeleccionada) {
+            throw new Error("Indicá fecha y hora para asignar un veterinario disponible.");
+          }
+          vetAsignado = await elegirVeterinarioSegunDisponibilidad({
+            clinicaId,
+            fecha: fechaSeleccionada,
+            hora: horaSeleccionada,
+            servicioId: form.servicio_id || null,
+            citaIdExcluir: editingId || null,
+          });
+          if (!vetAsignado) {
+            throw new Error(
+              "Hay varios veterinarios libres en ese horario. Elegí uno específico en Veterinarios.",
+            );
+          }
+        } else {
+          await validarDisponibilidadVeterinario({
+            clinicaId,
+            veterinarioId: vetAsignado,
+            inicio: form.inicio,
+            citaIdExcluir: editingId,
+            requerirVeterinario: true,
+          });
+          await validarVeterinarioOfreceServicio(vetAsignado, form.servicio_id);
+        }
       }
 
       let finISO = form.fin ? new Date(form.fin).toISOString() : null;
@@ -426,7 +489,7 @@ export default function CitaForm({
       const payload = {
         paciente_id: form.paciente_id || null,
         cliente_id: form.cliente_id || null,
-        veterinario_id: form.veterinario_id || null,
+        veterinario_id: vetAsignado,
         servicio_id: form.servicio_id || null,
         inicio: form.estado === "lista_espera" ? null : new Date(form.inicio).toISOString(),
         fin: finISO,
@@ -450,7 +513,7 @@ export default function CitaForm({
           nombre: form.vacuna_nombre.trim(),
           fecha: fechaVacuna,
           proxima_fecha: form.vacuna_proxima_fecha || null,
-          veterinario_id: form.veterinario_id || null,
+          veterinario_id: vetAsignado,
           notas: form.notas || null,
         });
 
@@ -468,7 +531,7 @@ export default function CitaForm({
 
       await onSaved();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "No se pudo guardar la cita.");
+      setError(err instanceof Error ? err.message : "No se pudo guardar el turno.");
     } finally {
       setSaving(false);
     }
@@ -487,10 +550,10 @@ export default function CitaForm({
     <form onSubmit={handleSubmit} className={`${cardClass} space-y-3`}>
       <h3 className="font-semibold text-aguara-ink">
         {initial?.id
-          ? "Reprogramar / editar cita"
+          ? "Reprogramar / editar turno"
           : initial?.inicio
-            ? `Nueva cita · ${formatDateTime(initial.inicio)}`
-            : "Nueva cita"}
+            ? `Nuevo turno · ${formatDateTime(initial.inicio)}`
+            : "Nuevo turno"}
       </h3>
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-2">
@@ -623,17 +686,29 @@ export default function CitaForm({
             className={fieldClass}
             value={form.veterinario_id}
             required={form.estado !== "lista_espera"}
-            onChange={(e) => setForm((f) => ({ ...f, veterinario_id: e.target.value }))}
+            onChange={(e) =>
+              setForm((f) => ({ ...f, veterinario_id: e.target.value, servicio_id: "" }))
+            }
           >
             <option value="">Seleccionar…</option>
+            {vets.length > 0 ? (
+              <option value={VET_SEGUN_DISPONIBILIDAD}>Según disponibilidad</option>
+            ) : null}
             {vets.map((v) => (
               <option key={v.id} value={v.id}>
                 {v.nombre}
+                {v.especialidad ? ` · ${v.especialidad}` : ""}
               </option>
             ))}
           </select>
+          {segunDisponibilidad ? (
+            <p className="mt-1 text-xs text-stone-500">
+              Si hay un solo veterinario libre se asigna solo; si hay varios, elegí uno
+              específico en la lista.
+            </p>
+          ) : null}
         </Field>
-        <Field label="Servicio" id="cita-srv">
+        <Field label="Tipo de consulta / servicio" id="cita-srv">
           <select
             id="cita-srv"
             className={fieldClass}
@@ -647,10 +722,10 @@ export default function CitaForm({
               </option>
             ))}
           </select>
-          {form.veterinario_id && serviciosVet.length === 0 ? (
+          {!segunDisponibilidad && form.veterinario_id && serviciosVet.length === 0 ? (
             <p className="mt-1 text-xs text-amber-700">
-              Este vet no tiene servicios asignados: se muestran todos los de la clínica. Cargalos
-              en su perfil.
+              Este vet no tiene tipos de consulta asignados: se muestran todos. Cargalos en su
+              perfil para filtrar por especialidad.
             </p>
           ) : null}
         </Field>
@@ -794,12 +869,12 @@ export default function CitaForm({
       {error ? <p className="text-sm text-red-700">{error}</p> : null}
       {showNuevoCliente ? (
         <p className="text-sm text-amber-800">
-          Guardá el cliente y la mascota para poder continuar con la cita.
+          Guardá el cliente y la mascota para poder continuar con el turno.
         </p>
       ) : null}
       {showNuevaMascota ? (
         <p className="text-sm text-amber-800">
-          Guardá la nueva mascota para poder continuar con la cita.
+          Guardá la nueva mascota para poder continuar con el turno.
         </p>
       ) : null}
       <div className="flex gap-2">
@@ -813,7 +888,7 @@ export default function CitaForm({
           }
           className={primaryBtnClass}
         >
-          {saving ? "Guardando…" : editingId ? "Guardar cambios" : "Crear cita"}
+          {saving ? "Guardando…" : editingId ? "Guardar cambios" : "Crear turno"}
         </button>
         <button type="button" className={secondaryBtnClass} onClick={onCancel}>
           Cancelar

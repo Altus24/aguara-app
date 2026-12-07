@@ -116,7 +116,7 @@ export default function DashboardSection({ clinicaId, onNavigate }) {
   const panels = {
     kpis: (
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat title="Citas del día" value={String(citas.length)} hint={`${activas.length} activas`} />
+        <Stat title="Turnos del día" value={String(citas.length)} hint={`${activas.length} activas`} />
         <Stat title="Pendientes" value={String(pendientes.length)} hint="Por confirmar" />
         <Stat title="En espera" value={String(espera.length)} hint="Sala / lista" />
         <Stat title="Ingresos hoy" value={money(ingresos)} hint={`${slotsHoy} franjas hoy`} />
@@ -125,7 +125,7 @@ export default function DashboardSection({ clinicaId, onNavigate }) {
     acciones: (
       <div className="flex flex-wrap gap-2">
         <button type="button" className={primaryBtnClass} onClick={() => onNavigate("agenda")}>
-          Nueva cita
+          Nuevo turno
         </button>
         <button type="button" className={primaryBtnClass} onClick={() => onNavigate("historias")}>
           Nueva consulta
@@ -141,7 +141,7 @@ export default function DashboardSection({ clinicaId, onNavigate }) {
     citas_hoy: (
       <div className={cardClass}>
         <div className="flex items-center justify-between gap-3">
-          <h2 className="text-lg font-semibold text-aguara-ink">Citas de hoy</h2>
+          <h2 className="text-lg font-semibold text-aguara-ink">Turnos de hoy</h2>
           <button
             type="button"
             className="text-sm font-medium text-aguara-orange"
@@ -151,7 +151,7 @@ export default function DashboardSection({ clinicaId, onNavigate }) {
           </button>
         </div>
         {citas.length === 0 ? (
-          <p className="mt-4 text-sm text-stone-500">No hay citas para hoy.</p>
+          <p className="mt-4 text-sm text-stone-500">No hay turnos para hoy.</p>
         ) : (
           <ul className="mt-4 divide-y divide-stone-100">
             {citas.slice(0, 8).map((cita) => (

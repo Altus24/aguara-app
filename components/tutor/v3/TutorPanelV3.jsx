@@ -77,7 +77,7 @@ const NAV = [
   { id: "dashboard", label: "Dashboard", icon: IconGrid },
   { id: "recordatorios", label: "Recordatorios", icon: IconClock },
   { id: "mascotas", label: "Mis mascotas", icon: IconPaw },
-  { id: "agenda", label: "Mis citas", icon: IconCalendar },
+  { id: "agenda", label: "Turnos", icon: IconCalendar },
   { id: "historial", label: "Historial", icon: IconFile },
   { id: "permisos", label: "Permisos", icon: IconUsers },
   { id: "perfil", label: "Perfil", icon: IconSettings },
@@ -376,7 +376,7 @@ export default function TutorPanelV3() {
                   }
                 }}
               >
-                Ver mis citas
+                Ver mis turnos
               </button>
               <NotifCloseButton
                 onClick={async () => {

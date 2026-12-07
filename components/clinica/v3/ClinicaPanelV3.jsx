@@ -25,7 +25,6 @@ import {
   listarCitasPendientes,
   listarNotificacionesClinica,
   listarPacientes,
-  marcarNotificacionLeida,
   marcarTodasNotificacionesLeidas,
 } from "@/lib/chapitas/clinicaOps";
 import {
@@ -75,7 +74,7 @@ const NAV = [
   { id: "dashboard", label: "Dashboard", icon: IconGrid },
   { id: "tutores", label: "Tutores", icon: IconUsers },
   { id: "mascotas", label: "Mascotas", icon: IconPaw },
-  { id: "citas", label: "Citas", icon: IconCalendar },
+  { id: "citas", label: "Turnos", icon: IconCalendar },
   { id: "historiales", label: "Historial", icon: IconFile },
   { id: "clientes", label: "Clientes", icon: IconCard },
   { id: "pagos", label: "Pagos", icon: IconDollar },
@@ -281,24 +280,14 @@ export default function ClinicaPanelV3() {
             {notifs.length > 0 ? (
               <ul className="mt-2 space-y-1 text-sm text-amber-900">
                 {notifs.slice(0, 3).map((n) => (
-                  <li key={n.id} className="flex items-start justify-between gap-2">
-                    <span className="min-w-0 flex-1">{n.mensaje || n.titulo}</span>
-                    <NotifCloseButton
-                      onClick={async () => {
-                        try {
-                          await marcarNotificacionLeida(n.id);
-                        } catch {
-                          /* ignore */
-                        }
-                        setNotifs((prev) => prev.filter((item) => item.id !== n.id));
-                      }}
-                    />
+                  <li key={n.id} className="min-w-0">
+                    {n.mensaje || n.titulo}
                   </li>
                 ))}
               </ul>
             ) : (
               <p className="mt-1 text-sm text-amber-900/80">
-                Confirmalos desde Citas para reservar el horario.
+                Confirmalos desde Turnos para reservar el horario.
               </p>
             )}
           </div>
@@ -308,7 +297,7 @@ export default function ClinicaPanelV3() {
               className="rounded-lg bg-[#f37021] px-4 py-2 text-sm font-medium text-white hover:bg-[#d85a12]"
               onClick={() => goCitas({ focusPendientes: true })}
             >
-              Ir a citas
+              Ir a turnos
             </button>
             {notifs.length > 0 ? (
               <button

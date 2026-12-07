@@ -167,8 +167,8 @@ export default function CitasSectionV3({ clinicaId, onNuevaCita, onEditarCita })
   }, [citas, selectedDate, busqueda]);
 
   const tituloLista = mismoDia(selectedDate, new Date())
-    ? "Citas de hoy"
-    : `Citas del ${formatDate(selectedDate)}`;
+    ? "Turnos de hoy"
+    : `Turnos del ${formatDate(selectedDate)}`;
 
   useEffect(() => {
     let cancelled = false;
@@ -182,7 +182,7 @@ export default function CitasSectionV3({ clinicaId, onNuevaCita, onEditarCita })
         if (!cancelled) setCitas(rows ?? []);
       } catch (err) {
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : "No se pudieron cargar las citas.");
+          setError(err instanceof Error ? err.message : "No se pudieron cargar los turnos.");
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -227,12 +227,12 @@ export default function CitasSectionV3({ clinicaId, onNuevaCita, onEditarCita })
   return (
     <div className="space-y-6">
       <V3PageHeader
-        title="Gestión de Citas"
+        title="Gestión de turnos"
         subtitle="Calendario y turnos programados de la clínica."
         action={
           <button type="button" className={v3PrimaryBtn} onClick={nuevaCita}>
             <IconPlus />
-            Nueva Cita
+            Nuevo turno
           </button>
         }
       />
@@ -299,7 +299,7 @@ export default function CitasSectionV3({ clinicaId, onNuevaCita, onEditarCita })
             {loading ? <p className="mt-3 text-xs text-slate-500">Actualizando calendario…</p> : null}
           </V3Card>
 
-          <V3Card title="Citas programadas">
+          <V3Card title="Turnos programados">
             <dl className="grid gap-3 text-sm">
               <div className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2">
                 <dt className="text-slate-600">Día seleccionado</dt>
@@ -330,7 +330,7 @@ export default function CitasSectionV3({ clinicaId, onNuevaCita, onEditarCita })
           </div>
 
           {!loading && citasDelDia.length === 0 ? (
-            <V3Empty message="No hay citas programadas para este día." />
+            <V3Empty message="No hay turnos programados para este día." />
           ) : (
             <ul className="divide-y divide-slate-100">
               {citasDelDia.map((cita) => {
@@ -392,7 +392,7 @@ export default function CitasSectionV3({ clinicaId, onNuevaCita, onEditarCita })
 
       <V3Modal
         open={modalNueva}
-        title="Nueva cita"
+        title="Nuevo turno"
         onClose={() => setModalNueva(false)}
         footer={
           <button type="button" className={v3SecondaryBtn} onClick={() => setModalNueva(false)}>

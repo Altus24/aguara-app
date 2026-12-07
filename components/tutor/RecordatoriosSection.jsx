@@ -168,7 +168,7 @@ export default function RecordatoriosSection({ tutor }) {
       const dias = diasHastaFecha(inicio);
       rows.push({
         id: `cita-${c.id}`,
-        tipo: "Cita",
+        tipo: "Turno",
         title: `${petName(c)} · ${c.clinicas?.nombre || "Clínica"}`,
         date: c.inicio,
         dateLabel: c.inicio ? formatDateTime(c.inicio) : null,

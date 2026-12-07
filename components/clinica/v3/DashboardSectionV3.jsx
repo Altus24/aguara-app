@@ -165,7 +165,7 @@ export default function DashboardSectionV3({ clinicaId, onNavigate }) {
         />
         <V3KpiCard
           tone="green"
-          label="Citas hoy"
+          label="Turnos hoy"
           value={String(citas.length)}
           hint={`${completadas} completadas`}
           icon={<IconCalendar className="h-5 w-5" />}
@@ -188,7 +188,7 @@ export default function DashboardSectionV3({ clinicaId, onNavigate }) {
 
       <div className="grid gap-4 lg:grid-cols-2">
         <V3Card
-          title="Citas de hoy"
+          title="Turnos de hoy"
           action={
             <button
               type="button"
@@ -200,7 +200,7 @@ export default function DashboardSectionV3({ clinicaId, onNavigate }) {
           }
         >
           {citas.length === 0 ? (
-            <V3Empty message="No hay citas programadas para hoy." />
+            <V3Empty message="No hay turnos programados para hoy." />
           ) : (
             <ul className="divide-y divide-slate-100">
               {citas.slice(0, 6).map((cita) => {
@@ -239,7 +239,7 @@ export default function DashboardSectionV3({ clinicaId, onNavigate }) {
               className="text-sm font-medium text-[#f37021] hover:underline"
               onClick={() => onNavigate("citas")}
             >
-              Gestionar en citas
+              Gestionar turnos
             </button>
           }
         >

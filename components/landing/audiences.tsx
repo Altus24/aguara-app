@@ -13,7 +13,7 @@ const tutorItems = [
 ] as const;
 
 const clinicaItems = [
-  "Citas del día y lista de espera",
+  "Turnos del día y lista de espera",
   "Historias clínicas vinculadas a tutores Aguará",
   "Recordatorios automáticos que llegan al tutor",
   "Menos papeles y más control",

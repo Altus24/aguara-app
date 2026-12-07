@@ -402,7 +402,7 @@ export default function TutorMascotaPerfil() {
       if (enVentanaRecordatorio(dia)) {
         rows.push({
           id: `cita-${perfil.proximaCita.id}`,
-          tipo: "Cita",
+          tipo: "Turno",
           title: perfil.proximaCita.clinicas?.nombre || "Clínica",
           dateLabel: formatDateTime(perfil.proximaCita.inicio),
           diasLabel: etiquetaDiasVencimiento(diasHastaFecha(dia)),
@@ -481,7 +481,7 @@ export default function TutorMascotaPerfil() {
   ]
     .filter(Boolean)
     .join(" · ");
-  const recordatoriosSinCita = recordatoriosPerfil.filter((item) => item.tipo !== "Cita");
+  const recordatoriosSinCita = recordatoriosPerfil.filter((item) => item.tipo !== "Turno");
   const reloadPerfilFicha = async () => {
     const next = await cargarPerfilClinicoMascota(chapitaId);
     setPerfil(next);
@@ -979,7 +979,7 @@ export default function TutorMascotaPerfil() {
       <section className={`${cardClass} mb-5`}>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="text-lg font-semibold text-aguara-ink">Próxima cita y recordatorios</h2>
+            <h2 className="text-lg font-semibold text-aguara-ink">Próximo turno y recordatorios</h2>
             <p className="text-sm text-stone-500">
               Turnos próximos y vencimientos de la semana
             </p>
@@ -992,7 +992,7 @@ export default function TutorMascotaPerfil() {
         {perfil.proximaCita ? (
           <div className="mt-4 rounded-xl border border-stone-100 bg-aguara-cream/40 px-3 py-3 text-sm">
             <p className="text-xs font-medium uppercase tracking-wide text-aguara-orange">
-              Próxima cita
+              Próximo turno
             </p>
             <p className="mt-1 font-medium text-aguara-ink">
               {formatDateTime(perfil.proximaCita.inicio)}

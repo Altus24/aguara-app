@@ -100,7 +100,7 @@ export default function DashboardSectionV3({ tutor, onNavigate }) {
     <div className="space-y-6">
       <V3PageHeader
         title={`Hola, ${tutor.nombre_completo?.split(" ")[0] || "tutor"}`}
-        subtitle="Resumen de tus mascotas, citas y recordatorios"
+        subtitle="Resumen de tus mascotas, turnos y recordatorios"
       />
 
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
@@ -116,7 +116,7 @@ export default function DashboardSectionV3({ tutor, onNavigate }) {
         <button type="button" className="text-left" onClick={() => onNavigate?.("agenda")}>
           <V3KpiCard
             tone="green"
-            label="Próximas citas"
+            label="Próximos turnos"
             value={String(citasProximas.length)}
             hint="Ir a agenda"
             icon={<IconCalendar className="h-5 w-5" />}
@@ -143,7 +143,7 @@ export default function DashboardSectionV3({ tutor, onNavigate }) {
       </div>
 
       <V3Card
-        title="Próximas citas"
+        title="Próximos turnos"
         action={
           <button
             type="button"
@@ -174,7 +174,7 @@ export default function DashboardSectionV3({ tutor, onNavigate }) {
             ))}
           </ul>
         ) : (
-          <V3Empty message="Sin citas próximas. Cuando reserves un turno, aparece acá." />
+          <V3Empty message="Sin turnos próximos. Cuando reserves un turno, aparece acá." />
         )}
       </V3Card>
     </div>

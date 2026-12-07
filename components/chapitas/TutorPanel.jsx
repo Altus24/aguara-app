@@ -45,7 +45,7 @@ const TIPOS_ESCANEO_NOTIF = new Set(["qr_escaneo"]);
 const NAV = [
   { id: "recordatorios", label: "Recordatorios", icon: "clock" },
   { id: "mascotas", label: "Mis mascotas", icon: "paw" },
-  { id: "agenda", label: "Mis citas", icon: "calendar" },
+  { id: "agenda", label: "Turnos", icon: "calendar" },
   { id: "historial", label: "Historial clínico", icon: "file" },
   { id: "permisos", label: "Permisos", icon: "users" },
   { id: "perfil", label: "Perfil", icon: "settings" },
@@ -54,7 +54,7 @@ const NAV = [
 const MOBILE_TITLES = {
   recordatorios: "Recordatorios",
   mascotas: "Mis mascotas",
-  agenda: "Mis citas",
+  agenda: "Turnos",
   historial: "Historial",
   permisos: "Permisos",
   perfil: "Perfil",
@@ -258,7 +258,7 @@ export default function TutorPanel() {
                   }
                 }}
               >
-                Ver mis citas
+                Ver mis turnos
               </button>
               <NotifCloseButton
                 className="text-sky-800/70 hover:bg-sky-100 hover:text-sky-950"
