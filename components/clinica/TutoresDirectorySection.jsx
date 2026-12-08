@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import CitaForm from "@/components/clinica/CitaForm";
 import {
@@ -10,8 +10,8 @@ import {
   secondaryBtnClass,
 } from "@/components/clinica/ui";
 import {
+  buscarDirectorioRedAguara,
   listarClientes,
-  listarDirectorioTutores,
   listarVeterinarios,
   obtenerPaciente,
   obtenerPerfilTutorCompartido,
@@ -20,6 +20,14 @@ import {
 import { listarServiciosActivos } from "@/lib/chapitas/clinicas";
 import { sincronizarMascotaCompartidaEnClinica } from "@/lib/chapitas/tutorPortal";
 
+function detalleMascotaBusqueda(m) {
+  const bits = [];
+  if (m.nro_sistema) bits.push(m.nro_sistema);
+  if (m.identificador) bits.push(m.identificador);
+  if (m.nro_chip) bits.push(`Chip ${m.nro_chip}`);
+  return bits.length ? bits.join(" · ") : null;
+}
+
 export default function TutoresDirectorySection({
   clinicaId,
   clinicaNombre,
@@ -27,42 +35,39 @@ export default function TutoresDirectorySection({
 }) {
   const [items, setItems] = useState([]);
   const [q, setQ] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [searched, setSearched] = useState(false);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [busyId, setBusyId] = useState("");
   const [perfil, setPerfil] = useState(null);
   const [citaCtx, setCitaCtx] = useState(null);
 
-  async function reload() {
-    setLoading(true);
+  async function runSearch(rawTerm = q) {
+    const term = String(rawTerm || "").trim();
     setError("");
+    setMessage("");
+    setPerfil(null);
+    setCitaCtx(null);
+
+    if (!term) {
+      setItems([]);
+      setSearched(false);
+      setError("Escribí un N° sistema, identificador QR o chip y presioná Enter.");
+      return;
+    }
+
+    setLoading(true);
+    setSearched(true);
     try {
-      setItems(await listarDirectorioTutores(clinicaId));
+      setItems(await buscarDirectorioRedAguara(clinicaId, term));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "No se pudo cargar el directorio.");
+      setItems([]);
+      setError(err instanceof Error ? err.message : "No se pudo buscar en Red Aguará.");
     } finally {
       setLoading(false);
     }
   }
-
-  useEffect(() => {
-    reload();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clinicaId]);
-
-  const filtered = items.filter((t) => {
-    const needle = q.trim().toLowerCase();
-    if (!needle) return true;
-    if (t.nombre_completo.toLowerCase().includes(needle)) return true;
-    return (t.mascotas || []).some(
-      (m) =>
-        m.nombre?.toLowerCase().includes(needle) ||
-        String(m.nro_sistema || "")
-          .toLowerCase()
-          .includes(needle),
-    );
-  });
 
   async function pedirAcceso(tutor) {
     setBusyId(tutor.id);
@@ -75,7 +80,7 @@ export default function TutoresDirectorySection({
         tutorId: tutor.id,
       });
       setMessage(`Solicitud enviada a ${tutor.nombre_completo}. Esperá su aceptación.`);
-      await reload();
+      if (searched && q.trim()) await runSearch(q);
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo enviar la solicitud.");
     } finally {
@@ -133,16 +138,15 @@ export default function TutoresDirectorySection({
 
   return (
     <div className="space-y-5">
-      {compactHeader ? null : (
-        <div>
-          <h2 className="text-lg font-semibold text-aguara-ink">Tutores Aguará</h2>
-          <p className="text-sm text-stone-500">
-            Por defecto solo ves el nombre del tutor y de sus mascotas. La ficha completa queda para
-            las mascotas que piden turno. Si necesitás más datos de otra mascota, pedí acceso: el
-            tutor debe aceptar.
-          </p>
-        </div>
-      )}
+      <div>
+        {compactHeader ? null : (
+          <h2 className="text-lg font-semibold text-aguara-ink">Red Aguará</h2>
+        )}
+        <p className={`text-sm text-stone-500 ${compactHeader ? "" : "mt-1"}`}>
+          Buscá por N° de sistema, identificador QR o número de chip. Completá el dato y
+          presioná Enter. Los nombres solo aparecen después de buscar.
+        </p>
+      </div>
 
       {error ? (
         <p className="text-sm text-red-700" role="alert">
@@ -168,7 +172,7 @@ export default function TutoresDirectorySection({
                 setCitaCtx(null);
               }}
             >
-              Volver al listado
+              Volver a la búsqueda
             </button>
           </div>
           <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
@@ -284,26 +288,44 @@ export default function TutoresDirectorySection({
         </div>
       ) : (
         <>
-          <div className="flex gap-2">
+          <form
+            className="flex flex-col gap-2 sm:flex-row"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void runSearch(q);
+            }}
+          >
             <input
               className={fieldClass}
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              placeholder="Buscar por tutor, mascota o N° sistema (AG-…)"
+              placeholder="N° sistema, identificador QR o chip"
+              autoComplete="off"
+              inputMode="search"
+              enterKeyHint="search"
             />
-            <button type="button" className={secondaryBtnClass} onClick={reload}>
-              Actualizar
+            <button type="submit" className={primaryBtnClass} disabled={loading}>
+              {loading ? "Buscando…" : "Buscar"}
             </button>
-          </div>
+          </form>
+          <p className="text-xs text-stone-500">
+            Completá el dato y presioná Enter (o Buscar) para ver resultados.
+          </p>
 
           <div className={cardClass}>
             {loading ? (
-              <p className="text-sm text-stone-500">Cargando…</p>
-            ) : filtered.length === 0 ? (
-              <p className="text-sm text-stone-500">No hay tutores para mostrar.</p>
+              <p className="text-sm text-stone-500">Buscando…</p>
+            ) : !searched ? (
+              <p className="text-sm text-stone-500">
+                Todavía no hay resultados. Buscá por N° sistema, identificador QR o chip.
+              </p>
+            ) : items.length === 0 ? (
+              <p className="text-sm text-stone-500">
+                No se encontraron coincidencias para “{q.trim()}”.
+              </p>
             ) : (
               <ul className="divide-y divide-stone-100">
-                {filtered.map((t) => {
+                {items.map((t) => {
                   const estado = t.compartir?.estado;
                   return (
                     <li
@@ -314,8 +336,13 @@ export default function TutoresDirectorySection({
                         <p className="font-medium text-aguara-ink">{t.nombre_completo}</p>
                         <p className="text-sm text-stone-500">
                           {t.mascotas.length === 0
-                            ? "Sin mascotas registradas"
-                            : t.mascotas.map((m) => m.nombre).join(" · ")}
+                            ? "Sin mascotas coincidentes"
+                            : t.mascotas
+                                .map((m) => {
+                                  const meta = detalleMascotaBusqueda(m);
+                                  return meta ? `${m.nombre} (${meta})` : m.nombre;
+                                })
+                                .join(" · ")}
                         </p>
                         {estado === "pendiente" ? (
                           <p className="mt-1 text-xs text-amber-700">

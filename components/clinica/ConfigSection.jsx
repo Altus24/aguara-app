@@ -144,7 +144,7 @@ export default function ConfigSection({ clinica, onSaved, compactHeader = false 
             key={item.id}
             type="button"
             onClick={() => selectTab(item.id)}
-            className={`rounded-full px-3 py-1.5 text-sm font-medium ${
+            className={`rounded-lg px-3 py-1.5 text-sm font-medium ${
               tab === item.id
                 ? "bg-aguara-orange text-white"
                 : "bg-stone-100 text-stone-700 hover:bg-stone-200"
@@ -971,16 +971,22 @@ function Veterinarios({ clinicaId }) {
               type="submit"
               form="vet-perfil-form"
               disabled={saving}
-              className={`${primaryBtnClass} !h-10 !w-10 !px-0`}
-              title={saving ? "Guardando…" : editingId ? "Guardar perfil" : "Registrar"}
-              aria-label={saving ? "Guardando…" : editingId ? "Guardar perfil" : "Registrar"}
+              className={primaryBtnClass}
+              title={saving ? "Guardando…" : editingId ? "Guardar" : "Registrar"}
+              aria-label={saving ? "Guardando…" : editingId ? "Guardar" : "Registrar"}
             >
               {saving ? (
-                <span className="text-xs">…</span>
+                "Guardando…"
               ) : editingId ? (
-                <IconEdit className="h-4 w-4" />
+                <>
+                  <IconEdit className="h-4 w-4" />
+                  Guardar
+                </>
               ) : (
-                <IconPlus className="h-4 w-4" />
+                <>
+                  <IconPlus className="h-4 w-4" />
+                  Registrar
+                </>
               )}
             </button>
           </>

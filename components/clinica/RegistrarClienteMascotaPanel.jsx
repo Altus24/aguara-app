@@ -272,7 +272,7 @@ export default function RegistrarClienteMascotaPanel({
             <button
               key={opt.id}
               type="button"
-              className={`rounded-full border px-3 py-1.5 text-sm font-medium transition ${
+              className={`rounded-lg border px-3 py-1.5 text-sm font-medium transition ${
                 mascotaModo === opt.id
                   ? "border-aguara-orange bg-white text-aguara-ink"
                   : "border-stone-200 bg-white/70 text-stone-600 hover:border-stone-300"
@@ -305,7 +305,7 @@ export default function RegistrarClienteMascotaPanel({
                 <input
                   id={`${fotoInputId}-codigo`}
                   className={fieldClass}
-                  placeholder="Ej. AG-000001, T1-001 o DIG-…"
+                  placeholder="Ej. AG-000001 o T1-001"
                   value={codigoIdentificador}
                   onChange={(e) => {
                     setCodigoIdentificador(e.target.value);

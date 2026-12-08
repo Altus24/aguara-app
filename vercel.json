@@ -1,4 +1,30 @@
 {
+  "redirects": [
+    {
+      "source": "/tutor/mascota/:id",
+      "has": [{ "type": "host", "value": "aguara-app-2a5v.vercel.app" }],
+      "destination": "https://aguara-app.com/mascota/:id",
+      "permanent": true
+    },
+    {
+      "source": "/:path*",
+      "has": [{ "type": "host", "value": "aguara-app-2a5v.vercel.app" }],
+      "destination": "https://aguara-app.com/:path*",
+      "permanent": true
+    },
+    {
+      "source": "/tutor/mascota/:id",
+      "has": [{ "type": "host", "value": "aguara-app.vercel.app" }],
+      "destination": "https://aguara-app.com/mascota/:id",
+      "permanent": true
+    },
+    {
+      "source": "/:path*",
+      "has": [{ "type": "host", "value": "aguara-app.vercel.app" }],
+      "destination": "https://aguara-app.com/:path*",
+      "permanent": true
+    }
+  ],
   "crons": [
     {
       "path": "/api/cron/recordatorios-vencimiento",

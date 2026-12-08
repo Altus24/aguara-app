@@ -35,6 +35,17 @@ export function IconFile({ className = "h-5 w-5" }) {
   );
 }
 
+export function IconFilePlus({ className = "h-5 w-5" }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.7">
+      <path d="M7 3h7l5 5v8" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M14 3v5h5M9 13h4M9 17h3" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M7 3v16a1 1 0 0 0 1 1h5" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M16 16v5M13.5 18.5H18.5" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 export function IconPill({ className = "h-5 w-5" }) {
   return (
     <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.7">

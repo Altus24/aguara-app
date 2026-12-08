@@ -72,13 +72,13 @@ const ConfigSection = dynamic(() => import("@/components/clinica/ConfigSection")
 
 const NAV = [
   { id: "dashboard", label: "Dashboard", icon: IconGrid },
-  { id: "tutores", label: "Tutores", icon: IconUsers },
+  { id: "clientes", label: "Tutores", icon: IconCard },
   { id: "mascotas", label: "Mascotas", icon: IconPaw },
   { id: "citas", label: "Turnos", icon: IconCalendar },
-  { id: "historiales", label: "Historial", icon: IconFile },
-  { id: "clientes", label: "Clientes", icon: IconCard },
+  { id: "historiales", label: "Historias Clinicas", icon: IconFile },
   { id: "pagos", label: "Pagos", icon: IconDollar },
   { id: "inventario", label: "Inventario", icon: IconBox },
+  { id: "tutores", label: "Red Aguará", icon: IconUsers },
   { id: "config", label: "Configuración", icon: IconSettings },
 ];
 
@@ -134,12 +134,16 @@ export default function ClinicaPanelV3() {
   const [alertDismissed, setAlertDismissed] = useState(false);
   const [mascotasCount, setMascotasCount] = useState(0);
   const [mascotasClienteFiltro, setMascotasClienteFiltro] = useState(null);
+  const [mascotasPacienteFocusId, setMascotasPacienteFocusId] = useState(null);
 
   function selectTab(next) {
     const mapped = TAB_ALIASES[next] || next;
     setTab(mapped);
     setMenuOpen(false);
-    if (mapped !== "mascotas") setMascotasClienteFiltro(null);
+    if (mapped !== "mascotas") {
+      setMascotasClienteFiltro(null);
+      setMascotasPacienteFocusId(null);
+    }
     try {
       window.sessionStorage.setItem(TAB_STORAGE_KEY, mapped);
     } catch {
@@ -166,6 +170,13 @@ export default function ClinicaPanelV3() {
   function goHistorial(consultaId) {
     setHistorialFocusId(consultaId || null);
     selectTab("historiales");
+  }
+
+  function goPaciente(pacienteId) {
+    if (!pacienteId) return;
+    setMascotasClienteFiltro(null);
+    setMascotasPacienteFocusId(String(pacienteId));
+    selectTab("mascotas");
   }
 
   function onNavigateFromDashboard(next) {
@@ -446,6 +457,8 @@ export default function ClinicaPanelV3() {
           clienteFiltroId={mascotasClienteFiltro?.clienteId || null}
           clienteFiltroNombre={mascotasClienteFiltro?.nombre || ""}
           onClearClienteFiltro={() => setMascotasClienteFiltro(null)}
+          initialPacienteId={mascotasPacienteFocusId}
+          onInitialPacienteConsumed={() => setMascotasPacienteFocusId(null)}
         />
       ) : null}
 
@@ -460,6 +473,7 @@ export default function ClinicaPanelV3() {
             focusPendientes={agendaFocusPendientes}
             onFocusPendientesConsumed={() => setAgendaFocusPendientes(false)}
             onConsultaCreada={(consultaId) => goHistorial(consultaId)}
+            onOpenPaciente={goPaciente}
           />
         </div>
       ) : null}

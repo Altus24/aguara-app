@@ -3,10 +3,16 @@
 import { useEffect, useMemo, useState } from "react";
 
 import {
+  IconCalendar,
+  IconFilter,
+  IconList,
+  IconSearch,
+} from "@/components/clinica/v3/icons";
+import {
   ConsultaHcLecturaModal,
-  ConsultaHistorialList,
   IconDescargar,
 } from "@/components/hc/ConsultaHistorialUi";
+import { ConsultaHistorialTable } from "@/components/hc/ConsultaHistorialTable";
 import {
   cardClass,
   fieldClass,
@@ -15,12 +21,14 @@ import {
   primaryBtnClass,
   secondaryBtnClass,
 } from "@/components/tutor/ui";
+import { addDaysISO } from "@/lib/chapitas/clinicaOps";
 import {
   buildConsultaText,
   buildHistorialText,
   downloadTextFile,
   historialClinicoTutor,
 } from "@/lib/chapitas/tutorPortal";
+import { parseAppDate } from "@/lib/dateFormat";
 import { esVacunaVencida } from "@/lib/chapitas/vacunas";
 
 const HIST_TABS = [
@@ -30,8 +38,36 @@ const HIST_TABS = [
   { id: "archivos", label: "Archivos" },
 ];
 
-/** Altura aprox. de 3 filas de consulta (scroll vertical para el resto). */
-const CONSULTAS_SCROLL_CLASS = "max-h-[22rem] overflow-y-auto overscroll-contain pr-1";
+const FECHA_TABS = [
+  { id: "todos", label: "Todos", Icon: IconList },
+  { id: "hoy", label: "Hoy", Icon: IconCalendar },
+  { id: "semana", label: "Esta semana", Icon: IconCalendar },
+];
+
+const CONSULTAS_SCROLL_CLASS = "max-h-[42rem] overflow-y-auto overscroll-contain pr-1";
+
+function pad2(n) {
+  return String(n).padStart(2, "0");
+}
+
+function toDateKey(date) {
+  if (!(date instanceof Date) || Number.isNaN(date.getTime())) return "";
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+}
+
+function startOfWeekMonday(date = new Date()) {
+  const d = new Date(date);
+  d.setHours(12, 0, 0, 0);
+  const day = d.getDay();
+  const diff = day === 0 ? -6 : 1 - day;
+  d.setDate(d.getDate() + diff);
+  return d;
+}
+
+function consultaDateKey(consulta) {
+  const d = parseAppDate(consulta?.fecha);
+  return d ? toDateKey(d) : "";
+}
 
 function mascotaKeyOf(row) {
   return row.mascota_key || row.clinica_pacientes?.nombre || "mascota";
@@ -109,6 +145,13 @@ export default function HistorialSection({ tutor }) {
   const [tab, setTab] = useState("consultas");
   const [showDownloadModal, setShowDownloadModal] = useState(false);
   const [downloadMascotaKey, setDownloadMascotaKey] = useState("");
+  const [busqueda, setBusqueda] = useState("");
+  const [vistaFecha, setVistaFecha] = useState("hoy");
+  const [diaActivo, setDiaActivo] = useState(() => {
+    const d = new Date();
+    d.setHours(12, 0, 0, 0);
+    return d;
+  });
 
   const opcionesMascota = useMemo(() => {
     const fromPets = (data.mascotas || [])
@@ -138,13 +181,67 @@ export default function HistorialSection({ tutor }) {
   const variasMascotas = opcionesMascota.length > 1;
   const showGroups = variasMascotas && !mascotaFiltro;
 
-  const consultas = useMemo(
+  const weekStart = useMemo(() => startOfWeekMonday(diaActivo), [diaActivo]);
+  const weekDays = useMemo(
+    () => Array.from({ length: 7 }, (_, i) => addDaysISO(weekStart, i)),
+    [weekStart],
+  );
+  const fechaLabel = useMemo(() => {
+    if (vistaFecha === "hoy") return formatDate(diaActivo).slice(0, 5);
+    const from = weekDays[0];
+    const to = weekDays[6];
+    return `${formatDate(from).slice(0, 5)} – ${formatDate(to).slice(0, 5)}`;
+  }, [vistaFecha, diaActivo, weekDays]);
+
+  const consultasBase = useMemo(
     () => sortConsultasRecientes(filterByMascota(data.consultas, mascotaFiltro)),
     [data.consultas, mascotaFiltro],
   );
+
+  const consultas = useMemo(() => {
+    const q = busqueda.trim().toLowerCase();
+    return consultasBase.filter((c) => {
+      if (vistaFecha === "hoy") {
+        if (consultaDateKey(c) !== toDateKey(diaActivo)) return false;
+      } else if (vistaFecha === "semana") {
+        const keys = new Set(weekDays.map((d) => toDateKey(d)));
+        if (!keys.has(consultaDateKey(c))) return false;
+      }
+      if (!q) return true;
+      const haystack = [
+        c.mascota_nombre,
+        c.clinica_pacientes?.nombre,
+        c.motivo,
+        c.diagnostico,
+        c.firmado_por,
+        c.clinica_veterinarios?.nombre,
+        c.clinicas?.nombre,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      return haystack.includes(q);
+    });
+  }, [consultasBase, busqueda, vistaFecha, diaActivo, weekDays]);
+
   const vacunas = filterByMascota(data.vacunas, mascotaFiltro);
   const desparasitaciones = filterByMascota(data.desparasitaciones, mascotaFiltro);
   const archivos = filterByMascota(data.archivos, mascotaFiltro);
+
+  function shiftFecha(dir) {
+    const step = vistaFecha === "semana" ? 7 : 1;
+    setDiaActivo((prev) => addDaysISO(prev, dir * step));
+    if (vistaFecha === "todos") setVistaFecha("hoy");
+  }
+
+  function setVistaFechaTab(id) {
+    setVistaFecha(id);
+    if (id === "hoy" || id === "semana") {
+      const hoy = new Date();
+      hoy.setHours(12, 0, 0, 0);
+      setDiaActivo(hoy);
+    }
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -227,12 +324,6 @@ export default function HistorialSection({ tutor }) {
     );
   }
 
-  const consultasListProps = {
-    archivos,
-    onOpen: setConsultaAbierta,
-    onDownload: descargarConsulta,
-  };
-
   return (
     <div className="space-y-4">
       <div className="flex items-start justify-between gap-3">
@@ -246,7 +337,7 @@ export default function HistorialSection({ tutor }) {
           type="button"
           disabled={loading}
           onClick={pedirDescargaCompleta}
-          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-stone-200 bg-white text-[#F26419] shadow-sm transition hover:border-[#F26419]/40 hover:bg-[#FFF1E8] disabled:opacity-50"
+          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-stone-200 bg-white text-[#F26419] shadow-sm transition hover:border-[#F26419]/40 hover:bg-[#FFF1E8] disabled:opacity-50"
           aria-label="Descargar historial completo"
           title="Descargar historial completo"
         >
@@ -260,26 +351,92 @@ export default function HistorialSection({ tutor }) {
         </p>
       ) : null}
 
-      <div className={cardClass}>
-        {variasMascotas ? (
-          <label className="mb-3 block text-sm" htmlFor="hist-filtro-mascota">
-            <span className="mb-1 block font-medium text-stone-700">Mascota</span>
-            <select
-              id="hist-filtro-mascota"
-              className={fieldClass}
-              value={mascotaFiltro}
-              onChange={(e) => setMascotaFiltro(e.target.value)}
-            >
-              <option value="">Todas</option>
-              {opcionesMascota.map((m) => (
-                <option key={m.key} value={m.key}>
-                  {m.nombre}
-                </option>
-              ))}
-            </select>
-          </label>
-        ) : null}
+      {variasMascotas ? (
+        <label className="block text-sm" htmlFor="hist-filtro-mascota">
+          <span className="mb-1 block font-medium text-stone-700">Mascota</span>
+          <select
+            id="hist-filtro-mascota"
+            className={fieldClass}
+            value={mascotaFiltro}
+            onChange={(e) => setMascotaFiltro(e.target.value)}
+          >
+            <option value="">Todas</option>
+            {opcionesMascota.map((m) => (
+              <option key={m.key} value={m.key}>
+                {m.nombre}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
 
+      {tab === "consultas" ? (
+        <div className="flex flex-nowrap items-center gap-2 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-2.5 shadow-sm sm:gap-3 sm:p-3">
+          <div className="flex shrink-0 items-center gap-1">
+            {FECHA_TABS.map(({ id, label, Icon }) => {
+              const active = vistaFecha === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setVistaFechaTab(id)}
+                  className={`inline-flex items-center gap-2 rounded-xl px-2.5 py-2 text-sm font-medium transition sm:px-3 ${
+                    active
+                      ? "bg-slate-100 text-slate-900"
+                      : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                  }`}
+                >
+                  <Icon className="h-4 w-4" />
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+          <div className="ml-auto flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              aria-label={vistaFecha === "semana" ? "Semana anterior" : "Día anterior"}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50"
+              onClick={() => shiftFecha(-1)}
+            >
+              ←
+            </button>
+            <p className="min-w-[4.5rem] text-center text-sm font-medium tabular-nums text-slate-700 sm:min-w-[9rem]">
+              {fechaLabel}
+            </p>
+            <button
+              type="button"
+              aria-label={vistaFecha === "semana" ? "Semana siguiente" : "Día siguiente"}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50"
+              onClick={() => shiftFecha(1)}
+            >
+              →
+            </button>
+          </div>
+          <label className="relative w-36 shrink-0 sm:w-44">
+            <span className="pointer-events-none absolute inset-y-0 left-2.5 flex items-center text-slate-400">
+              <IconSearch className="h-4 w-4" />
+            </span>
+            <input
+              type="search"
+              value={busqueda}
+              onChange={(e) => setBusqueda(e.target.value)}
+              placeholder="Buscar…"
+              className="h-9 w-full rounded-lg border border-slate-200 bg-white py-2 pl-8 pr-2 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-[#f37021]/50 focus:ring-4 focus:ring-[#f37021]/10"
+            />
+          </label>
+          <button
+            type="button"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50"
+            aria-label="Filtros"
+            title="Filtros"
+          >
+            <IconFilter className="h-4 w-4" />
+          </button>
+        </div>
+      ) : null}
+
+      <div className={cardClass}>
         <div
           className="-mx-1 flex gap-0.5 overflow-x-auto border-b border-stone-100 px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           role="tablist"
@@ -312,41 +469,18 @@ export default function HistorialSection({ tutor }) {
           {!loading && tab === "consultas" ? (
             <div>
               <h3 className="sr-only">Historial de consultas</h3>
-              {showGroups ? (
-                <div className={`space-y-4 ${CONSULTAS_SCROLL_CLASS}`}>
-                  {groupByMascota(consultas).map((g) => (
-                    <div key={g.key}>
-                      <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-aguara-orange">
-                        {g.nombre}
-                      </p>
-                      <ConsultaHistorialList
-                        {...consultasListProps}
-                        consultas={g.items}
-                        emptyText="Sin consultas."
-                      />
-                    </div>
-                  ))}
-                  {consultas.length === 0 ? (
-                    <p className="text-sm text-stone-500">
-                      Todavía no hay consultas compartidas por tu clínica.
-                    </p>
-                  ) : null}
-                </div>
-              ) : (
-                <div className={CONSULTAS_SCROLL_CLASS}>
-                  <ConsultaHistorialList
-                    {...consultasListProps}
-                    consultas={consultas}
-                    emptyText="Todavía no hay consultas compartidas por tu clínica."
-                    titlePrefixFor={
-                      variasMascotas
-                        ? (c) =>
-                            `${c.mascota_nombre || c.clinica_pacientes?.nombre || "Mascota"} · `
-                        : undefined
-                    }
-                  />
-                </div>
-              )}
+              <ConsultaHistorialTable
+                consultas={consultas}
+                archivos={archivos}
+                emptyText={
+                  vistaFecha === "hoy"
+                    ? "No hay consultas en este día."
+                    : "Todavía no hay consultas compartidas por tu clínica."
+                }
+                scrollClassName={CONSULTAS_SCROLL_CLASS}
+                onOpen={setConsultaAbierta}
+                onDownload={descargarConsulta}
+              />
             </div>
           ) : null}
 

@@ -805,7 +805,7 @@ export default function CitaForm({
                   key={hora}
                   type="button"
                   onClick={() => onSlotClick(hora)}
-                  className={`rounded-full border px-2.5 py-1 text-xs font-medium ${
+                  className={`rounded-lg border px-2.5 py-1 text-xs font-medium ${
                     horaSeleccionada === hora
                       ? "border-aguara-orange bg-aguara-orange text-white"
                       : "border-emerald-300 bg-emerald-100 text-emerald-950 hover:bg-emerald-200"

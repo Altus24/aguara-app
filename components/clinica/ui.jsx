@@ -10,10 +10,10 @@ export const fieldClass =
 export const cardClass = "rounded-2xl border border-stone-200 bg-white p-5 sm:p-6";
 
 export const primaryBtnClass =
-  "inline-flex h-10 items-center justify-center rounded-full bg-aguara-orange px-4 text-sm font-medium text-white hover:bg-aguara-orange-deep disabled:opacity-60";
+  "inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-aguara-orange px-4 text-sm font-medium text-white hover:bg-aguara-orange-deep disabled:opacity-60";
 
 export const secondaryBtnClass =
-  "inline-flex h-10 items-center justify-center rounded-full border border-stone-300 bg-white px-4 text-sm font-medium text-stone-700 hover:border-stone-400 disabled:opacity-60";
+  "inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-stone-300 bg-white px-4 text-sm font-medium text-stone-700 hover:border-stone-400 disabled:opacity-60";
 
 export function Field({ label, id, children, className = "" }) {
   return (

@@ -148,7 +148,7 @@ const V3_MODAL_SIZE = {
   xl: "max-w-5xl",
 };
 
-export function V3Modal({ open, title, onClose, children, footer, size = "md" }) {
+export function V3Modal({ open, title, onClose, children, footer, size = "md", hideHeader = false }) {
   useEffect(() => {
     if (!open) return undefined;
     function onKey(e) {
@@ -167,6 +167,7 @@ export function V3Modal({ open, title, onClose, children, footer, size = "md" })
 
   const widthClass = V3_MODAL_SIZE[size] || V3_MODAL_SIZE.md;
   const bodyMaxH = size === "md" ? "max-h-[min(70vh,32rem)]" : "max-h-[min(85vh,48rem)]";
+  const showHeader = !hideHeader && (title || title === "");
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="presentation">
@@ -185,25 +186,27 @@ export function V3Modal({ open, title, onClose, children, footer, size = "md" })
           widthClass,
         )}
       >
-        <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
-          {title ? (
-            <h2 id="v3-modal-title" className="text-lg font-semibold text-slate-900">
-              {title}
-            </h2>
-          ) : (
-            <span />
-          )}
-          <button
-            type="button"
-            onClick={() => onClose?.()}
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
-            aria-label="Close"
-          >
-            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.5">
-              <path d="M6 6l12 12M18 6L6 18" strokeLinecap="round" />
-            </svg>
-          </button>
-        </div>
+        {showHeader ? (
+          <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
+            {title ? (
+              <h2 id="v3-modal-title" className="text-lg font-semibold text-slate-900">
+                {title}
+              </h2>
+            ) : (
+              <span />
+            )}
+            <button
+              type="button"
+              onClick={() => onClose?.()}
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+              aria-label="Close"
+            >
+              <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.5">
+                <path d="M6 6l12 12M18 6L6 18" strokeLinecap="round" />
+              </svg>
+            </button>
+          </div>
+        ) : null}
         <div className={`${bodyMaxH} overflow-y-auto px-5 py-4 text-sm text-slate-700`}>
           {children}
         </div>
@@ -217,14 +220,29 @@ export function V3Modal({ open, title, onClose, children, footer, size = "md" })
   );
 }
 
-export function V3Avatar({ name, tone = "blue" }) {
+export function V3Avatar({ name, tone = "blue", src = null, className = "" }) {
   const initial = (name?.trim()?.charAt(0) || "?").toUpperCase();
   const styles = AVATAR_TONE[tone] || AVATAR_TONE.blue;
+  if (src) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={src}
+        alt={name || ""}
+        title={name}
+        className={merge(
+          "h-9 w-9 shrink-0 rounded-full object-cover ring-1 ring-slate-200",
+          className,
+        )}
+      />
+    );
+  }
   return (
     <span
       className={merge(
         "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-semibold",
         styles,
+        className,
       )}
       title={name}
       aria-hidden={!name}

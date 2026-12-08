@@ -64,7 +64,7 @@ export default function FaqPage() {
             </Link>
             <Link
               href="/como-funciona"
-              className="inline-flex h-11 items-center justify-center rounded-full px-5 text-sm font-medium text-aguara-orange hover:text-aguara-orange-deep"
+              className="inline-flex h-11 items-center justify-center rounded-lg px-5 text-sm font-medium text-aguara-orange hover:text-aguara-orange-deep"
             >
               Cómo funciona
             </Link>

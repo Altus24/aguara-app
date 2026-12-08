@@ -14,8 +14,10 @@ import {
   primaryBtnClass,
   secondaryBtnClass,
 } from "@/components/clinica/ui";
+import { IconCalendar, IconFilePlus } from "@/components/clinica/v3/icons";
 import { V3Modal } from "@/components/clinica/v3/ui";
 import { ConsultaHistorialList } from "@/components/hc/ConsultaHistorialUi";
+import { formatIdentificadorPublico } from "@/lib/chapitas/chapitaId";
 import MascotaRegistroFields, {
   ESPECIES_MASCOTA,
   SEXOS_MASCOTA,
@@ -29,6 +31,24 @@ import MedicacionExtrasFields, {
 } from "@/components/mascotas/MedicacionExtrasFields";
 import VacunasCatalogoList from "@/components/mascotas/VacunasCatalogoList";
 import ReadField from "@/components/shared/ReadField";
+import {
+  IconAlergias,
+  IconCastrado,
+  IconChip,
+  IconColor,
+  IconEnfermedad,
+  IconEspecie,
+  IconId,
+  IconNacimiento,
+  IconNotas,
+  IconPencil,
+  IconPeso,
+  IconRaza,
+  IconSexo,
+  IconSistema,
+  IconTemperamento,
+  IconTutor,
+} from "@/components/shared/petProfileIcons";
 import {
   actualizarNotasInternasPaciente,
   actualizarPaciente,
@@ -90,7 +110,7 @@ function formFromPaciente(p) {
     chip: p?.chip || "",
     enfermedad: p?.enfermedad || "",
     alergias: p?.alergias || "",
-    chapita_codigo: p?.chapita_codigo || "",
+    chapita_codigo: formatIdentificadorPublico(p?.chapita_codigo) || "",
     fallecido: Boolean(p?.fallecido),
   };
 }
@@ -535,6 +555,7 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
   const [savingEdit, setSavingEdit] = useState(false);
   const [notasInternas, setNotasInternas] = useState("");
   const [savingNotasInternas, setSavingNotasInternas] = useState(false);
+  const [showNotasInternasModal, setShowNotasInternasModal] = useState(false);
 
   function syncSeleccion(items, setCurrent) {
     setCurrent((prev) => {
@@ -625,6 +646,18 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
     }
   }
 
+  function openNotasInternasModal() {
+    setNotasInternas(paciente?.notas_internas || "");
+    setShowNotasInternasModal(true);
+    setFichaErr("");
+  }
+
+  function closeNotasInternasModal() {
+    if (savingNotasInternas) return;
+    setNotasInternas(paciente?.notas_internas || "");
+    setShowNotasInternasModal(false);
+  }
+
   async function handleSaveNotasInternas(event) {
     event.preventDefault();
     if (!paciente) return;
@@ -636,6 +669,7 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
       const updated = await actualizarNotasInternasPaciente(paciente.id, notasInternas);
       setPaciente((prev) => ({ ...prev, ...updated }));
       setNotasInternas(updated?.notas_internas || "");
+      setShowNotasInternasModal(false);
       setFichaMsg("Notas internas guardadas (solo visibles para esta clínica).");
     } catch (err) {
       setFichaErr(err instanceof Error ? err.message : "No se pudieron guardar las notas internas.");
@@ -695,13 +729,14 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
-            className={secondaryBtnClass}
+            className={primaryBtnClass}
             onClick={() => {
               setCitaMsg("");
               setShowHcForm(false);
               setShowCitaForm((v) => !v);
             }}
           >
+            <IconCalendar className="h-4 w-4" />
             {showCitaForm ? "Cerrar turno" : "Programar turno"}
           </button>
           <button
@@ -713,6 +748,7 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
               setShowHcForm(true);
             }}
           >
+            <IconFilePlus className="h-4 w-4" />
             Nueva historia clínica
           </button>
         </div>
@@ -915,24 +951,54 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
             </button>
           </form>
         ) : (
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <h2 className="text-2xl font-semibold text-aguara-ink">
-                  {paciente.nombre}
-                  {paciente.fallecido ? (
-                    <span className="ml-2 align-middle rounded-full bg-stone-200 px-2.5 py-0.5 text-xs font-semibold text-stone-700">
-                      Fallecido/a
-                    </span>
-                  ) : null}
-                </h2>
-                <p className="mt-1 text-sm text-stone-500">
-                  Datos en modo vista. Tocá Editar para modificarlos.
-                </p>
-              </div>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:gap-4">
+            <div className="mx-auto w-[8.5rem] shrink-0 text-center sm:mx-0 sm:text-left">
+              {paciente.foto_url ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={paciente.foto_url}
+                  alt=""
+                  className="mx-auto size-[7.5rem] rounded-xl object-cover ring-1 ring-stone-200"
+                />
+              ) : (
+                <span className="mx-auto grid size-[7.5rem] place-items-center rounded-xl bg-[#FFF1E8] text-3xl font-semibold text-[#F26419]">
+                  {paciente.nombre?.charAt(0)?.toUpperCase() || "·"}
+                </span>
+              )}
+              <h2 className="mt-2 text-lg font-semibold leading-tight tracking-tight text-aguara-ink">
+                {paciente.nombre}
+              </h2>
+              {paciente.fallecido ? (
+                <span className="mt-1 inline-flex items-center rounded-full bg-stone-200 px-2 py-0.5 text-[11px] font-semibold text-stone-700">
+                  Fallecido/a
+                </span>
+              ) : null}
               <button
                 type="button"
-                className={secondaryBtnClass}
+                onClick={openNotasInternasModal}
+                className="mt-2 w-full rounded-lg border border-stone-200 bg-stone-50/80 px-2 py-1.5 text-left transition hover:border-[#F26419]/40 hover:bg-[#FFF1E8]/60"
+                title="Notas internas (solo clínica)"
+              >
+                <span className="flex items-center gap-1 text-[10px] font-medium uppercase tracking-wide text-[#F26419]">
+                  <IconNotas className="h-3 w-3" />
+                  Notas internas
+                </span>
+                {paciente.notas_internas?.trim() ? (
+                  <p className="mt-0.5 line-clamp-3 whitespace-pre-wrap text-[11px] leading-snug text-stone-600">
+                    {paciente.notas_internas}
+                  </p>
+                ) : (
+                  <p className="mt-0.5 text-[11px] text-stone-400">Tocá para cargar…</p>
+                )}
+              </button>
+            </div>
+
+            <div className="relative min-w-0 flex-1 rounded-xl border border-stone-200 bg-stone-50/40 px-3 py-2.5 sm:px-3.5">
+              <button
+                type="button"
+                title="Editar"
+                aria-label="Editar datos de la mascota"
+                className="absolute right-2 top-2 inline-flex size-8 items-center justify-center rounded-lg text-[#F26419] transition hover:bg-[#FFF1E8]"
                 onClick={() => {
                   setEditForm(formFromPaciente(paciente));
                   setEditing(true);
@@ -940,85 +1006,129 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
                   setFichaErr("");
                 }}
               >
-                Editar
+                <IconPencil className="h-4 w-4" />
               </button>
-            </div>
 
-            <div className="grid gap-4 sm:grid-cols-2">
-              <ReadField label="Especie" value={paciente.especie} />
-              <ReadField label="Raza" value={paciente.raza} />
-              <ReadField label="Sexo" value={paciente.sexo} />
-              <ReadField label="Castrado/a" value={castradoLabel(paciente.castrado)} />
-              <ReadField label="Temperamento" value={paciente.temperamento} />
-              <ReadField
-                label="Fecha de nacimiento"
-                value={paciente.fecha_nacimiento ? formatDate(paciente.fecha_nacimiento) : null}
-              />
-              <ReadField
-                label="Peso"
-                value={paciente.peso != null && paciente.peso !== "" ? `${paciente.peso} kg` : null}
-              />
-              <ReadField label="Color" value={paciente.color} />
-              <ReadField label="Chip" value={paciente.chip} />
-              <ReadField label="N° sistema" value={paciente.nro_sistema} />
-              <ReadField label="Identificador" value={paciente.chapita_codigo} />
-              <ReadField label="Enfermedad" value={paciente.enfermedad} className="sm:col-span-2" />
-              <ReadField label="Alergias" value={paciente.alergias} className="sm:col-span-2" />
-              <ReadField
-                label="Dueño"
-                value={
-                  [
-                    paciente.clinica_clientes?.nombre_completo,
-                    paciente.clinica_clientes?.telefono,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ") || null
-                }
-                className="sm:col-span-2"
-              />
-              <ReadField
-                label="Estado"
-                value={paciente.fallecido ? "Fallecido/a" : "Activo/a"}
-              />
+              <div className="grid gap-x-5 gap-y-1.5 pr-8 sm:grid-cols-2">
+                <ReadField label="Especie" value={paciente.especie} icon={<IconEspecie />} />
+                <ReadField label="Color" value={paciente.color} icon={<IconColor />} />
+                <ReadField label="Raza" value={paciente.raza} icon={<IconRaza />} />
+                <ReadField label="Chip" value={paciente.chip} icon={<IconChip />} />
+                <ReadField label="Sexo" value={paciente.sexo} icon={<IconSexo />} />
+                <ReadField
+                  label="N° sistema"
+                  value={paciente.nro_sistema}
+                  icon={<IconSistema />}
+                />
+                <ReadField
+                  label="Castrado/a"
+                  value={castradoLabel(paciente.castrado)}
+                  icon={<IconCastrado />}
+                />
+                <ReadField
+                  label="Identificador"
+                  value={formatIdentificadorPublico(paciente.chapita_codigo)}
+                  icon={<IconId />}
+                />
+                <ReadField
+                  label="Fecha de nacimiento"
+                  value={paciente.fecha_nacimiento ? formatDate(paciente.fecha_nacimiento) : null}
+                  icon={<IconNacimiento />}
+                />
+                <ReadField label="Tutor" icon={<IconTutor />}>
+                  {paciente.clinica_clientes?.nombre_completo ? (
+                    <div>
+                      <p className="text-sm font-medium text-aguara-ink">
+                        {paciente.clinica_clientes.nombre_completo}
+                      </p>
+                      {paciente.clinica_clientes.telefono ? (
+                        <p className="text-xs text-stone-500">
+                          {paciente.clinica_clientes.telefono}
+                        </p>
+                      ) : null}
+                    </div>
+                  ) : (
+                    <p className="text-sm text-aguara-ink">—</p>
+                  )}
+                </ReadField>
+              </div>
+
+              {(paciente.temperamento ||
+                paciente.peso != null ||
+                paciente.enfermedad ||
+                paciente.alergias) && (
+                <div className="mt-2 grid gap-x-5 gap-y-1.5 border-t border-stone-200/80 pt-2 pr-8 sm:grid-cols-2">
+                  <ReadField
+                    label="Temperamento"
+                    value={paciente.temperamento}
+                    icon={<IconTemperamento />}
+                  />
+                  <ReadField
+                    label="Peso"
+                    value={
+                      paciente.peso != null && paciente.peso !== ""
+                        ? `${paciente.peso} kg`
+                        : null
+                    }
+                    icon={<IconPeso />}
+                  />
+                  <ReadField
+                    label="Enfermedad"
+                    value={paciente.enfermedad}
+                    icon={<IconEnfermedad />}
+                  />
+                  <ReadField
+                    label="Alergias"
+                    value={paciente.alergias}
+                    icon={<IconAlergias />}
+                  />
+                </div>
+              )}
             </div>
           </div>
         )}
       </div>
 
-      <div className={cardClass}>
-        <form onSubmit={handleSaveNotasInternas} className="space-y-3">
-          <div>
-            <h3 className="font-semibold text-aguara-ink">Notas internas</h3>
-            <p className="mt-1 text-xs text-stone-500">
-              Solo visibles para esta clínica. El tutor no las ve y no se transfieren a otras
-              clínicas.
-            </p>
+      <V3Modal
+        open={showNotasInternasModal}
+        title="Notas internas"
+        onClose={closeNotasInternasModal}
+        footer={
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <button
+              type="button"
+              className={secondaryBtnClass}
+              disabled={savingNotasInternas}
+              onClick={closeNotasInternasModal}
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              disabled={savingNotasInternas}
+              className={primaryBtnClass}
+              onClick={(e) => handleSaveNotasInternas(e)}
+            >
+              {savingNotasInternas ? "Guardando…" : "Guardar"}
+            </button>
           </div>
+        }
+      >
+        <form onSubmit={handleSaveNotasInternas} className="space-y-3">
+          <p className="text-xs text-stone-500">
+            Solo visibles para esta clínica. El tutor no las ve y no se transfieren a otras clínicas.
+          </p>
           <textarea
             id="pac-notas-internas"
-            rows={4}
+            rows={6}
             className={fieldClass}
             value={notasInternas}
             onChange={(e) => setNotasInternas(e.target.value)}
             placeholder="Observaciones internas del equipo…"
+            autoFocus
           />
-          <div className="flex flex-wrap items-center gap-2">
-            <button type="submit" disabled={savingNotasInternas} className={primaryBtnClass}>
-              {savingNotasInternas ? "Guardando…" : "Guardar notas internas"}
-            </button>
-            {notasInternas !== (paciente.notas_internas || "") ? (
-              <button
-                type="button"
-                className={secondaryBtnClass}
-                disabled={savingNotasInternas}
-                onClick={() => setNotasInternas(paciente.notas_internas || "")}
-              >
-                Descartar
-              </button>
-            ) : null}
-          </div>
         </form>
-      </div>
+      </V3Modal>
 
       {citaMsg ? <p className="text-sm text-emerald-700">{citaMsg}</p> : null}
 

@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import CitaForm from "@/components/clinica/CitaForm";
 import {
   IconCalendar,
   IconFilter,
   IconList,
+  IconPlus,
   IconSearch,
 } from "@/components/clinica/v3/icons";
 import { V3Modal } from "@/components/clinica/v3/ui";
@@ -15,14 +16,15 @@ import {
   EstadoBadge,
   formatDate,
   formatDateTime,
-  primaryBtnClass,
 } from "@/components/clinica/ui";
 import {
   addDaysISO,
+  CITA_ESTADOS,
   cambiarEstadoCita,
   endOfDayISO,
   esCitaPasada,
   etiquetaEstado,
+  actualizarCita,
   liberarHorarioCitaCancelada,
   listarCitasPendientes,
   listarCitasRango,
@@ -34,7 +36,7 @@ import {
 } from "@/lib/chapitas/clinicaOps";
 import { listarHorarios, listarServiciosActivos } from "@/lib/chapitas/clinicas";
 import { horariosDeVeterinario } from "@/lib/chapitas/tutorPortal";
-import { confirmAccion } from "@/lib/confirmAction";
+import { confirmAccion, confirmGuardar } from "@/lib/confirmAction";
 
 const SLOT_MINUTES = 30;
 const ROW_PX = 72;
@@ -157,13 +159,63 @@ function citaSlotSpan(cita) {
   return Math.max(1, Math.round(mins / SLOT_MINUTES));
 }
 
+function citaEsArrastrable(estado) {
+  return [
+    "pendiente",
+    "confirmada",
+    "en_espera",
+    "en_atencion",
+    "lista_espera",
+    "cancelada",
+    "no_asistio",
+  ].includes(estado);
+}
+
+function citaCoincideBusqueda(cita, q) {
+  const needle = String(q || "").trim().toLowerCase();
+  if (!needle) return true;
+  const haystack = [
+    cita?.clinica_pacientes?.nombre,
+    cita?.clinica_clientes?.nombre_completo,
+    cita?.clinica_veterinarios?.nombre,
+    cita?.clinica_servicios?.nombre,
+    cita?.motivo,
+    cita?.notas,
+    etiquetaEstado(cita?.estado),
+    cita?.estado,
+  ]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+  return haystack.includes(needle);
+}
+
+const ESTADOS_FILTRO_AGENDA = CITA_ESTADOS.filter((e) => e.id !== "lista_espera");
+
+/** Al reprogramar, reabre el turno como confirmado si venía pendiente/cancelado/no asistió. */
+function estadoAlReprogramar(estado) {
+  if (["pendiente", "cancelada", "no_asistio"].includes(estado)) return "confirmada";
+  return estado;
+}
+
+function citaDurationMs(cita) {
+  if (!cita?.inicio) return SLOT_MINUTES * 60 * 1000;
+  const start = new Date(cita.inicio).getTime();
+  const end = cita.fin
+    ? new Date(cita.fin).getTime()
+    : start + SLOT_MINUTES * 60 * 1000;
+  return Math.max(SLOT_MINUTES * 60 * 1000, end - start);
+}
+
 const STACK_CARD_PX = 58;
+const DND_CITA_MIME = "application/x-aguara-cita-id";
 
 export default function AgendaSection({
   clinicaId,
   focusPendientes = false,
   onFocusPendientesConsumed,
   onConsultaCreada,
+  onOpenPaciente,
   compactHeader = false,
 }) {
   const [weekStart, setWeekStart] = useState(() => startOfWeekMonday());
@@ -185,7 +237,13 @@ export default function AgendaSection({
   const [defaultDay, setDefaultDay] = useState(() => new Date());
   const [vistaTurnos, setVistaTurnos] = useState("todos"); // todos | hoy | semana
   const [busquedaTurno, setBusquedaTurno] = useState("");
+  const [estadosFiltro, setEstadosFiltro] = useState([]); // vacío = todos
+  const [showFiltros, setShowFiltros] = useState(false);
   const [vetAsignarId, setVetAsignarId] = useState("");
+  const [draggingCitaId, setDraggingCitaId] = useState(null);
+  const [dropTargetKey, setDropTargetKey] = useState(null);
+  const [reprogramandoDrop, setReprogramandoDrop] = useState(false);
+  const dragMovedRef = useRef(false);
 
   const days = useMemo(() => weekDaysFrom(weekStart), [weekStart]);
   const weekLabel = useMemo(() => {
@@ -209,9 +267,20 @@ export default function AgendaSection({
     horariosFiltrados,
   ]);
 
+  const todayKey = toDateKey(new Date());
+
+  const citasFiltradas = useMemo(() => {
+    const hoy = toDateKey(new Date());
+    return (citas || []).filter((cita) => {
+      if (vistaTurnos === "hoy" && citaDateKey(cita) !== hoy) return false;
+      if (estadosFiltro.length && !estadosFiltro.includes(cita.estado)) return false;
+      return citaCoincideBusqueda(cita, busquedaTurno);
+    });
+  }, [citas, vistaTurnos, estadosFiltro, busquedaTurno]);
+
   const citasByDayTime = useMemo(() => {
     const map = new Map();
-    for (const cita of citas) {
+    for (const cita of citasFiltradas) {
       const dayKey = citaDateKey(cita);
       const time = citaTimeLabel(cita);
       if (!dayKey || !time) continue;
@@ -220,7 +289,16 @@ export default function AgendaSection({
       map.get(key).push(cita);
     }
     return map;
-  }, [citas]);
+  }, [citasFiltradas]);
+
+  const pendientesFiltrados = useMemo(
+    () =>
+      (pendientes || []).filter((cita) => {
+        if (estadosFiltro.length && !estadosFiltro.includes(cita.estado)) return false;
+        return citaCoincideBusqueda(cita, busquedaTurno);
+      }),
+    [pendientes, estadosFiltro, busquedaTurno],
+  );
 
   async function reload(currentWeekStart = weekStart, currentVet = vetId) {
     setLoading(true);
@@ -373,6 +451,7 @@ export default function AgendaSection({
     setSelectedCita(cita);
     setVetAsignarId(cita?.veterinario_id || "");
     setError("");
+    setShowFiltros(false);
     if (cita?.inicio) {
       const monday = startOfWeekMonday(new Date(cita.inicio));
       if (toDateKey(monday) !== toDateKey(weekStart)) {
@@ -380,12 +459,180 @@ export default function AgendaSection({
         reload(monday, vetId);
       }
     }
-    requestAnimationFrame(() => {
-      document.getElementById("cita-seleccionada")?.scrollIntoView({
-        behavior: "smooth",
-        block: "nearest",
+  }
+
+  async function irAlTurnoDesdeBusqueda() {
+    const q = busquedaTurno.trim();
+    if (!q) {
+      setError("Escribí un nombre de mascota, tutor o veterinario y presioná Enter.");
+      return;
+    }
+    setShowFiltros(false);
+    setError("");
+    setMessage("");
+
+    const estadosAgendados = new Set([
+      "pendiente",
+      "confirmada",
+      "en_espera",
+      "en_atencion",
+    ]);
+
+    function pickUltimaSemanaConTurnos(matches) {
+      const conInicio = (matches || []).filter((c) => c?.inicio);
+      if (!conInicio.length) return null;
+      const agendados = conInicio.filter((c) => estadosAgendados.has(c.estado));
+      const pool = agendados.length ? agendados : conInicio;
+      return [...pool].sort(
+        (a, b) => new Date(b.inicio).getTime() - new Date(a.inicio).getTime(),
+      )[0];
+    }
+
+    let match = pickUltimaSemanaConTurnos(
+      [...(citas || []), ...(pendientes || [])].filter((c) => citaCoincideBusqueda(c, q)),
+    );
+
+    try {
+      // Buscar en un rango amplio para ubicar la última semana con turnos.
+      const desde = addDaysISO(new Date(), -365);
+      const hasta = addDaysISO(new Date(), 365);
+      const rows = await listarCitasRango(
+        clinicaId,
+        startOfDayISO(desde),
+        endOfDayISO(hasta),
+        vetId || undefined,
+      );
+      const remoto = pickUltimaSemanaConTurnos(
+        (rows || []).filter((c) => citaCoincideBusqueda(c, q)),
+      );
+      if (remoto) {
+        const remotoTs = new Date(remoto.inicio).getTime();
+        const localTs = match?.inicio ? new Date(match.inicio).getTime() : 0;
+        if (!match || remotoTs >= localTs) match = remoto;
+      }
+    } catch (err) {
+      if (!match) {
+        setError(err instanceof Error ? err.message : "No se pudo buscar el turno.");
+        return;
+      }
+    }
+
+    if (!match) {
+      setError(`No se encontró un turno agendado para “${q}”.`);
+      return;
+    }
+
+    // Ir a la semana de ese turno y abrirlo.
+    selectCita(match);
+  }
+
+  function verPerfilMascota() {
+    const pacienteId =
+      selectedCita?.paciente_id || selectedCita?.clinica_pacientes?.id || null;
+    if (!pacienteId || typeof onOpenPaciente !== "function") return;
+    setSelectedCita(null);
+    onOpenPaciente(pacienteId);
+  }
+
+  function findCitaById(id) {
+    if (!id) return null;
+    return (
+      citas.find((c) => String(c.id) === String(id)) ||
+      pendientes.find((c) => String(c.id) === String(id)) ||
+      null
+    );
+  }
+
+  function onCitaDragStart(event, cita) {
+    if (!citaEsArrastrable(cita?.estado) || reprogramandoDrop) {
+      event.preventDefault();
+      return;
+    }
+    dragMovedRef.current = false;
+    setDraggingCitaId(cita.id);
+    event.dataTransfer.effectAllowed = "move";
+    try {
+      event.dataTransfer.setData(DND_CITA_MIME, String(cita.id));
+    } catch {
+      /* algunos navegadores restringen MIME custom */
+    }
+    event.dataTransfer.setData("text/plain", String(cita.id));
+  }
+
+  function onCitaDrag() {
+    dragMovedRef.current = true;
+  }
+
+  function onCitaDragEnd() {
+    setDraggingCitaId(null);
+    setDropTargetKey(null);
+  }
+
+  function onSlotDragOver(event, cellKey) {
+    if (!draggingCitaId) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "move";
+    if (dropTargetKey !== cellKey) setDropTargetKey(cellKey);
+  }
+
+  function onSlotDragLeave(event, cellKey) {
+    if (event.currentTarget.contains(event.relatedTarget)) return;
+    if (dropTargetKey === cellKey) setDropTargetKey(null);
+  }
+
+  async function reprogramarPorDrop(cita, day, timeLabel) {
+    if (!cita?.id || !day || !timeLabel || reprogramandoDrop) return;
+    const [hh, mm] = timeLabel.split(":").map(Number);
+    if (!Number.isFinite(hh) || !Number.isFinite(mm)) return;
+
+    const start = new Date(day);
+    start.setHours(hh, mm, 0, 0);
+    const oldStart = cita.inicio ? new Date(cita.inicio) : null;
+    if (oldStart && start.getTime() === oldStart.getTime()) return;
+
+    const end = new Date(start.getTime() + citaDurationMs(cita));
+    const nombre = cita.clinica_pacientes?.nombre || "el turno";
+    if (
+      !(await confirmGuardar(
+        `la reprogramación de “${nombre}” a ${formatDateTime(start.toISOString())}`,
+      ))
+    ) {
+      return;
+    }
+
+    setReprogramandoDrop(true);
+    setError("");
+    setMessage("");
+    try {
+      await actualizarCita(cita.id, {
+        inicio: start.toISOString(),
+        fin: end.toISOString(),
+        estado: estadoAlReprogramar(cita.estado),
       });
-    });
+      setSelectedCita(null);
+      setMessage(
+        `Turno de ${nombre} reprogramado a ${formatDateTime(start.toISOString())}.`,
+      );
+      await reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo reprogramar el turno.");
+    } finally {
+      setReprogramandoDrop(false);
+      setDraggingCitaId(null);
+      setDropTargetKey(null);
+    }
+  }
+
+  async function onSlotDrop(event, day, timeLabel) {
+    event.preventDefault();
+    const raw =
+      event.dataTransfer.getData(DND_CITA_MIME) || event.dataTransfer.getData("text/plain");
+    const cita = findCitaById(raw) || findCitaById(draggingCitaId);
+    setDropTargetKey(null);
+    setDraggingCitaId(null);
+    if (!cita || !citaEsArrastrable(cita.estado)) return;
+    dragMovedRef.current = true;
+    await reprogramarPorDrop(cita, day, timeLabel);
   }
 
   function openReprogramar(cita) {
@@ -394,11 +641,10 @@ export default function AgendaSection({
       return;
     }
     setSelectedCita(cita);
-    // Reprogramar desde clínica = actualizar la misma cita (no crear otra).
-    // Si venía “A confirmar”, el nuevo horario queda confirmado.
+    // Reprogramar = misma cita. Pendiente / cancelada / no asistió → queda confirmado.
     setEditing({
       ...cita,
-      estado: cita.estado === "pendiente" ? "confirmada" : cita.estado,
+      estado: estadoAlReprogramar(cita.estado),
     });
     setDefaultDay(cita?.inicio ? new Date(cita.inicio) : new Date());
     setShowForm(true);
@@ -425,8 +671,6 @@ export default function AgendaSection({
     setEditing(null);
   }
 
-  const todayKey = toDateKey(new Date());
-
   return (
     <div className="space-y-5">
       <div className="space-y-4">
@@ -436,148 +680,204 @@ export default function AgendaSection({
             <p className="mt-1 text-sm text-slate-500">Calendario semanal de turnos</p>
           </div>
 
-          <div className="flex min-w-0 flex-1 flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
-            <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setVetId("");
+                setVistaTurnos("todos");
+                reload(weekStart, "");
+              }}
+              className={`rounded-xl px-3.5 py-2 text-sm font-medium transition ${
+                !vetId
+                  ? "border border-[#f37021] bg-white text-slate-800 shadow-sm"
+                  : "bg-slate-100 text-slate-600 hover:bg-slate-200/80"
+              }`}
+            >
+              Todos
+            </button>
+            {vets.map((v) => (
               <button
+                key={v.id}
                 type="button"
                 onClick={() => {
-                  setVetId("");
+                  setVetId(v.id);
                   setVistaTurnos("todos");
-                  reload(weekStart, "");
+                  reload(weekStart, v.id);
                 }}
                 className={`rounded-xl px-3.5 py-2 text-sm font-medium transition ${
-                  !vetId
+                  vetId === v.id
                     ? "border border-[#f37021] bg-white text-slate-800 shadow-sm"
                     : "bg-slate-100 text-slate-600 hover:bg-slate-200/80"
                 }`}
               >
-                Todos los vets
+                {v.nombre}
               </button>
-              {vets.map((v) => (
-                <button
-                  key={v.id}
-                  type="button"
-                  onClick={() => {
-                    setVetId(v.id);
-                    setVistaTurnos("todos");
-                    reload(weekStart, v.id);
-                  }}
-                  className={`rounded-xl px-3.5 py-2 text-sm font-medium transition ${
-                    vetId === v.id
-                      ? "border border-[#f37021] bg-white text-slate-800 shadow-sm"
-                      : "bg-slate-100 text-slate-600 hover:bg-slate-200/80"
-                  }`}
-                >
-                  {v.nombre}
-                </button>
-              ))}
+            ))}
+          </div>
+        </div>
+
+        <div className="relative z-40 rounded-2xl border border-slate-200 bg-white p-2.5 shadow-sm sm:p-3">
+          <div className="flex flex-nowrap items-center gap-2 overflow-x-auto sm:gap-3">
+            <div className="flex shrink-0 items-center gap-1">
+              {[
+                { id: "todos", label: "Todos", Icon: IconList },
+                { id: "hoy", label: "Hoy", Icon: IconCalendar },
+                { id: "semana", label: "Esta semana", Icon: IconCalendar },
+              ].map(({ id, label, Icon }) => {
+                const active = vistaTurnos === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => {
+                      setVistaTurnos(id);
+                      if (id === "hoy" || id === "semana") {
+                        const monday = startOfWeekMonday(new Date());
+                        setWeekStart(monday);
+                        reload(monday, vetId);
+                        if (id === "hoy") setDefaultDay(new Date());
+                      }
+                      if (id === "todos") {
+                        setVetId("");
+                        reload(weekStart, "");
+                      }
+                    }}
+                    className={`inline-flex items-center gap-2 rounded-xl px-2.5 py-2 text-sm font-medium transition sm:px-3 ${
+                      active
+                        ? "bg-slate-100 text-slate-900"
+                        : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                    }`}
+                  >
+                    <Icon className="h-4 w-4" />
+                    {label}
+                  </button>
+                );
+              })}
             </div>
 
-            <div className="flex shrink-0 flex-wrap items-center gap-2 sm:ml-2">
+            <div className="ml-auto flex shrink-0 items-center gap-1.5">
               <button
                 type="button"
                 aria-label="Semana anterior"
-                className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-stone-300 bg-white text-sm font-medium text-stone-700 hover:border-stone-400"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50"
                 onClick={() => shiftWeek(-1)}
               >
                 ←
               </button>
-              <p className="min-w-[9.5rem] text-center text-sm font-medium tabular-nums text-slate-700">
+              <p className="min-w-[4.5rem] text-center text-sm font-medium tabular-nums text-slate-700 sm:min-w-[9rem]">
                 {weekLabel}
               </p>
               <button
                 type="button"
                 aria-label="Semana siguiente"
-                className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-stone-300 bg-white text-sm font-medium text-stone-700 hover:border-stone-400"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50"
                 onClick={() => shiftWeek(1)}
               >
                 →
               </button>
-              <button
-                type="button"
-                className={`${primaryBtnClass} shadow-sm`}
-                onClick={() => {
-                  setEditing(null);
-                  setDefaultDay(new Date());
-                  setShowForm(true);
-                }}
-              >
-                + Nuevo turno
-              </button>
             </div>
-          </div>
-        </div>
 
-        <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-2.5 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:p-3">
-          <div className="flex flex-wrap items-center gap-1">
-            {[
-              { id: "todos", label: "Todos", Icon: IconList },
-              { id: "hoy", label: "Hoy", Icon: IconCalendar },
-              { id: "semana", label: "Esta semana", Icon: IconCalendar },
-            ].map(({ id, label, Icon }) => {
-              const active = vistaTurnos === id;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => {
-                    setVistaTurnos(id);
-                    if (id === "hoy" || id === "semana") {
-                      const monday = startOfWeekMonday(new Date());
-                      setWeekStart(monday);
-                      reload(monday, vetId);
-                      if (id === "hoy") setDefaultDay(new Date());
-                    }
-                    if (id === "todos") {
-                      setVetId("");
-                      reload(weekStart, "");
-                    }
-                  }}
-                  className={`inline-flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium transition ${
-                    active
-                      ? "bg-slate-100 text-slate-900"
-                      : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
-                  }`}
-                >
-                  <Icon className="h-4 w-4" />
-                  {label}
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="flex items-center gap-2">
-            <label className="relative min-w-0 flex-1 sm:w-64 sm:flex-none">
-              <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-slate-400">
+            <form
+              className="relative w-36 shrink-0 sm:w-48"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void irAlTurnoDesdeBusqueda();
+              }}
+            >
+              <span className="pointer-events-none absolute inset-y-0 left-2.5 flex items-center text-slate-400">
                 <IconSearch className="h-4 w-4" />
               </span>
               <input
                 type="search"
                 value={busquedaTurno}
                 onChange={(e) => setBusquedaTurno(e.target.value)}
-                placeholder="Buscar turno..."
-                className="h-10 w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-[#f37021]/50 focus:ring-4 focus:ring-[#f37021]/10"
+                placeholder="Mascota, tutor, vet…"
+                className="h-9 w-full rounded-lg border border-slate-200 bg-white py-2 pl-8 pr-2 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-[#f37021]/50 focus:ring-4 focus:ring-[#f37021]/10"
+                enterKeyHint="search"
               />
-            </label>
+            </form>
+
             <button
               type="button"
-              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50"
-              aria-label="Filtros"
-              title="Filtros"
+              className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border bg-white transition ${
+                estadosFiltro.length || showFiltros
+                  ? "border-[#f37021] text-[#f37021]"
+                  : "border-slate-200 text-slate-600 hover:bg-slate-50"
+              }`}
+              aria-label="Filtros por estado"
+              title="Filtros por estado"
+              aria-expanded={showFiltros}
+              onClick={() => setShowFiltros((v) => !v)}
             >
               <IconFilter className="h-4 w-4" />
             </button>
+
+            <button
+              type="button"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#f37021] text-white shadow-sm transition hover:bg-[#d85a12] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f37021]"
+              aria-label="Nuevo turno"
+              title="Nuevo turno"
+              onClick={() => {
+                setShowFiltros(false);
+                setEditing(null);
+                setDefaultDay(new Date());
+                setShowForm(true);
+              }}
+            >
+              <IconPlus className="h-5 w-5" />
+            </button>
           </div>
+
+          {showFiltros ? (
+            <div className="absolute right-3 top-[calc(100%-0.35rem)] z-50 w-56 rounded-xl border border-slate-200 bg-white p-3 shadow-xl">
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                Estado del turno
+              </p>
+              <ul className="mt-2 space-y-1.5">
+                {ESTADOS_FILTRO_AGENDA.map((estado) => {
+                  const checked = estadosFiltro.includes(estado.id);
+                  return (
+                    <li key={estado.id}>
+                      <label className="flex cursor-pointer items-center gap-2 text-sm text-slate-700">
+                        <input
+                          type="checkbox"
+                          className="h-4 w-4 rounded border-slate-300 text-[#f37021] focus:ring-[#f37021]"
+                          checked={checked}
+                          onChange={() => {
+                            setEstadosFiltro((prev) =>
+                              checked
+                                ? prev.filter((id) => id !== estado.id)
+                                : [...prev, estado.id],
+                            );
+                          }}
+                        />
+                        {estado.label}
+                      </label>
+                    </li>
+                  );
+                })}
+              </ul>
+              <button
+                type="button"
+                className="mt-3 text-xs font-medium text-[#f37021] hover:underline"
+                onClick={() => setEstadosFiltro([])}
+              >
+                Limpiar filtros
+              </button>
+            </div>
+          ) : null}
         </div>
       </div>
 
-      {pendientes.length > 0 ? (
+      {pendientesFiltrados.length > 0 ? (
         <div className="rounded-2xl border border-yellow-300 bg-yellow-50 px-4 py-3">
           <p className="text-sm font-semibold text-yellow-950">
-            {pendientes.length} turno{pendientes.length === 1 ? "" : "s"} por confirmar
+            {pendientesFiltrados.length} turno
+            {pendientesFiltrados.length === 1 ? "" : "s"} por confirmar
           </p>
           <ul className="mt-2 space-y-2">
-            {pendientes.slice(0, 5).map((cita) => (
+            {pendientesFiltrados.slice(0, 5).map((cita) => (
               <li
                 key={cita.id}
                 className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/70 px-3 py-2"
@@ -602,7 +902,7 @@ export default function AgendaSection({
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
-                    className="rounded-full bg-orange-500 px-3 py-1 text-xs font-medium text-white"
+                    className="rounded-lg bg-orange-500 px-3 py-1 text-xs font-medium text-white"
                     onClick={() => {
                       if (!cita.veterinario_id) {
                         selectCita(cita);
@@ -616,14 +916,14 @@ export default function AgendaSection({
                   </button>
                   <button
                     type="button"
-                    className="rounded-full border border-aguara-orange/40 bg-white px-3 py-1 text-xs font-medium text-aguara-orange"
+                    className="rounded-lg border border-aguara-orange/40 bg-white px-3 py-1 text-xs font-medium text-aguara-orange"
                     onClick={() => openReprogramar(cita)}
                   >
                     Reprogramar
                   </button>
                   <button
                     type="button"
-                    className="rounded-full border border-stone-300 bg-white px-3 py-1 text-xs text-stone-600"
+                    className="rounded-lg border border-stone-300 bg-white px-3 py-1 text-xs text-stone-600"
                     onClick={() => onEstado(cita.id, "cancelada")}
                   >
                     Cancelar
@@ -635,129 +935,158 @@ export default function AgendaSection({
         </div>
       ) : null}
 
-      {selectedCita ? (
-        <div id="cita-seleccionada" className={`${cardClass} border-aguara-orange/30`}>
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <p className="text-xs font-medium uppercase tracking-wide text-aguara-orange">
-                Turno seleccionado
-              </p>
-              <p className="mt-1 font-semibold text-aguara-ink">
-                {selectedCita.clinica_pacientes?.nombre || "Sin paciente"} ·{" "}
-                {selectedCita.inicio ? formatDateTime(selectedCita.inicio) : "Sin horario"}
-              </p>
-              <p className="mt-1 text-sm text-stone-500">
-                Cliente: {selectedCita.clinica_clientes?.nombre_completo || "—"}
-                {" · "}
-                Vet: {selectedCita.clinica_veterinarios?.nombre || "Sin vet"}
-                {selectedCita.motivo ? ` · Motivo: ${selectedCita.motivo}` : ""}
-              </p>
+      <p className="text-sm text-stone-500">
+        Tocá un turno en el calendario o en la lista de pendientes para ver el detalle, confirmar,
+        cancelar o reprogramar.
+      </p>
+
+      <V3Modal
+        open={Boolean(selectedCita) && !showForm}
+        size="md"
+        hideHeader
+        onClose={() => setSelectedCita(null)}
+      >
+        {selectedCita ? (
+          <div id="cita-seleccionada" className="space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-xs font-medium uppercase tracking-wide text-aguara-orange">
+                  Turno seleccionado
+                </p>
+                <p className="mt-1 text-lg font-semibold text-aguara-ink">
+                  {selectedCita.clinica_pacientes?.nombre || "Sin paciente"} ·{" "}
+                  {selectedCita.inicio ? formatDateTime(selectedCita.inicio) : "Sin horario"}
+                </p>
+                <p className="mt-1 text-sm text-stone-500">
+                  Cliente: {selectedCita.clinica_clientes?.nombre_completo || "—"}
+                  {" · "}
+                  Vet: {selectedCita.clinica_veterinarios?.nombre || "Sin vet"}
+                  {selectedCita.motivo ? ` · Motivo: ${selectedCita.motivo}` : ""}
+                </p>
+              </div>
+              <EstadoBadge
+                estado={selectedCita.estado}
+                label={etiquetaEstado(selectedCita.estado)}
+              />
             </div>
-            <EstadoBadge
-              estado={selectedCita.estado}
-              label={etiquetaEstado(selectedCita.estado)}
-            />
-          </div>
-          {selectedCita.estado === "pendiente" && !selectedCita.veterinario_id ? (
-            <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2">
-              <p className="text-sm font-medium text-amber-950">
-                Turno según disponibilidad: asigná el veterinario
-              </p>
-              <select
-                className="mt-2 h-10 w-full max-w-sm rounded-full border border-stone-300 bg-white px-3 text-sm text-stone-800"
-                value={vetAsignarId}
-                onChange={(e) => setVetAsignarId(e.target.value)}
-              >
-                <option value="">Elegir veterinario…</option>
-                {vets.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.nombre}
-                    {v.especialidad ? ` · ${v.especialidad}` : ""}
-                  </option>
-                ))}
-              </select>
-            </div>
-          ) : null}
-          {esCitaPasada(selectedCita) &&
-          !["finalizada", "no_asistio", "cancelada"].includes(selectedCita.estado) ? (
-            <p className="mt-2 text-sm text-amber-800">
-              El horario ya pasó. Marcá <strong>Realizada</strong> o <strong>No asistió</strong>{" "}
-              (o Cancelada) para que el tutor lo vea bien en su historial.
-            </p>
-          ) : null}
-          <div className="mt-3 flex flex-wrap gap-2">
-            {selectedCita.estado === "pendiente" ? (
-              <button
-                type="button"
-                className="rounded-full bg-orange-500 px-3 py-1.5 text-xs font-medium text-white"
-                onClick={() => onConfirmarCita(selectedCita)}
-              >
-                Confirmar
-              </button>
-            ) : null}
-            {["pendiente", "confirmada", "en_espera", "en_atencion", "lista_espera"].includes(
-              selectedCita.estado,
-            ) ? (
-              <>
-                <button
-                  type="button"
-                  className="rounded-full border border-aguara-orange/40 bg-white px-3 py-1.5 text-xs font-medium text-aguara-orange"
-                  onClick={() => openReprogramar(selectedCita)}
+
+            {selectedCita.estado === "pendiente" && !selectedCita.veterinario_id ? (
+              <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2">
+                <p className="text-sm font-medium text-amber-950">
+                  Turno según disponibilidad: asigná el veterinario
+                </p>
+                <select
+                  className="mt-2 h-10 w-full max-w-sm rounded-lg border border-stone-300 bg-white px-3 text-sm text-stone-800"
+                  value={vetAsignarId}
+                  onChange={(e) => setVetAsignarId(e.target.value)}
                 >
-                  Reprogramar
-                </button>
-                <button
-                  type="button"
-                  className="rounded-full border border-stone-300 bg-white px-3 py-1.5 text-xs font-medium text-stone-700"
-                  onClick={() => onEstado(selectedCita.id, "cancelada")}
-                >
-                  Cancelar
-                </button>
-              </>
+                  <option value="">Elegir veterinario…</option>
+                  {vets.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.nombre}
+                      {v.especialidad ? ` · ${v.especialidad}` : ""}
+                    </option>
+                  ))}
+                </select>
+              </div>
             ) : null}
+
             {esCitaPasada(selectedCita) &&
             !["finalizada", "no_asistio", "cancelada"].includes(selectedCita.estado) ? (
-              <>
-                <button
-                  type="button"
-                  className="rounded-full border border-stone-200 px-3 py-1.5 text-xs text-stone-700"
-                  onClick={() => onEstado(selectedCita.id, "finalizada")}
-                >
-                  Realizada
-                </button>
-                <button
-                  type="button"
-                  className="rounded-full border border-stone-200 px-3 py-1.5 text-xs text-stone-700"
-                  onClick={() => onEstado(selectedCita.id, "no_asistio")}
-                >
-                  No asistió
-                </button>
-              </>
+              <p className="text-sm text-amber-800">
+                El horario ya pasó. Marcá <strong>Realizada</strong> o <strong>No asistió</strong>{" "}
+                (o Cancelada) para que el tutor lo vea bien en su historial.
+              </p>
             ) : null}
-            {["cancelada", "no_asistio"].includes(selectedCita.estado) ? (
+
+            <div className="flex flex-wrap gap-2">
+              {selectedCita.estado === "pendiente" ? (
+                <button
+                  type="button"
+                  className="rounded-lg bg-orange-500 px-3 py-1.5 text-sm font-medium text-white"
+                  onClick={() => onConfirmarCita(selectedCita)}
+                >
+                  Confirmar
+                </button>
+              ) : null}
+              {["pendiente", "confirmada", "en_espera", "en_atencion", "lista_espera"].includes(
+                selectedCita.estado,
+              ) ? (
+                <>
+                  <button
+                    type="button"
+                    className="rounded-lg border border-aguara-orange/40 bg-white px-3 py-1.5 text-sm font-medium text-aguara-orange"
+                    onClick={() => openReprogramar(selectedCita)}
+                  >
+                    Reprogramar
+                  </button>
+                  <button
+                    type="button"
+                    className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-sm font-medium text-stone-700"
+                    onClick={() => onEstado(selectedCita.id, "cancelada")}
+                  >
+                    Cancelar
+                  </button>
+                </>
+              ) : null}
+              {esCitaPasada(selectedCita) &&
+              !["finalizada", "no_asistio", "cancelada"].includes(selectedCita.estado) ? (
+                <>
+                  <button
+                    type="button"
+                    className="rounded-lg border border-stone-200 px-3 py-1.5 text-sm text-stone-700"
+                    onClick={() => onEstado(selectedCita.id, "finalizada")}
+                  >
+                    Realizada
+                  </button>
+                  <button
+                    type="button"
+                    className="rounded-lg border border-stone-200 px-3 py-1.5 text-sm text-stone-700"
+                    onClick={() => onEstado(selectedCita.id, "no_asistio")}
+                  >
+                    No asistió
+                  </button>
+                </>
+              ) : null}
+              {["cancelada", "no_asistio"].includes(selectedCita.estado) ? (
+                <>
+                  <button
+                    type="button"
+                    className="rounded-lg border border-aguara-orange/40 bg-white px-3 py-1.5 text-sm font-medium text-aguara-orange"
+                    onClick={() => openReprogramar(selectedCita)}
+                  >
+                    Reprogramar
+                  </button>
+                  <button
+                    type="button"
+                    className="rounded-lg bg-aguara-orange px-3 py-1.5 text-sm font-medium text-white"
+                    onClick={() => onAceptarCancelacion(selectedCita)}
+                  >
+                    Liberar horario
+                  </button>
+                </>
+              ) : null}
+              {typeof onOpenPaciente === "function" &&
+              (selectedCita.paciente_id || selectedCita.clinica_pacientes?.id) ? (
+                <button
+                  type="button"
+                  className="rounded-lg border border-aguara-orange/40 bg-white px-3 py-1.5 text-sm font-medium text-aguara-orange"
+                  onClick={verPerfilMascota}
+                >
+                  Ver perfil
+                </button>
+              ) : null}
               <button
                 type="button"
-                className="rounded-full bg-aguara-orange px-3 py-1.5 text-xs font-medium text-white"
-                onClick={() => onAceptarCancelacion(selectedCita)}
+                className="rounded-lg border border-stone-200 px-3 py-1.5 text-sm text-stone-600"
+                onClick={() => setSelectedCita(null)}
               >
-                Aceptar cancelación · liberar horario
+                Cerrar
               </button>
-            ) : null}
-            <button
-              type="button"
-              className="rounded-full border border-stone-200 px-2.5 py-1 text-xs text-stone-500"
-              onClick={() => setSelectedCita(null)}
-            >
-              Cerrar
-            </button>
+            </div>
           </div>
-        </div>
-      ) : (
-        <p className="text-sm text-stone-500">
-          Tocá un turno en el calendario o en la lista de pendientes para Confirmar, Cancelar o
-          Reprogramar. Si está cancelado, aceptá la cancelación para liberar el horario.
-        </p>
-      )}
+        ) : null}
+      </V3Modal>
 
       <V3Modal
         open={showForm}
@@ -868,12 +1197,18 @@ export default function AgendaSection({
                     const cellKey = `${dayKey}|${time}`;
                     const cellCitas = citasByDayTime.get(cellKey) || [];
                     const stacked = cellCitas.length > 1;
+                    const isDropTarget = dropTargetKey === cellKey && Boolean(draggingCitaId);
 
                     return (
                       <div
                         key={cellKey}
-                        className={`relative border-l border-stone-200 ${rowBg} ${rowBorder}`}
+                        className={`relative border-l border-stone-200 ${rowBg} ${rowBorder} ${
+                          isDropTarget ? "bg-[#fff4eb] ring-2 ring-inset ring-aguara-orange/50" : ""
+                        }`}
                         style={{ height: rowHeight }}
+                        onDragOver={(e) => onSlotDragOver(e, cellKey)}
+                        onDragLeave={(e) => onSlotDragLeave(e, cellKey)}
+                        onDrop={(e) => onSlotDrop(e, day, time)}
                       >
                         {cellCitas.length > 0
                           ? stacked
@@ -886,19 +1221,34 @@ export default function AgendaSection({
                                     const titulo = tutor ? `${mascota} - ${tutor}` : mascota;
                                     const vet = formatVetLabel(cita.clinica_veterinarios?.nombre);
                                     const rango = citaRangeLabel(cita);
+                                    const arrastrable = citaEsArrastrable(cita.estado);
                                     return (
                                       <button
                                         key={cita.id}
                                         type="button"
-                                        onClick={() => selectCita(cita)}
+                                        draggable={arrastrable && !reprogramandoDrop}
+                                        onDragStart={(e) => onCitaDragStart(e, cita)}
+                                        onDrag={onCitaDrag}
+                                        onDragEnd={onCitaDragEnd}
+                                        onClick={() => {
+                                          if (dragMovedRef.current) {
+                                            dragMovedRef.current = false;
+                                            return;
+                                          }
+                                          selectCita(cita);
+                                        }}
                                         className={`h-[54px] w-full shrink-0 overflow-hidden rounded-xl border px-2 py-1 text-left transition ${slotTone(
                                           cita.estado,
                                         )} ${
                                           selectedCita?.id === cita.id
                                             ? "ring-2 ring-aguara-orange"
                                             : ""
+                                        } ${
+                                          draggingCitaId === cita.id ? "opacity-40" : ""
+                                        } ${arrastrable ? "cursor-grab active:cursor-grabbing" : ""}`}
+                                        title={`${titulo} · ${vet} · ${rango}${
+                                          arrastrable ? " · Arrastrá para reprogramar" : ""
                                         }`}
-                                        title={`${titulo} · ${vet} · ${rango}`}
                                       >
                                         <span className="flex items-start gap-1.5">
                                           <span
@@ -932,22 +1282,37 @@ export default function AgendaSection({
                                 const titulo = tutor ? `${mascota} - ${tutor}` : mascota;
                                 const vet = formatVetLabel(cita.clinica_veterinarios?.nombre);
                                 const rango = citaRangeLabel(cita);
+                                const arrastrable = citaEsArrastrable(cita.estado);
                                 return (
                                   <button
                                     key={cita.id}
                                     type="button"
-                                    onClick={() => selectCita(cita)}
+                                    draggable={arrastrable && !reprogramandoDrop}
+                                    onDragStart={(e) => onCitaDragStart(e, cita)}
+                                    onDrag={onCitaDrag}
+                                    onDragEnd={onCitaDragEnd}
+                                    onClick={() => {
+                                      if (dragMovedRef.current) {
+                                        dragMovedRef.current = false;
+                                        return;
+                                      }
+                                      selectCita(cita);
+                                    }}
                                     className={`absolute inset-x-1 top-1 z-[2] overflow-hidden rounded-xl border px-2 py-1.5 text-left transition ${slotTone(
                                       cita.estado,
                                     )} ${
                                       selectedCita?.id === cita.id
                                         ? "ring-2 ring-aguara-orange"
                                         : ""
-                                    }`}
+                                    } ${
+                                      draggingCitaId === cita.id ? "opacity-40" : ""
+                                    } ${arrastrable ? "cursor-grab active:cursor-grabbing" : ""}`}
                                     style={{
                                       height: Math.max(ROW_PX - 8, span * ROW_PX - 8),
                                     }}
-                                    title={`${titulo} · ${vet} · ${rango}`}
+                                    title={`${titulo} · ${vet} · ${rango}${
+                                      arrastrable ? " · Arrastrá para reprogramar" : ""
+                                    }`}
                                   >
                                     <span className="flex items-start gap-1.5">
                                       <span
@@ -974,7 +1339,10 @@ export default function AgendaSection({
                           : (
                               <button
                                 type="button"
-                                onClick={() => openNewAt(day, time)}
+                                onClick={() => {
+                                  if (draggingCitaId || reprogramandoDrop) return;
+                                  openNewAt(day, time);
+                                }}
                                 className="absolute inset-0 bg-transparent hover:bg-slate-50/80"
                                 aria-label={`Nuevo turno ${DAY_NAMES[day.getDay()]} ${formatDate(day).slice(0, 5)} ${time}`}
                               />
@@ -996,7 +1364,7 @@ export default function AgendaSection({
             <span className="size-2.5 rounded-full bg-orange-400" /> Confirmado
           </span>
           <span className="inline-flex items-center gap-1.5 text-stone-400">
-            Hacé clic en un turno para ver detalles
+            Clic para ver detalle · arrastrá para reprogramar
           </span>
         </div>
       </div>

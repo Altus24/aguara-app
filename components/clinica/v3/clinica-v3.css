@@ -38,17 +38,22 @@
   border-color: rgb(226 232 240);
 }
 
+.clinica-v3 .config-v3 .rounded-lg.bg-aguara-orange,
+.clinica-v3 .config-v3 button.rounded-lg.bg-aguara-orange,
 .clinica-v3 .config-v3 .rounded-full.bg-aguara-orange,
 .clinica-v3 .config-v3 button.rounded-full.bg-aguara-orange {
   border-radius: 0.5rem;
   background-color: #f37021;
 }
 
+.clinica-v3 .config-v3 .rounded-lg.bg-aguara-orange:hover,
+.clinica-v3 .config-v3 button.rounded-lg.bg-aguara-orange:hover,
 .clinica-v3 .config-v3 .rounded-full.bg-aguara-orange:hover,
 .clinica-v3 .config-v3 button.rounded-full.bg-aguara-orange:hover {
   background-color: #d85a12;
 }
 
+.clinica-v3 .config-v3 button.rounded-lg.border,
 .clinica-v3 .config-v3 button.rounded-full.border {
   border-radius: 0.5rem;
   border-color: rgb(226 232 240);

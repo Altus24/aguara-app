@@ -67,7 +67,7 @@ export function DashboardOcultosTab({ hiddenIds, onShow, onReset }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <button
           type="button"
-          className="inline-flex items-center gap-2 rounded-full bg-white px-3 py-1.5 text-sm font-medium text-stone-700 shadow-sm ring-1 ring-stone-200"
+          className="inline-flex items-center gap-2 rounded-lg bg-white px-3 py-1.5 text-sm font-medium text-stone-700 shadow-sm ring-1 ring-stone-200"
           onClick={() => setOpen((v) => !v)}
           aria-expanded={open}
         >
@@ -100,7 +100,7 @@ export function DashboardOcultosTab({ hiddenIds, onShow, onReset }) {
                 <span className="text-sm text-aguara-ink">{panelLabel(id)}</span>
                 <button
                   type="button"
-                  className="rounded-full bg-aguara-orange px-3 py-1 text-xs font-medium text-white"
+                  className="rounded-lg bg-aguara-orange px-3 py-1 text-xs font-medium text-white"
                   onClick={() => onShow(id)}
                 >
                   Mostrar

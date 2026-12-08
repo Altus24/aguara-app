@@ -36,13 +36,6 @@ function edadAproximada(fechaNacimiento) {
   return `${años} año${años === 1 ? "" : "s"}`;
 }
 
-function especieRaza(p) {
-  const especie = p.especie?.trim() || "";
-  const raza = p.raza?.trim() || "";
-  if (especie && raza) return `${especie} · ${raza}`;
-  return especie || raza || "—";
-}
-
 function clienteIdDePaciente(p) {
   return p?.cliente_id || p?.clinica_clientes?.id || null;
 }
@@ -55,6 +48,8 @@ export default function MascotasSectionV3({
   clienteFiltroId = null,
   clienteFiltroNombre = "",
   onClearClienteFiltro,
+  initialPacienteId = null,
+  onInitialPacienteConsumed,
 }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -78,6 +73,16 @@ export default function MascotasSectionV3({
       if (!silent) setLoading(false);
     }
   }
+
+  useEffect(() => {
+    if (!initialPacienteId) return;
+    setClienteFocusId(null);
+    setPacienteInitialEditing(false);
+    setPacienteFocusId(String(initialPacienteId));
+    onInitialPacienteConsumed?.();
+    // Solo reaccionamos al id entrante; el callback puede cambiar de identidad cada render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialPacienteId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -218,7 +223,7 @@ export default function MascotasSectionV3({
             <V3Search
               value={busqueda}
               onChange={setBusqueda}
-              placeholder="Buscar por nombre, N° sistema (AG-…), chapita o dueño…"
+              placeholder="Buscar por nombre, N° sistema (AG-…), chapita o tutor…"
             />
           </div>
           <div className="flex items-center gap-2">
@@ -261,10 +266,8 @@ export default function MascotasSectionV3({
               <thead>
                 <tr className="border-b border-slate-100 text-xs font-medium uppercase tracking-wide text-slate-500">
                   <th className="px-5 py-3 sm:px-6">Mascota</th>
-                  <th className="px-3 py-3">Especie / Raza</th>
-                  <th className="px-3 py-3">Edad</th>
-                  <th className="px-3 py-3">Dueño</th>
-                  <th className="px-3 py-3">Contacto</th>
+                  <th className="px-3 py-3">Datos</th>
+                  <th className="px-3 py-3 text-center">Tutor</th>
                   <th className="px-3 py-3">Estado</th>
                   <th className="px-5 py-3 sm:px-6 text-right">Acciones</th>
                 </tr>
@@ -272,50 +275,54 @@ export default function MascotasSectionV3({
               <tbody className="divide-y divide-slate-100">
                 {filtrados.map((p) => {
                   const clienteId = clienteIdDePaciente(p);
-                  const dueño = p.clinica_clientes?.nombre_completo || "—";
-                  const tel = p.clinica_clientes?.telefono || "—";
+                  const tutorNombre = p.clinica_clientes?.nombre_completo || "—";
+                  const tel = p.clinica_clientes?.telefono || "";
                   const nacHint = p.fecha_nacimiento ? formatDate(p.fecha_nacimiento) : null;
+                  const sizeClass = "text-xs text-slate-500";
+                  const especie = p.especie?.trim() || "";
+                  const raza = p.raza?.trim() || "";
+                  const edad = edadAproximada(p.fecha_nacimiento);
                   return (
                     <tr key={p.id} className="hover:bg-slate-50/80">
                       <td className="px-5 py-3 sm:px-6">
                         <div className="flex items-center gap-3">
-                          <V3Avatar name={p.nombre} tone="blue" />
+                          <V3Avatar name={p.nombre} tone="blue" src={p.foto_url || null} />
                           <div className="min-w-0">
                             <p className="truncate font-medium text-slate-900">
                               {p.nombre || "—"}
-                              {p.fallecido ? (
-                                <span className="ml-2 rounded-full bg-stone-200 px-2 py-0.5 text-[11px] font-medium text-stone-700">
-                                  fallecido/a
-                                </span>
-                              ) : null}
                             </p>
                             {p.nro_sistema ? (
-                              <p className="font-mono text-xs text-slate-500">{p.nro_sistema}</p>
+                              <p className={`font-mono ${sizeClass}`}>{p.nro_sistema}</p>
                             ) : null}
                             {nacHint ? (
-                              <p className="text-xs text-slate-500">Nac. {nacHint}</p>
+                              <p className={sizeClass}>Nac. {nacHint}</p>
                             ) : null}
                           </div>
                         </div>
                       </td>
-                      <td className="px-3 py-3 text-slate-700">{especieRaza(p)}</td>
-                      <td className="px-3 py-3 tabular-nums text-slate-700">
-                        {edadAproximada(p.fecha_nacimiento)}
+                      <td className="px-3 py-3">
+                        <div className={`space-y-0.5 ${sizeClass}`}>
+                          <p>{especie || "—"}</p>
+                          {raza ? <p>{raza}</p> : null}
+                          <p className="tabular-nums">{edad}</p>
+                        </div>
                       </td>
-                      <td className="px-3 py-3 text-slate-700">
-                        {clienteId && dueño !== "—" ? (
-                          <button
-                            type="button"
-                            className="font-medium text-[#f37021] hover:underline"
-                            onClick={() => verTutor(clienteId)}
-                          >
-                            {dueño}
-                          </button>
-                        ) : (
-                          dueño
-                        )}
+                      <td className="px-3 py-3 text-center">
+                        <div className="inline-flex flex-col items-center">
+                          {clienteId && tutorNombre !== "—" ? (
+                            <button
+                              type="button"
+                              className={`${sizeClass} hover:text-[#f37021] hover:underline`}
+                              onClick={() => verTutor(clienteId)}
+                            >
+                              {tutorNombre}
+                            </button>
+                          ) : (
+                            <span className={sizeClass}>{tutorNombre}</span>
+                          )}
+                          {tel ? <span className={sizeClass}>{tel}</span> : null}
+                        </div>
                       </td>
-                      <td className="px-3 py-3 text-slate-600">{tel}</td>
                       <td className="px-3 py-3">
                         {p.fallecido ? (
                           <V3Badge tone="yellow">Fallecido/a</V3Badge>

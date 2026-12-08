@@ -211,7 +211,7 @@ export default function TutorPanel() {
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                className="rounded-full bg-aguara-orange px-4 py-2 text-sm font-medium text-white"
+                className="rounded-lg bg-aguara-orange px-4 py-2 text-sm font-medium text-white"
                 onClick={() => {
                   // No cierra ni marca como leída: el aviso queda hasta que el tutor lo cierre.
                   selectTab("mascotas");
@@ -247,7 +247,7 @@ export default function TutorPanel() {
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                className="rounded-full bg-aguara-orange px-4 py-2 text-sm font-medium text-white"
+                className="rounded-lg bg-aguara-orange px-4 py-2 text-sm font-medium text-white"
                 onClick={async () => {
                   selectTab("agenda");
                   try {
@@ -293,7 +293,7 @@ export default function TutorPanel() {
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                className="rounded-full bg-aguara-orange px-4 py-2 text-sm font-medium text-white"
+                className="rounded-lg bg-aguara-orange px-4 py-2 text-sm font-medium text-white"
                 onClick={() => selectTab("perfil")}
               >
                 Revisar en perfil

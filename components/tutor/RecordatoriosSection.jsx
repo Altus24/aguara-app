@@ -204,7 +204,7 @@ export default function RecordatoriosSection({ tutor }) {
             setShowAdd((v) => !v);
             setError("");
           }}
-          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#f37021] text-xl font-semibold leading-none text-white shadow-sm transition hover:bg-[#d85a12]"
+          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#f37021] text-xl font-semibold leading-none text-white shadow-sm transition hover:bg-[#d85a12]"
         >
           {showAdd ? "×" : "+"}
         </button>

@@ -104,7 +104,7 @@ export default function ClinicaLogin() {
         <button
           type="submit"
           disabled={submitting}
-          className="inline-flex h-11 w-full items-center justify-center rounded-full bg-aguara-orange px-5 text-sm font-medium text-white transition hover:bg-aguara-orange-deep disabled:opacity-60"
+          className="inline-flex h-11 w-full items-center justify-center rounded-lg bg-aguara-orange px-5 text-sm font-medium text-white transition hover:bg-aguara-orange-deep disabled:opacity-60"
         >
           {submitting ? "Ingresando…" : "Ingresar"}
         </button>

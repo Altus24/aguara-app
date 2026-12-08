@@ -194,7 +194,7 @@ export default function AdminEcommerceSection() {
           <h3 className="text-base font-semibold text-blue-800">Talles</h3>
           <button
             type="button"
-            className="rounded-full bg-blue-50 px-3 py-1.5 text-sm font-medium text-blue-800 hover:bg-blue-100"
+            className="rounded-lg bg-blue-50 px-3 py-1.5 text-sm font-medium text-blue-800 hover:bg-blue-100"
             onClick={() =>
               setConfig((prev) => ({ ...prev, talles: [...prev.talles, emptyTalle()] }))
             }
@@ -309,7 +309,7 @@ export default function AdminEcommerceSection() {
           <h3 className="text-base font-semibold text-blue-800">Métodos de pago</h3>
           <button
             type="button"
-            className="rounded-full bg-blue-50 px-3 py-1.5 text-sm font-medium text-blue-800 hover:bg-blue-100"
+            className="rounded-lg bg-blue-50 px-3 py-1.5 text-sm font-medium text-blue-800 hover:bg-blue-100"
             onClick={() =>
               setConfig((prev) => ({ ...prev, pagos: [...prev.pagos, emptyPago()] }))
             }
@@ -458,7 +458,7 @@ export default function AdminEcommerceSection() {
         ) : (
           <p className="text-sm text-gray-500">Todavía no hay QR cargado.</p>
         )}
-        <label className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-blue-50 px-4 py-2 text-sm font-medium text-blue-800 hover:bg-blue-100">
+        <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-blue-50 px-4 py-2 text-sm font-medium text-blue-800 hover:bg-blue-100">
           {uploadingQr ? "Subiendo…" : "Cargar imagen QR"}
           <input
             type="file"
@@ -474,13 +474,13 @@ export default function AdminEcommerceSection() {
         <button
           type="submit"
           disabled={saving}
-          className="rounded-full bg-blue-700 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-800 disabled:opacity-60"
+          className="rounded-lg bg-blue-700 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-800 disabled:opacity-60"
         >
           {saving ? "Guardando…" : "Guardar configuración"}
         </button>
         <button
           type="button"
-          className="rounded-full border border-blue-200 bg-white px-5 py-2.5 text-sm font-medium text-blue-800 hover:bg-blue-50"
+          className="rounded-lg border border-blue-200 bg-white px-5 py-2.5 text-sm font-medium text-blue-800 hover:bg-blue-50"
           onClick={load}
         >
           Recargar

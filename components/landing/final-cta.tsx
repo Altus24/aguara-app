@@ -22,7 +22,7 @@ export function FinalCta() {
               </Link>
               <Link
                 href="/registro?rol=tutor"
-                className="landing-cta-secondary inline-flex h-11 items-center justify-center gap-2 rounded-full border border-white/30 bg-transparent px-5 text-sm font-medium text-white hover:border-white/55 hover:bg-white/10"
+                className="landing-cta-secondary inline-flex h-11 items-center justify-center gap-2 rounded-lg border border-white/30 bg-transparent px-5 text-sm font-medium text-white hover:border-white/55 hover:bg-white/10"
               >
                 Ya tengo el QR · Registrarme
               </Link>

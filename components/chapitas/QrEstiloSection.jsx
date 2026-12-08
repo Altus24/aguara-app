@@ -286,7 +286,7 @@ export default function QrEstiloSection({ onSaved }) {
             key={item.id}
             type="button"
             onClick={() => setSubTab(item.id)}
-            className={`rounded-full px-4 py-2 text-sm font-medium transition ${
+            className={`rounded-lg px-4 py-2 text-sm font-medium transition ${
               subTab === item.id
                 ? 'bg-blue-700 text-white'
                 : 'bg-blue-50 text-blue-800 hover:bg-blue-100'
@@ -555,7 +555,7 @@ export default function QrEstiloSection({ onSaved }) {
                     key={opt.id}
                     type="button"
                     onClick={() => updateField('nombre_posicion', opt.id)}
-                    className={`rounded-full px-4 py-2 text-sm font-medium transition ${
+                    className={`rounded-lg px-4 py-2 text-sm font-medium transition ${
                       form.nombre_posicion === opt.id
                         ? 'bg-blue-700 text-white'
                         : 'bg-blue-50 text-blue-800 hover:bg-blue-100'

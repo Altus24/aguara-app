@@ -12,6 +12,7 @@ import {
   GPS_LOW_ACCURACY_HINT_M,
   isGpsAccuracyAcceptable,
 } from '@/lib/chapitas/deviceGeo';
+import { formatIdentificadorPublico } from '@/lib/chapitas/chapitaId';
 import {
   supabase,
   normalizeChapitaId,
@@ -517,7 +518,7 @@ function FichaMascota() {
           </Link>
           <Link
             href="/tutor/login"
-            className="rounded-full border border-aguara-orange/40 px-3.5 py-1.5 text-sm font-medium text-aguara-orange hover:bg-aguara-orange/5"
+            className="rounded-lg border border-aguara-orange/40 px-3.5 py-1.5 text-sm font-medium text-aguara-orange hover:bg-aguara-orange/5"
           >
             Acceso Tutor
           </Link>
@@ -613,7 +614,7 @@ function FichaMascota() {
                   href={`https://wa.me/${whatsappPhone}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex w-full items-center justify-center gap-2.5 rounded-full bg-[#25D366] px-5 py-3.5 text-base font-semibold text-white shadow-sm transition hover:bg-[#1ebe57]"
+                  className="flex w-full items-center justify-center gap-2.5 rounded-lg bg-[#25D366] px-5 py-3.5 text-base font-semibold text-white shadow-sm transition hover:bg-[#1ebe57]"
                 >
                   <WhatsAppIcon />
                   Contactar al Tutor por WhatsApp
@@ -623,7 +624,7 @@ function FichaMascota() {
               {mascota.telefono_contacto ? (
                 <a
                   href={`tel:${mascota.telefono_contacto}`}
-                  className="flex w-full items-center justify-center gap-2.5 rounded-full border-2 border-aguara-orange bg-white px-5 py-3.5 text-base font-semibold text-aguara-orange transition hover:bg-aguara-orange/5"
+                  className="flex w-full items-center justify-center gap-2.5 rounded-lg border-2 border-aguara-orange bg-white px-5 py-3.5 text-base font-semibold text-aguara-orange transition hover:bg-aguara-orange/5"
                 >
                   <PhoneIcon />
                   Llamar por Teléfono
@@ -673,7 +674,7 @@ function FichaMascota() {
                 type="button"
                 onClick={() => handleSendLocationToTutor({ openWhatsApp: false })}
                 disabled={gpsLoading}
-                className="flex w-full items-center justify-center gap-2.5 rounded-full bg-aguara-orange px-5 py-3.5 text-base font-semibold text-white shadow-sm transition hover:bg-aguara-orange-deep disabled:opacity-60"
+                className="flex w-full items-center justify-center gap-2.5 rounded-lg bg-aguara-orange px-5 py-3.5 text-base font-semibold text-white shadow-sm transition hover:bg-aguara-orange-deep disabled:opacity-60"
               >
                 <PinIcon />
                 {gpsLoading
@@ -687,7 +688,7 @@ function FichaMascota() {
                 type="button"
                 onClick={handleImproveGps}
                 disabled={gpsLoading}
-                className="flex w-full items-center justify-center gap-2.5 rounded-full border border-stone-200 bg-white px-5 py-3.5 text-base font-semibold text-aguara-ink transition hover:bg-stone-50 disabled:opacity-60"
+                className="flex w-full items-center justify-center gap-2.5 rounded-lg border border-stone-200 bg-white px-5 py-3.5 text-base font-semibold text-aguara-ink transition hover:bg-stone-50 disabled:opacity-60"
               >
                 {gpsLoading ? 'Mejorando precisión…' : 'Mejorar precisión'}
               </button>
@@ -696,7 +697,7 @@ function FichaMascota() {
                 type="button"
                 onClick={handleShareGps}
                 disabled={gpsLoading}
-                className="flex w-full items-center justify-center gap-2.5 rounded-full bg-stone-100 px-5 py-3.5 text-base font-semibold text-aguara-ink transition hover:bg-stone-200 disabled:opacity-60"
+                className="flex w-full items-center justify-center gap-2.5 rounded-lg bg-stone-100 px-5 py-3.5 text-base font-semibold text-aguara-ink transition hover:bg-stone-200 disabled:opacity-60"
               >
                 <WhatsAppIcon />
                 {gpsLoading ? 'Preparando WhatsApp…' : 'Enviar ubicación por WhatsApp'}
@@ -764,7 +765,11 @@ function FichaMascota() {
           </section>
         )}
 
-        <p className="mt-6 text-center text-xs text-stone-400">Identificador {mascota.id}</p>
+        {formatIdentificadorPublico(mascota.id) ? (
+          <p className="mt-6 text-center text-xs text-stone-400">
+            Identificador {formatIdentificadorPublico(mascota.id)}
+          </p>
+        ) : null}
       </main>
     </div>
   );

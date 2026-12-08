@@ -7,10 +7,10 @@ export const inputClass = `${controlClass} h-11`;
 export const textAreaClass = `${controlClass} min-h-28 py-3`;
 
 export const primaryButtonClass =
-  "inline-flex h-11 items-center justify-center gap-2 rounded-full bg-aguara-orange px-5 text-sm font-medium text-white shadow-[0_10px_24px_-12px_rgba(243,112,33,0.85)] transition hover:bg-aguara-orange-deep disabled:cursor-not-allowed disabled:opacity-60";
+  "inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-aguara-orange px-5 text-sm font-medium text-white shadow-[0_10px_24px_-12px_rgba(243,112,33,0.85)] transition hover:bg-aguara-orange-deep disabled:cursor-not-allowed disabled:opacity-60";
 
 export const secondaryButtonClass =
-  "inline-flex h-11 items-center justify-center gap-2 rounded-full border border-aguara-orange/40 bg-white px-5 text-sm font-medium text-aguara-orange transition hover:border-aguara-orange hover:bg-aguara-cream/40 disabled:cursor-not-allowed disabled:opacity-60";
+  "inline-flex h-11 items-center justify-center gap-2 rounded-lg border border-aguara-orange/40 bg-white px-5 text-sm font-medium text-aguara-orange transition hover:border-aguara-orange hover:bg-aguara-cream/40 disabled:cursor-not-allowed disabled:opacity-60";
 
 export function Field({
   label,

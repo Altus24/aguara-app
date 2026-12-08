@@ -350,7 +350,7 @@ export function NuevoClienteForm({ clinicaId, clinicaNombre, onCreated }) {
             <button
               key={opt.id}
               type="button"
-              className={`rounded-full border px-3 py-1.5 text-sm font-medium transition ${
+              className={`rounded-lg border px-3 py-1.5 text-sm font-medium transition ${
                 mascotaModo === opt.id
                   ? "border-aguara-orange bg-aguara-cream/50 text-aguara-ink"
                   : "border-stone-200 bg-white text-stone-600 hover:border-stone-300"
@@ -385,7 +385,7 @@ export function NuevoClienteForm({ clinicaId, clinicaNombre, onCreated }) {
                 <input
                   id="cli-asoc-codigo"
                   className={fieldClass}
-                  placeholder="Ej. AG-000001, T1-001 o DIG-…"
+                  placeholder="Ej. AG-000001 o T1-001"
                   value={codigoIdentificador}
                   onChange={(e) => {
                     setCodigoIdentificador(e.target.value);

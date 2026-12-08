@@ -6,23 +6,22 @@ import {
   ConsultaForm,
   DetalleConsulta,
 } from "@/components/clinica/HistoriasSection";
-import { formatDateTime } from "@/components/clinica/ui";
-import { IconPlus } from "@/components/clinica/v3/icons";
+import { formatDate } from "@/components/clinica/ui";
 import {
-  V3Avatar,
-  V3Badge,
+  IconCalendar,
+  IconFilter,
+  IconList,
+  IconPlus,
+  IconSearch,
+} from "@/components/clinica/v3/icons";
+import {
   V3Empty,
   V3Modal,
   V3PageHeader,
-  V3Search,
-  v3PrimaryBtn,
 } from "@/components/clinica/v3/ui";
+import { ConsultaHistorialTable } from "@/components/hc/ConsultaHistorialTable";
 import {
-  archivosConsultaPorTipo,
-  IconDescargar,
-  IconVer,
-} from "@/components/hc/ConsultaHistorialUi";
-import {
+  addDaysISO,
   estadoConsultaUi,
   listarArchivosPorConsultaIds,
   listarClientes,
@@ -34,6 +33,7 @@ import {
   buildConsultaText,
   downloadTextFile,
 } from "@/lib/chapitas/tutorPortal";
+import { parseAppDate } from "@/lib/dateFormat";
 
 const HIST_TABS = [
   { id: "todos", label: "Todos" },
@@ -42,59 +42,37 @@ const HIST_TABS = [
   { id: "firmadas", label: "Firmadas" },
 ];
 
-function especieRaza(paciente) {
-  const especie = paciente?.especie?.trim() || "";
-  const raza = paciente?.raza?.trim() || "";
-  if (especie && raza) return `${especie} · ${raza}`;
-  return especie || raza || "";
+const FECHA_TABS = [
+  { id: "todos", label: "Todos", Icon: IconList },
+  { id: "hoy", label: "Hoy", Icon: IconCalendar },
+  { id: "semana", label: "Esta semana", Icon: IconCalendar },
+];
+
+/** Altura aprox. de ~10 filas; el resto se ve con scroll vertical. */
+const LISTA_SCROLL_CLASS =
+  "max-h-[42rem] overflow-y-auto overscroll-contain pr-1";
+
+function pad2(n) {
+  return String(n).padStart(2, "0");
 }
 
-/** Nombre de vet sin “· Mat. …” (firmado_por a veces lo incluye). */
-function nombreVeterinario(consulta) {
-  const desdeRelacion = consulta?.clinica_veterinarios?.nombre?.trim();
-  if (desdeRelacion) return desdeRelacion;
-  const firmado = String(consulta?.firmado_por || "").trim();
-  if (!firmado) return "—";
-  return firmado.replace(/\s*·\s*Mat\.\s*.+$/i, "").trim() || "—";
+function toDateKey(date) {
+  if (!(date instanceof Date) || Number.isNaN(date.getTime())) return "";
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
 }
 
-function MascotaCell({ consulta }) {
-  const paciente = consulta.clinica_pacientes;
-  const nombre = paciente?.nombre || "Paciente";
-  const sub = especieRaza(paciente);
-  const foto = paciente?.foto_url;
-  const fecha = formatDateTime(consulta.fecha);
-
-  return (
-    <div className="flex min-w-0 items-center gap-3">
-      {foto ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={foto}
-          alt=""
-          className="h-9 w-9 shrink-0 rounded-full object-cover ring-1 ring-slate-200"
-        />
-      ) : (
-        <V3Avatar name={nombre} tone="orange" />
-      )}
-      <div className="min-w-0">
-        <p className="truncate font-medium text-slate-900">{nombre}</p>
-        {sub ? <p className="truncate text-xs text-slate-500">{sub}</p> : null}
-        {fecha && fecha !== "—" ? (
-          <p className="truncate text-xs tabular-nums text-slate-500">{fecha}</p>
-        ) : null}
-      </div>
-    </div>
-  );
+function startOfWeekMonday(date = new Date()) {
+  const d = new Date(date);
+  d.setHours(12, 0, 0, 0);
+  const day = d.getDay();
+  const diff = day === 0 ? -6 : 1 - day;
+  d.setDate(d.getDate() + diff);
+  return d;
 }
 
-function CampoClinico({ label, value }) {
-  return (
-    <div className="min-w-0">
-      <p className="text-xs text-slate-500">{label}</p>
-      <p className="mt-0.5 line-clamp-2 text-xs text-slate-900">{value || "—"}</p>
-    </div>
-  );
+function consultaDateKey(consulta) {
+  const d = parseAppDate(consulta?.fecha);
+  return d ? toDateKey(d) : "";
 }
 
 function slugNombre(nombre) {
@@ -104,80 +82,6 @@ function slugNombre(nombre) {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "") || "mascota";
-}
-
-function AccionesConsulta({ consulta, archivos, onOpen, onDownload }) {
-  const recetas = archivosConsultaPorTipo(archivos, consulta.id, ["receta"]);
-  const estudios = archivosConsultaPorTipo(archivos, consulta.id, [
-    "pedido_estudio",
-    "estudio",
-  ]);
-
-  return (
-    <div
-      className="flex shrink-0 items-center justify-end gap-0.5 sm:gap-1"
-      onClick={(e) => e.stopPropagation()}
-    >
-      {recetas.map((archivo, idx) => (
-        <a
-          key={archivo.id || `receta-${idx}`}
-          href={archivo.url}
-          target="_blank"
-          rel="noreferrer"
-          download={archivo.nombre || "receta.jpg"}
-          className="grid size-8 place-items-center rounded-full bg-[#FFF1E8] text-xs font-bold text-[#F26419] hover:bg-[#ffe4d1]"
-          aria-label={
-            recetas.length > 1
-              ? `Ver o descargar receta ${idx + 1}`
-              : "Ver o descargar receta"
-          }
-          title={recetas.length > 1 ? `Receta ${idx + 1}` : "Receta"}
-        >
-          {recetas.length > 1 ? `R${idx + 1}` : "R"}
-        </a>
-      ))}
-      {estudios.map((archivo, idx) => (
-        <a
-          key={archivo.id || `estudio-${idx}`}
-          href={archivo.url}
-          target="_blank"
-          rel="noreferrer"
-          download={archivo.nombre || "pedido-estudio.jpg"}
-          className="grid size-8 place-items-center rounded-full bg-[#FFF1E8] text-xs font-bold text-[#F26419] hover:bg-[#ffe4d1]"
-          aria-label={
-            estudios.length > 1
-              ? `Ver o descargar pedido de estudio ${idx + 1}`
-              : "Ver o descargar pedido de estudio"
-          }
-          title={
-            estudios.length > 1
-              ? `Pedido de estudio ${idx + 1}`
-              : "Pedido de estudio"
-          }
-        >
-          {estudios.length > 1 ? `E${idx + 1}` : "E"}
-        </a>
-      ))}
-      <button
-        type="button"
-        onClick={() => onDownload?.(consulta)}
-        className="grid size-8 place-items-center rounded-full text-[#F26419] hover:bg-[#FFF1E8]"
-        aria-label="Descargar consulta"
-        title="Descargar consulta"
-      >
-        <IconDescargar className="h-5 w-5" />
-      </button>
-      <button
-        type="button"
-        onClick={() => onOpen?.(consulta)}
-        className="grid size-8 place-items-center rounded-full text-[#F26419] hover:bg-[#FFF1E8]"
-        aria-label="Ver historia clínica"
-        title="Ver historia clínica"
-      >
-        <IconVer className="h-5 w-5" />
-      </button>
-    </div>
-  );
 }
 
 export default function HistorialesSectionV3({
@@ -194,6 +98,13 @@ export default function HistorialesSectionV3({
   const [error, setError] = useState("");
   const [busqueda, setBusqueda] = useState("");
   const [tab, setTab] = useState("todos");
+  /** todos | hoy | semana — por defecto solo el día. */
+  const [vistaFecha, setVistaFecha] = useState("hoy");
+  const [diaActivo, setDiaActivo] = useState(() => {
+    const d = new Date();
+    d.setHours(12, 0, 0, 0);
+    return d;
+  });
   const [selectedId, setSelectedId] = useState(null);
   const [nuevoOpen, setNuevoOpen] = useState(false);
   /** null | string | string[] */
@@ -245,22 +156,45 @@ export default function HistorialesSectionV3({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusConsultaId]);
 
+  const weekStart = useMemo(() => startOfWeekMonday(diaActivo), [diaActivo]);
+  const weekDays = useMemo(
+    () => Array.from({ length: 7 }, (_, i) => addDaysISO(weekStart, i)),
+    [weekStart],
+  );
+
+  const fechaLabel = useMemo(() => {
+    if (vistaFecha === "hoy") return formatDate(diaActivo).slice(0, 5);
+    const from = weekDays[0];
+    const to = weekDays[6];
+    return `${formatDate(from).slice(0, 5)} – ${formatDate(to).slice(0, 5)}`;
+  }, [vistaFecha, diaActivo, weekDays]);
+
+  const porFecha = useMemo(() => {
+    if (vistaFecha === "todos") return consultas;
+    if (vistaFecha === "hoy") {
+      const key = toDateKey(diaActivo);
+      return consultas.filter((c) => consultaDateKey(c) === key);
+    }
+    const keys = new Set(weekDays.map((d) => toDateKey(d)));
+    return consultas.filter((c) => keys.has(consultaDateKey(c)));
+  }, [consultas, vistaFecha, diaActivo, weekDays]);
+
   const pendientes = useMemo(
-    () => consultas.filter((c) => estadoConsultaUi(c, clinicaId).key === "por_completar"),
-    [consultas, clinicaId],
+    () => porFecha.filter((c) => estadoConsultaUi(c, clinicaId).key === "por_completar"),
+    [porFecha, clinicaId],
   );
   const borradores = useMemo(
-    () => consultas.filter((c) => estadoConsultaUi(c, clinicaId).key === "borrador"),
-    [consultas, clinicaId],
+    () => porFecha.filter((c) => estadoConsultaUi(c, clinicaId).key === "borrador"),
+    [porFecha, clinicaId],
   );
   const firmadas = useMemo(
-    () => consultas.filter((c) => estadoConsultaUi(c, clinicaId).key === "firmada"),
-    [consultas, clinicaId],
+    () => porFecha.filter((c) => estadoConsultaUi(c, clinicaId).key === "firmada"),
+    [porFecha, clinicaId],
   );
 
   const filtrados = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
-    return [...consultas]
+    return [...porFecha]
       .filter((c) => {
         const estado = estadoConsultaUi(c, clinicaId);
         if (tab === "pendientes" && estado.key !== "por_completar") return false;
@@ -287,7 +221,7 @@ export default function HistorialesSectionV3({
         const db = b.fecha ? new Date(b.fecha).getTime() : 0;
         return db - da;
       });
-  }, [consultas, busqueda, tab, clinicaId]);
+  }, [porFecha, busqueda, tab, clinicaId]);
 
   const selected = useMemo(
     () => consultas.find((c) => c.id === selectedId) || null,
@@ -295,11 +229,26 @@ export default function HistorialesSectionV3({
   );
 
   const tabCounts = {
-    todos: consultas.length,
+    todos: porFecha.length,
     pendientes: pendientes.length,
     borradores: borradores.length,
     firmadas: firmadas.length,
   };
+
+  function shiftFecha(dir) {
+    const step = vistaFecha === "semana" ? 7 : 1;
+    setDiaActivo((prev) => addDaysISO(prev, dir * step));
+    if (vistaFecha === "todos") setVistaFecha("hoy");
+  }
+
+  function setVistaFechaTab(id) {
+    setVistaFecha(id);
+    if (id === "hoy" || id === "semana") {
+      const hoy = new Date();
+      hoy.setHours(12, 0, 0, 0);
+      setDiaActivo(hoy);
+    }
+  }
 
   function closeDetalle() {
     setSelectedId(null);
@@ -326,12 +275,6 @@ export default function HistorialesSectionV3({
       <V3PageHeader
         title="Historiales clínicos"
         subtitle="Consultas, diagnósticos y evolución médica"
-        action={
-          <button type="button" className={v3PrimaryBtn} onClick={() => setNuevoOpen(true)}>
-            <IconPlus />
-            Nueva consulta
-          </button>
-        }
       />
 
       {error ? (
@@ -339,6 +282,83 @@ export default function HistorialesSectionV3({
           {error}
         </p>
       ) : null}
+
+      <div className="flex flex-nowrap items-center gap-2 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-2.5 shadow-sm sm:gap-3 sm:p-3">
+        <div className="flex shrink-0 items-center gap-1">
+          {FECHA_TABS.map(({ id, label, Icon }) => {
+            const active = vistaFecha === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setVistaFechaTab(id)}
+                className={`inline-flex items-center gap-2 rounded-xl px-2.5 py-2 text-sm font-medium transition sm:px-3 ${
+                  active
+                    ? "bg-slate-100 text-slate-900"
+                    : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                }`}
+              >
+                <Icon className="h-4 w-4" />
+                {label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="ml-auto flex shrink-0 items-center gap-1.5">
+          <button
+            type="button"
+            aria-label={vistaFecha === "semana" ? "Semana anterior" : "Día anterior"}
+            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50"
+            onClick={() => shiftFecha(-1)}
+          >
+            ←
+          </button>
+          <p className="min-w-[4.5rem] text-center text-sm font-medium tabular-nums text-slate-700">
+            {fechaLabel}
+          </p>
+          <button
+            type="button"
+            aria-label={vistaFecha === "semana" ? "Semana siguiente" : "Día siguiente"}
+            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50"
+            onClick={() => shiftFecha(1)}
+          >
+            →
+          </button>
+        </div>
+
+        <label className="relative w-36 shrink-0 sm:w-44">
+          <span className="pointer-events-none absolute inset-y-0 left-2.5 flex items-center text-slate-400">
+            <IconSearch className="h-4 w-4" />
+          </span>
+          <input
+            type="search"
+            value={busqueda}
+            onChange={(e) => setBusqueda(e.target.value)}
+            placeholder="Buscar…"
+            className="h-9 w-full rounded-lg border border-slate-200 bg-white py-2 pl-8 pr-2 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-[#f37021]/50 focus:ring-4 focus:ring-[#f37021]/10"
+          />
+        </label>
+
+        <button
+          type="button"
+          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50"
+          aria-label="Filtros"
+          title="Filtros"
+        >
+          <IconFilter className="h-4 w-4" />
+        </button>
+
+        <button
+          type="button"
+          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#f37021] text-white shadow-sm transition hover:bg-[#d85a12] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f37021]"
+          aria-label="Nueva consulta"
+          title="Nueva consulta"
+          onClick={() => setNuevoOpen(true)}
+        >
+          <IconPlus className="h-5 w-5" />
+        </button>
+      </div>
 
       <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
         <div
@@ -378,14 +398,6 @@ export default function HistorialesSectionV3({
         </div>
 
         <div className="mt-4">
-          <V3Search
-            value={busqueda}
-            onChange={setBusqueda}
-            placeholder="Buscar por mascota, veterinario, motivo o diagnóstico…"
-          />
-        </div>
-
-        <div className="mt-4">
           {loading ? (
             <p className="py-8 text-center text-sm text-slate-500">Cargando historiales…</p>
           ) : filtrados.length === 0 ? (
@@ -393,62 +405,21 @@ export default function HistorialesSectionV3({
               message={
                 consultas.length === 0
                   ? "Todavía no hay consultas. Creá la primera con Nueva consulta."
-                  : "No hay resultados con los filtros actuales."
+                  : vistaFecha === "hoy"
+                    ? "No hay consultas en este día."
+                    : "No hay resultados con los filtros actuales."
               }
             />
           ) : (
-            <div className="-mx-4 overflow-x-auto sm:-mx-5">
-              <table className="min-w-full text-left text-sm">
-                <thead>
-                  <tr className="border-b border-slate-100 bg-slate-50/80 text-xs font-medium uppercase tracking-wide text-slate-500">
-                    <th className="px-4 py-3 sm:px-5">Mascota</th>
-                    <th className="px-3 py-3">Veterinario</th>
-                    <th className="px-3 py-3">
-                      <span className="sr-only">Motivo y diagnóstico</span>
-                    </th>
-                    <th className="px-4 py-3 sm:px-5">Estado</th>
-                    <th className="px-4 py-3 text-right sm:px-5">
-                      <span className="sr-only">Acciones</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {filtrados.map((c) => {
-                    const estado = estadoConsultaUi(c, clinicaId);
-                    return (
-                      <tr
-                        key={c.id}
-                        className="cursor-pointer transition hover:bg-slate-50/80"
-                        onClick={() => openConsulta(c)}
-                      >
-                        <td className="px-4 py-3 sm:px-5">
-                          <MascotaCell consulta={c} />
-                        </td>
-                        <td className="px-3 py-3 font-medium text-slate-900">
-                          {nombreVeterinario(c)}
-                        </td>
-                        <td className="max-w-[22rem] px-3 py-3">
-                          <div className="space-y-2">
-                            <CampoClinico label="Motivo" value={c.motivo} />
-                            <CampoClinico label="Diagnóstico" value={c.diagnostico} />
-                          </div>
-                        </td>
-                        <td className="px-4 py-3 sm:px-5">
-                          <V3Badge tone={estado.tone}>{estado.label}</V3Badge>
-                        </td>
-                        <td className="px-4 py-3 sm:px-5">
-                          <AccionesConsulta
-                            consulta={c}
-                            archivos={archivos}
-                            onOpen={openConsulta}
-                            onDownload={descargarConsulta}
-                          />
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+            <div className="-mx-4 sm:-mx-5">
+              <ConsultaHistorialTable
+                consultas={filtrados}
+                archivos={archivos}
+                clinicaId={clinicaId}
+                scrollClassName={LISTA_SCROLL_CLASS}
+                onOpen={openConsulta}
+                onDownload={descargarConsulta}
+              />
             </div>
           )}
         </div>

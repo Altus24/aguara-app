@@ -40,7 +40,7 @@ export function PhonePreview() {
             <button
               type="button"
               tabIndex={-1}
-              className="mt-4 flex h-11 w-full items-center justify-center gap-2 rounded-full bg-emerald-600 text-sm font-medium text-white"
+              className="mt-4 flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 text-sm font-medium text-white"
             >
               Contactar por WhatsApp
             </button>
