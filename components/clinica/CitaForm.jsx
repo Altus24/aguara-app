@@ -25,15 +25,18 @@ import {
   CITA_ESTADOS,
   actualizarCita,
   crearCita,
+  crearDesparasitacion,
   crearPaciente,
   crearRecordatorio,
   crearVacuna,
 } from "@/lib/chapitas/clinicaOps";
 import {
   esServicioVacunacion,
+  filtrarVeterinariosPorServicio,
   listarServiciosDeVeterinario,
   validarVeterinarioOfreceServicio,
 } from "@/lib/chapitas/clinicas";
+import { DESPARASITACION_TIPOS } from "@/lib/chapitas/desparasitaciones";
 import {
   VET_SEGUN_DISPONIBILIDAD,
   elegirVeterinarioSegunDisponibilidad,
@@ -124,6 +127,12 @@ export default function CitaForm({
     vacuna_nombre: "",
     vacuna_proxima_fecha: "",
     programar_recordatorio: true,
+    vacuna_cargar_luego: false,
+    incluir_desparasitacion: false,
+    desparasitacion_tipo: "interna",
+    desparasitacion_producto: "",
+    desparasitacion_proxima_fecha: "",
+    programar_recordatorio_desparasitacion: true,
   });
   const [pacientesLocal, setPacientesLocal] = useState(pacientes || []);
   const [clientesLocal, setClientesLocal] = useState(clientes || []);
@@ -135,6 +144,10 @@ export default function CitaForm({
   const [loadingSlots, setLoadingSlots] = useState(false);
   const [disponibilidadMsg, setDisponibilidadMsg] = useState("");
   const [serviciosVet, setServiciosVet] = useState([]);
+  const [vetsCompatibles, setVetsCompatibles] = useState(() =>
+    (vets || []).filter((v) => v.activo !== false),
+  );
+  const [filtrandoVets, setFiltrandoVets] = useState(false);
   const [showNuevaMascota, setShowNuevaMascota] = useState(false);
   const [petForm, setPetForm] = useState(() => emptyPetFormConCabecera(clinicaId));
   const [savingPet, setSavingPet] = useState(false);
@@ -173,8 +186,87 @@ export default function CitaForm({
     !segunDisponibilidad && form.veterinario_id && serviciosVet.length > 0
       ? serviciosVet
       : servicios;
-  const servicioSeleccionado = serviciosDisponibles.find((s) => s.id === form.servicio_id);
+  // Una sola declaración: fecha/hora del inicio (usada por filtros de vet y slots).
+  const { fechaISO: fechaSeleccionada, hora: horaSeleccionada } = fechaHoraLocalDesdeValor(
+    form.inicio,
+  );
+  const servicioSeleccionado =
+    serviciosDisponibles.find((s) => s.id === form.servicio_id) ||
+    (servicios || []).find((s) => s.id === form.servicio_id);
   const esVacunacion = esServicioVacunacion(servicioSeleccionado);
+
+  // Solo refiltrar ante servicio / fecha-hora / walk-in (no ante estado, motivo, etc.).
+  const omitirDisponibilidadVets = form.estado === "lista_espera";
+  const vetsFiltroKey = [
+    form.servicio_id || "",
+    omitirDisponibilidadVets ? "walkin" : "agenda",
+    omitirDisponibilidadVets ? "" : fechaSeleccionada || "",
+    omitirDisponibilidadVets ? "" : horaSeleccionada || "",
+    editingId || "",
+    clinicaId || "",
+    (vets || []).map((v) => v.id).join(","),
+  ].join("|");
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadVetsCompatibles() {
+      const base = (vets || []).filter((v) => v.activo !== false);
+      const applyList = (list) => {
+        if (cancelled) return;
+        setVetsCompatibles((prev) => {
+          const prevIds = prev.map((v) => String(v.id)).join(",");
+          const nextIds = list.map((v) => String(v.id)).join(",");
+          return prevIds === nextIds ? prev : list;
+        });
+      };
+
+      // Sin servicio ni horario a validar: lista base, sin spinner.
+      if (!form.servicio_id && (omitirDisponibilidadVets || !fechaSeleccionada || !horaSeleccionada)) {
+        applyList(base);
+        setFiltrandoVets(false);
+        return;
+      }
+
+      setFiltrandoVets(true);
+      try {
+        let list = base;
+        if (form.servicio_id) {
+          list = await filtrarVeterinariosPorServicio(
+            list,
+            servicioSeleccionado || { id: form.servicio_id },
+          );
+        }
+        if (!omitirDisponibilidadVets && fechaSeleccionada && horaSeleccionada) {
+          const data = await listarSlotsSegunDisponibilidad(clinicaId, fechaSeleccionada, {
+            citaIdExcluir: editingId || null,
+            servicioId: form.servicio_id || null,
+          });
+          const libres = new Set(data.porHora?.[horaSeleccionada] || []);
+          if (data.algunoConAgenda) {
+            list = list.filter((v) => libres.has(v.id));
+          }
+        }
+        applyList(list);
+      } catch {
+        applyList(base);
+      } finally {
+        if (!cancelled) setFiltrandoVets(false);
+      }
+    }
+    loadVetsCompatibles();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vetsFiltroKey]);
+
+  // Si el vet elegido deja de ser compatible, lo limpiamos (salvo “según disponibilidad”).
+  useEffect(() => {
+    if (!form.veterinario_id || form.veterinario_id === VET_SEGUN_DISPONIBILIDAD) return;
+    if (filtrandoVets) return;
+    if (vetsCompatibles.some((v) => String(v.id) === String(form.veterinario_id))) return;
+    setForm((f) => ({ ...f, veterinario_id: "" }));
+  }, [vetsCompatibles, filtrandoVets, form.veterinario_id]);
 
   useEffect(() => {
     let cancelled = false;
@@ -200,9 +292,6 @@ export default function CitaForm({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [form.veterinario_id]);
-  const { fechaISO: fechaSeleccionada, hora: horaSeleccionada } = fechaHoraLocalDesdeValor(
-    form.inicio,
-  );
 
   useEffect(() => {
     let cancelled = false;
@@ -440,11 +529,35 @@ export default function CitaForm({
       setError(disponibilidadMsg);
       return;
     }
-    if (esVacunacion && !form.vacuna_nombre.trim()) {
-      setError("Indicá el nombre de la vacuna aplicada o a aplicar.");
+    if (esVacunacion && !form.vacuna_cargar_luego && !form.vacuna_nombre.trim()) {
+      setError("Indicá el nombre de la vacuna o marcá “Cargar vacunación luego”.");
       return;
     }
-    if (!(await confirmGuardar(editingId ? "los cambios del turno" : "el nuevo turno"))) {
+    if (
+      esVacunacion &&
+      form.incluir_desparasitacion &&
+      !form.desparasitacion_tipo
+    ) {
+      setError("Elegí si la desparasitación es interna, externa o ambas.");
+      return;
+    }
+    if (
+      esVacunacion &&
+      form.incluir_desparasitacion &&
+      !form.desparasitacion_producto.trim()
+    ) {
+      setError("Indicá el producto de desparasitación.");
+      return;
+    }
+    const confirmLabel =
+      form.estado === "lista_espera"
+        ? editingId
+          ? "los cambios del walk-in"
+          : "el nuevo walk-in"
+        : editingId
+          ? "los cambios del turno"
+          : "el nuevo turno";
+    if (!(await confirmGuardar(confirmLabel))) {
       return;
     }
     setSaving(true);
@@ -494,7 +607,17 @@ export default function CitaForm({
         inicio: form.estado === "lista_espera" ? null : new Date(form.inicio).toISOString(),
         fin: finISO,
         estado: form.estado,
-        motivo: form.motivo || (esVacunacion ? `Vacunación: ${form.vacuna_nombre.trim()}` : ""),
+        motivo:
+          form.motivo ||
+          (esVacunacion
+            ? form.vacuna_cargar_luego
+              ? form.incluir_desparasitacion
+                ? "Vacunación (datos luego) + desparasitación"
+                : "Vacunación (datos luego)"
+              : form.vacuna_nombre.trim()
+                ? `Vacunación: ${form.vacuna_nombre.trim()}`
+                : "Vacunación"
+            : ""),
         notas: form.notas,
       };
       // Siempre UPDATE si hay id: reprogramar no debe crear otra cita.
@@ -505,27 +628,55 @@ export default function CitaForm({
       }
 
       if (esVacunacion && form.paciente_id) {
-        const fechaVacuna = form.inicio
+        const fechaAplicacion = form.inicio
           ? String(form.inicio).slice(0, 10)
           : new Date().toISOString().slice(0, 10);
-        await crearVacuna(clinicaId, {
-          paciente_id: form.paciente_id,
-          nombre: form.vacuna_nombre.trim(),
-          fecha: fechaVacuna,
-          proxima_fecha: form.vacuna_proxima_fecha || null,
-          veterinario_id: vetAsignado,
-          notas: form.notas || null,
-        });
 
-        if (form.programar_recordatorio && form.vacuna_proxima_fecha) {
-          await crearRecordatorio(clinicaId, {
+        if (!form.vacuna_cargar_luego && form.vacuna_nombre.trim()) {
+          await crearVacuna(clinicaId, {
             paciente_id: form.paciente_id,
-            cliente_id: form.cliente_id || null,
-            tipo: "vacuna",
-            titulo: `Refuerzo: ${form.vacuna_nombre.trim()}`,
-            detalle: "Recordatorio de vacunación",
-            fecha_proxima: form.vacuna_proxima_fecha,
+            nombre: form.vacuna_nombre.trim(),
+            fecha: fechaAplicacion,
+            proxima_fecha: form.vacuna_proxima_fecha || null,
+            veterinario_id: vetAsignado,
+            notas: form.notas || null,
           });
+
+          if (form.programar_recordatorio && form.vacuna_proxima_fecha) {
+            await crearRecordatorio(clinicaId, {
+              paciente_id: form.paciente_id,
+              cliente_id: form.cliente_id || null,
+              tipo: "vacuna",
+              titulo: `Refuerzo: ${form.vacuna_nombre.trim()}`,
+              detalle: "Recordatorio de vacunación",
+              fecha_proxima: form.vacuna_proxima_fecha,
+            });
+          }
+        }
+
+        if (form.incluir_desparasitacion && form.desparasitacion_producto.trim()) {
+          await crearDesparasitacion(clinicaId, {
+            paciente_id: form.paciente_id,
+            tipo: form.desparasitacion_tipo || null,
+            producto: form.desparasitacion_producto.trim(),
+            fecha: fechaAplicacion,
+            proxima_fecha: form.desparasitacion_proxima_fecha || null,
+            notas: form.notas || null,
+          });
+
+          if (
+            form.programar_recordatorio_desparasitacion &&
+            form.desparasitacion_proxima_fecha
+          ) {
+            await crearRecordatorio(clinicaId, {
+              paciente_id: form.paciente_id,
+              cliente_id: form.cliente_id || null,
+              tipo: "otro",
+              titulo: `Desparasitación: ${form.desparasitacion_producto.trim()}`,
+              detalle: "Recordatorio de desparasitación",
+              fecha_proxima: form.desparasitacion_proxima_fecha,
+            });
+          }
         }
       }
 
@@ -680,34 +831,6 @@ export default function CitaForm({
           </div>
         ) : null}
 
-        <Field label="Veterinario *" id="cita-vet">
-          <select
-            id="cita-vet"
-            className={fieldClass}
-            value={form.veterinario_id}
-            required={form.estado !== "lista_espera"}
-            onChange={(e) =>
-              setForm((f) => ({ ...f, veterinario_id: e.target.value, servicio_id: "" }))
-            }
-          >
-            <option value="">Seleccionar…</option>
-            {vets.length > 0 ? (
-              <option value={VET_SEGUN_DISPONIBILIDAD}>Según disponibilidad</option>
-            ) : null}
-            {vets.map((v) => (
-              <option key={v.id} value={v.id}>
-                {v.nombre}
-                {v.especialidad ? ` · ${v.especialidad}` : ""}
-              </option>
-            ))}
-          </select>
-          {segunDisponibilidad ? (
-            <p className="mt-1 text-xs text-stone-500">
-              Si hay un solo veterinario libre se asigna solo; si hay varios, elegí uno
-              específico en la lista.
-            </p>
-          ) : null}
-        </Field>
         <Field label="Tipo de consulta / servicio" id="cita-srv">
           <select
             id="cita-srv"
@@ -716,7 +839,10 @@ export default function CitaForm({
             onChange={(e) => setForm((f) => ({ ...f, servicio_id: e.target.value }))}
           >
             <option value="">Sin servicio</option>
-            {serviciosDisponibles.map((s) => (
+            {(segunDisponibilidad || !form.veterinario_id
+              ? servicios
+              : serviciosDisponibles
+            ).map((s) => (
               <option key={s.id} value={s.id}>
                 {s.nombre}
               </option>
@@ -726,6 +852,56 @@ export default function CitaForm({
             <p className="mt-1 text-xs text-amber-700">
               Este vet no tiene tipos de consulta asignados: se muestran todos. Cargalos en su
               perfil para filtrar por especialidad.
+            </p>
+          ) : null}
+        </Field>
+        <Field label="Veterinario *" id="cita-vet">
+          <select
+            id="cita-vet"
+            className={fieldClass}
+            value={form.veterinario_id}
+            required={form.estado !== "lista_espera"}
+            onChange={(e) =>
+              setForm((f) => ({ ...f, veterinario_id: e.target.value }))
+            }
+          >
+            <option value="">Seleccionar…</option>
+            {vetsCompatibles.length > 0 || (vets || []).length > 0 ? (
+              <option value={VET_SEGUN_DISPONIBILIDAD}>Según disponibilidad</option>
+            ) : null}
+            {vetsCompatibles.map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.nombre}
+                {v.especialidad ? ` · ${v.especialidad}` : ""}
+              </option>
+            ))}
+          </select>
+          {filtrandoVets ? (
+            <p className="mt-1 text-xs text-stone-500">Filtrando veterinarios…</p>
+          ) : null}
+          {!filtrandoVets && form.servicio_id && vetsCompatibles.length === 0 ? (
+            <p className="mt-1 text-xs text-amber-700">
+              Ningún veterinario compatible con ese servicio
+              {fechaSeleccionada && horaSeleccionada ? " y horario" : ""}. Probá otro horario o
+              servicio.
+            </p>
+          ) : null}
+          {!filtrandoVets &&
+          (form.servicio_id || (fechaSeleccionada && horaSeleccionada)) &&
+          vetsCompatibles.length > 0 &&
+          vetsCompatibles.length < (vets || []).filter((v) => v.activo !== false).length ? (
+            <p className="mt-1 text-xs text-stone-500">
+              Mostrando {vetsCompatibles.length} veterinario
+              {vetsCompatibles.length === 1 ? "" : "s"} compatible
+              {vetsCompatibles.length === 1 ? "" : "s"}
+              {form.servicio_id ? " con el servicio" : ""}
+              {fechaSeleccionada && horaSeleccionada ? " y libre en ese horario" : ""}.
+            </p>
+          ) : null}
+          {segunDisponibilidad ? (
+            <p className="mt-1 text-xs text-stone-500">
+              Si hay un solo veterinario libre se asigna solo; si hay varios, elegí uno
+              específico en la lista.
             </p>
           ) : null}
         </Field>
@@ -824,44 +1000,141 @@ export default function CitaForm({
 
       {esVacunacion ? (
         <div className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3">
-          <p className="text-sm font-semibold text-emerald-950">Datos de vacunación</p>
-          <p className="text-xs text-emerald-900/80">
-            Se agregará al historial de vacunas del paciente. Si cargás la próxima fecha, podés
-            programar el recordatorio de refuerzo.
+          <p className="text-sm font-semibold text-emerald-950">
+            Vacunación y desparasitación
           </p>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Vacuna *" id="cita-vac-nom">
-              <input
-                id="cita-vac-nom"
-                required
-                className={fieldClass}
-                placeholder="Ej. Antirrábica, Triple felina…"
-                value={form.vacuna_nombre}
-                onChange={(e) => setForm((f) => ({ ...f, vacuna_nombre: e.target.value }))}
-              />
-            </Field>
-            <Field label="Próxima dosis / refuerzo" id="cita-vac-prox">
-              <input
-                id="cita-vac-prox"
-                type="date"
-                className={fieldClass}
-                value={form.vacuna_proxima_fecha}
-                onChange={(e) =>
-                  setForm((f) => ({ ...f, vacuna_proxima_fecha: e.target.value }))
-                }
-              />
-            </Field>
-            <label className="flex items-end gap-2 pb-2 text-sm text-emerald-950">
+          <p className="text-xs text-emerald-900/80">
+            Podés cargar la vacuna ahora o dejarla para después. La desparasitación es opcional.
+          </p>
+
+          <label className="flex items-center gap-2 text-sm text-emerald-950">
+            <input
+              type="checkbox"
+              checked={form.vacuna_cargar_luego}
+              onChange={(e) =>
+                setForm((f) => ({ ...f, vacuna_cargar_luego: e.target.checked }))
+              }
+            />
+            Cargar vacunación luego
+          </label>
+
+          {form.vacuna_cargar_luego ? (
+            <p className="text-xs text-emerald-900/70">
+              El turno se crea igual; la vacuna se podrá cargar después en la ficha del paciente.
+            </p>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Vacuna *" id="cita-vac-nom">
+                <input
+                  id="cita-vac-nom"
+                  className={fieldClass}
+                  placeholder="Ej. Antirrábica, Triple felina…"
+                  value={form.vacuna_nombre}
+                  onChange={(e) => setForm((f) => ({ ...f, vacuna_nombre: e.target.value }))}
+                />
+              </Field>
+              <Field label="Próxima dosis / refuerzo" id="cita-vac-prox">
+                <input
+                  id="cita-vac-prox"
+                  type="date"
+                  className={fieldClass}
+                  value={form.vacuna_proxima_fecha}
+                  onChange={(e) =>
+                    setForm((f) => ({ ...f, vacuna_proxima_fecha: e.target.value }))
+                  }
+                />
+              </Field>
+              <label className="flex items-end gap-2 pb-2 text-sm text-emerald-950 sm:col-span-2">
+                <input
+                  type="checkbox"
+                  checked={form.programar_recordatorio}
+                  onChange={(e) =>
+                    setForm((f) => ({ ...f, programar_recordatorio: e.target.checked }))
+                  }
+                  disabled={!form.vacuna_proxima_fecha}
+                />
+                Programar recordatorio al tutor (vacuna)
+              </label>
+            </div>
+          )}
+
+          <div className="border-t border-emerald-200/80 pt-3">
+            <label className="flex items-center gap-2 text-sm font-medium text-emerald-950">
               <input
                 type="checkbox"
-                checked={form.programar_recordatorio}
+                checked={form.incluir_desparasitacion}
                 onChange={(e) =>
-                  setForm((f) => ({ ...f, programar_recordatorio: e.target.checked }))
+                  setForm((f) => ({ ...f, incluir_desparasitacion: e.target.checked }))
                 }
-                disabled={!form.vacuna_proxima_fecha}
               />
-              Programar recordatorio al tutor
+              Incluir desparasitación
             </label>
+
+            {form.incluir_desparasitacion ? (
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <Field label="Tipo *" id="cita-desp-tipo">
+                  <select
+                    id="cita-desp-tipo"
+                    className={fieldClass}
+                    value={form.desparasitacion_tipo}
+                    onChange={(e) =>
+                      setForm((f) => ({
+                        ...f,
+                        desparasitacion_tipo: e.target.value,
+                      }))
+                    }
+                  >
+                    {DESPARASITACION_TIPOS.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.label}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="Producto *" id="cita-desp-prod">
+                  <input
+                    id="cita-desp-prod"
+                    className={fieldClass}
+                    placeholder="Ej. Drontal, Advocate…"
+                    value={form.desparasitacion_producto}
+                    onChange={(e) =>
+                      setForm((f) => ({
+                        ...f,
+                        desparasitacion_producto: e.target.value,
+                      }))
+                    }
+                  />
+                </Field>
+                <Field label="Próxima desparasitación" id="cita-desp-prox">
+                  <input
+                    id="cita-desp-prox"
+                    type="date"
+                    className={fieldClass}
+                    value={form.desparasitacion_proxima_fecha}
+                    onChange={(e) =>
+                      setForm((f) => ({
+                        ...f,
+                        desparasitacion_proxima_fecha: e.target.value,
+                      }))
+                    }
+                  />
+                </Field>
+                <label className="flex items-end gap-2 pb-2 text-sm text-emerald-950 sm:col-span-2">
+                  <input
+                    type="checkbox"
+                    checked={form.programar_recordatorio_desparasitacion}
+                    onChange={(e) =>
+                      setForm((f) => ({
+                        ...f,
+                        programar_recordatorio_desparasitacion: e.target.checked,
+                      }))
+                    }
+                    disabled={!form.desparasitacion_proxima_fecha}
+                  />
+                  Programar recordatorio al tutor (desparasitación)
+                </label>
+              </div>
+            ) : null}
           </div>
         </div>
       ) : null}

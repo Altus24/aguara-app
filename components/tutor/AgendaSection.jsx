@@ -36,6 +36,7 @@ import {
 import {
   listarServiciosActivos,
   listarServiciosDeVeterinario,
+  servicioRequiereOrdenMedica,
 } from "@/lib/chapitas/clinicas";
 import { ESPECIALIDADES_VET } from "@/lib/chapitas/especialidadesVet";
 import { parseAppDate } from "@/lib/dateFormat";
@@ -70,7 +71,7 @@ function formatFechaLarga(iso) {
     weekday: "long",
     day: "numeric",
     month: "long",
-    year: "numeric",
+    year: "2-digit",
   });
   return raw.charAt(0).toUpperCase() + raw.slice(1);
 }
@@ -705,6 +706,8 @@ function CitaForm({ tutor, mascotas, clinicas, initial, preferMascotaId, onCance
   const [origenGeo, setOrigenGeo] = useState(null);
   const [geoBusy, setGeoBusy] = useState(false);
   const [geoMsg, setGeoMsg] = useState("");
+  const [ordenMedicaFile, setOrdenMedicaFile] = useState(null);
+  const ordenMedicaInputRef = useRef(null);
 
   const clinicaSeleccionada = useMemo(
     () => clinicas.find((c) => c.id === form.clinica_id),
@@ -973,6 +976,18 @@ function CitaForm({ tutor, mascotas, clinicas, initial, preferMascotaId, onCance
       ? serviciosVet
       : servicios;
 
+  const servicioSeleccionado =
+    serviciosDisponibles.find((s) => String(s.id) === String(form.servicio_id)) || null;
+  const requiereOrdenMedica =
+    !initial?.id && servicioRequiereOrdenMedica(servicioSeleccionado);
+
+  useEffect(() => {
+    if (!requiereOrdenMedica) {
+      setOrdenMedicaFile(null);
+      if (ordenMedicaInputRef.current) ordenMedicaInputRef.current.value = "";
+    }
+  }, [requiereOrdenMedica, form.servicio_id]);
+
   useEffect(() => {
     let cancelled = false;
     async function loadServicios() {
@@ -1116,6 +1131,10 @@ function CitaForm({ tutor, mascotas, clinicas, initial, preferMascotaId, onCance
       setError(disponibilidadMsg);
       return;
     }
+    if (requiereOrdenMedica && !ordenMedicaFile) {
+      setError("Para este tipo de consulta debés cargar la orden médica.");
+      return;
+    }
     if (!(await confirmGuardar(initial?.id ? "la reprogramación del turno" : "la solicitud de turno"))) {
       return;
     }
@@ -1152,6 +1171,7 @@ function CitaForm({ tutor, mascotas, clinicas, initial, preferMascotaId, onCance
         motivo: form.motivo,
         notas: form.notas,
         citaId: initial?.id || null,
+        ordenMedicaFile: requiereOrdenMedica ? ordenMedicaFile : null,
       });
       await onSaved();
     } catch (err) {
@@ -1324,6 +1344,7 @@ function CitaForm({ tutor, mascotas, clinicas, initial, preferMascotaId, onCance
                 setForm((f) => ({ ...f, servicio_id: e.target.value, hora: "" }))
               }
               disabled={!form.clinica_id}
+              required={requiereOrdenMedica}
             >
               <option value="">Cualquiera</option>
               {serviciosDisponibles.map((s) => (
@@ -1442,6 +1463,29 @@ function CitaForm({ tutor, mascotas, clinicas, initial, preferMascotaId, onCance
           onChange={(e) => setForm((f) => ({ ...f, notas: e.target.value }))}
         />
       </Field>
+
+      {requiereOrdenMedica ? (
+        <Field label="Orden médica" id="t-cita-orden">
+          <input
+            id="t-cita-orden"
+            ref={ordenMedicaInputRef}
+            type="file"
+            required
+            accept="image/*,.pdf,application/pdf"
+            className={fieldClass}
+            onChange={(e) => setOrdenMedicaFile(e.target.files?.[0] || null)}
+          />
+          <p className="mt-1 text-xs text-stone-500">
+            Obligatoria para {servicioSeleccionado?.nombre || "este tipo de consulta"} (PDF o
+            imagen, máx. 20 MB). La clínica podrá verla al revisar el turno.
+          </p>
+          {ordenMedicaFile ? (
+            <p className="mt-1 text-xs text-emerald-700">
+              Archivo: {ordenMedicaFile.name} · {(ordenMedicaFile.size / 1024).toFixed(0)} KB
+            </p>
+          ) : null}
+        </Field>
+      ) : null}
 
       {mostrarCheckHc && !yaTienePermisoHc ? (
         <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-aguara-orange/30 bg-aguara-cream/40 p-3 text-sm text-aguara-ink">

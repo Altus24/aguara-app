@@ -58,7 +58,11 @@ export default function DesparasitacionesCatalogoList({
       if (ultima && canUpdateDesparasitacion(ultima)) {
         await onActualizarFecha(ultima, payload);
       } else {
-        await onRegistrar({ producto: fila.producto, ...payload });
+        await onRegistrar({
+          producto: fila.producto,
+          tipo: fila.tipo || null,
+          ...payload,
+        });
       }
       resetEdit();
       setMessage(`Fecha de ${fila.producto} actualizada.`);

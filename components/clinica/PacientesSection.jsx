@@ -31,6 +31,11 @@ import MedicacionExtrasFields, {
   normalizeHorarios,
 } from "@/components/mascotas/MedicacionExtrasFields";
 import VacunasCatalogoList from "@/components/mascotas/VacunasCatalogoList";
+import {
+  DESPARASITACION_TIPOS,
+  etiquetaTipoDesparasitacion,
+  normalizarTipoDesparasitacion,
+} from "@/lib/chapitas/desparasitaciones";
 import { IconArrowLeft } from "@/components/shared/BackButton";
 import ReadField from "@/components/shared/ReadField";
 import {
@@ -571,7 +576,12 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
   const [archivoSel, setArchivoSel] = useState(FICHA_NUEVO);
   const [recordatorioSel, setRecordatorioSel] = useState(FICHA_NUEVO);
   const [tratamientoSel, setTratamientoSel] = useState(FICHA_NUEVO);
-  const [despForm, setDespForm] = useState({ producto: "", fecha: "", proxima_fecha: "" });
+  const [despForm, setDespForm] = useState({
+    tipo: "interna",
+    producto: "",
+    fecha: "",
+    proxima_fecha: "",
+  });
   const [archivoForm, setArchivoForm] = useState({ tipo: "estudio", files: [] });
   const archivoInputRef = useRef(null);
   const [recordatorioForm, setRecordatorioForm] = useState({
@@ -1422,21 +1432,41 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
                   selected={despSel}
                   onSelect={setDespSel}
                   emptyLabel="Sin desparasitaciones previas."
-                  optionLabel={(d) => `${d.producto} · ${formatDate(d.fecha)}`}
-                  renderDetalle={(d) => (
-                    <div className="space-y-1 text-sm text-stone-700">
-                      <p>
-                        <strong>{d.producto}</strong>
-                      </p>
-                      <p>Aplicada: {formatDate(d.fecha) || "—"}</p>
-                      <p>Caducidad: {formatDate(d.proxima_fecha) || "—"}</p>
-                    </div>
-                  )}
+                  optionLabel={(d) => {
+                    const tipo = etiquetaTipoDesparasitacion(d.tipo);
+                    const nombre = d.producto || "Sin producto";
+                    const productoEsTipo = Boolean(normalizarTipoDesparasitacion(nombre));
+                    const prefijo =
+                      tipo && !productoEsTipo ? `${tipo} · ${nombre}` : tipo || nombre;
+                    return `${prefijo} · ${formatDate(d.fecha)}`;
+                  }}
+                  renderDetalle={(d) => {
+                    const tipo = etiquetaTipoDesparasitacion(d.tipo);
+                    const productoEsTipo = Boolean(
+                      normalizarTipoDesparasitacion(d.producto),
+                    );
+                    return (
+                      <div className="space-y-1 text-sm text-stone-700">
+                        <p>
+                          <strong>
+                            {productoEsTipo && tipo ? tipo : d.producto}
+                          </strong>
+                          {tipo && !productoEsTipo ? ` · ${tipo}` : ""}
+                        </p>
+                        <p>Aplicada: {formatDate(d.fecha) || "—"}</p>
+                        <p>Próxima dosis: {formatDate(d.proxima_fecha) || "—"}</p>
+                      </div>
+                    );
+                  }}
                   form={
                     <form
                       className="space-y-2"
                       onSubmit={async (e) => {
                         e.preventDefault();
+                        if (!despForm.tipo) {
+                          setFichaErr("Elegí si es interna, externa o ambas.");
+                          return;
+                        }
                         if (
                           !(await confirmGuardar(
                             `la desparasitación “${despForm.producto.trim()}”`,
@@ -1452,7 +1482,12 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
                             paciente_id: paciente.id,
                             ...despForm,
                           });
-                          setDespForm({ producto: "", fecha: "", proxima_fecha: "" });
+                          setDespForm({
+                            tipo: "interna",
+                            producto: "",
+                            fecha: "",
+                            proxima_fecha: "",
+                          });
                           setFichaMsg("Desparasitación agregada.");
                           await reloadFicha();
                         } catch (err) {
@@ -1466,6 +1501,23 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
                         }
                       }}
                     >
+                      <label className="block text-xs text-stone-500">
+                        Tipo
+                        <select
+                          required
+                          className={`${fieldClass} mt-1`}
+                          value={despForm.tipo}
+                          onChange={(e) =>
+                            setDespForm((v) => ({ ...v, tipo: e.target.value }))
+                          }
+                        >
+                          {DESPARASITACION_TIPOS.map((t) => (
+                            <option key={t.id} value={t.id}>
+                              {t.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
                       <input
                         required
                         placeholder="Producto"
@@ -1487,7 +1539,7 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
                         />
                       </label>
                       <label className="block text-xs text-stone-500">
-                        Fecha de caducidad
+                        Fecha de próxima dosis
                         <input
                           type="date"
                           className={`${fieldClass} mt-1`}
@@ -1498,7 +1550,7 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
                         />
                       </label>
                       <p className="text-xs text-stone-400">
-                        Si cargás caducidad, aparece en los recordatorios del tutor.
+                        Si cargás la próxima dosis, aparece en los recordatorios del tutor.
                       </p>
                       <button type="submit" className={primaryBtnClass} disabled={busyFicha}>
                         Agregar

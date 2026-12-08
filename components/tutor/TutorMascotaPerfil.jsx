@@ -1416,7 +1416,7 @@ function DesparasitacionesPerfilSection({
         secondaryBtnClass={secondaryBtnClass}
         busy={busy}
         canUpdateDesparasitacion={(d) => d.origen === "tutor" && Boolean(tutor?.id)}
-        onRegistrar={async ({ producto, fecha, proxima_fecha }) => {
+        onRegistrar={async ({ producto, tipo, fecha, proxima_fecha }) => {
           if (!tutor?.id) throw new Error("Sesión de tutor no disponible.");
           setBusy(true);
           try {
@@ -1424,6 +1424,7 @@ function DesparasitacionesPerfilSection({
               mascota_id: chapitaId,
               paciente_id: perfil.pacienteIds?.[0] || null,
               producto,
+              tipo: tipo || null,
               fecha,
               proxima_fecha,
             });
@@ -1443,6 +1444,7 @@ function DesparasitacionesPerfilSection({
           try {
             await actualizarDesparasitacionTutor(tutor.id, row.id, {
               producto: row.producto,
+              tipo: row.tipo || null,
               fecha,
               proxima_fecha,
             });

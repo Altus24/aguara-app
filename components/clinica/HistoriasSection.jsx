@@ -58,6 +58,7 @@ import {
 } from "@/lib/chapitas/clinicaOps";
 import { obtenerClinica } from "@/lib/chapitas/clinicas";
 import { crearTratamiento } from "@/lib/chapitas/mascotaPerfil";
+import { DESPARASITACION_TIPOS } from "@/lib/chapitas/desparasitaciones";
 import { proximaFechaDesdeAplicacion, vacunasParaEspecie } from "@/lib/chapitas/vacunas";
 import { confirmGuardar } from "@/lib/confirmAction";
 import { formatDate, parseAppDate } from "@/lib/dateFormat";
@@ -1078,7 +1079,12 @@ export function DetalleConsulta({
   const [busyFicha, setBusyFicha] = useState(false);
   const [openAdd, setOpenAdd] = useState(null); // vacuna | desparasitacion | archivo | medicacion
   const [vacunaForm, setVacunaForm] = useState({ nombre: "", fecha: "" });
-  const [despForm, setDespForm] = useState({ producto: "", fecha: "", proxima_fecha: "" });
+  const [despForm, setDespForm] = useState({
+    tipo: "interna",
+    producto: "",
+    fecha: "",
+    proxima_fecha: "",
+  });
   const [archivoForm, setArchivoForm] = useState({ tipo: "estudio", files: [] });
   const [medForm, setMedForm] = useState({
     titulo: "",
@@ -1836,7 +1842,12 @@ export function DetalleConsulta({
                         paciente_id: paciente.id,
                         ...despForm,
                       });
-                      setDespForm({ producto: "", fecha: "", proxima_fecha: "" });
+                      setDespForm({
+                        tipo: "interna",
+                        producto: "",
+                        fecha: "",
+                        proxima_fecha: "",
+                      });
                       setFichaMsg("Desparasitación cargada en la ficha del paciente.");
                       setOpenAdd(null);
                     } catch (err) {
@@ -1850,6 +1861,23 @@ export function DetalleConsulta({
                     }
                   }}
                 >
+                  <label className="block text-xs text-slate-500">
+                    Tipo
+                    <select
+                      required
+                      className={`${fieldClass} mt-1`}
+                      value={despForm.tipo}
+                      onChange={(e) =>
+                        setDespForm((v) => ({ ...v, tipo: e.target.value }))
+                      }
+                    >
+                      {DESPARASITACION_TIPOS.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
                   <input
                     required
                     placeholder="Producto"
@@ -1871,7 +1899,7 @@ export function DetalleConsulta({
                     />
                   </label>
                   <label className="block text-xs text-slate-500">
-                    Fecha de caducidad
+                    Fecha de próxima dosis
                     <input
                       type="date"
                       className={`${fieldClass} mt-1`}
