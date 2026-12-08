@@ -96,6 +96,10 @@ export default function CitaForm({
   omitirPendiente = false,
   /** Id de cita existente: fuerza UPDATE y evita duplicar al reprogramar. */
   citaId = null,
+  /** Oculta el título interno (p. ej. cuando el modal ya tiene title). */
+  hideTitle = false,
+  /** Reprogramar / asignar: oculta Estado y Fin (fin se calcula solo). */
+  simplificarHorario = false,
   onCancel,
   onSaved,
   onPacientesChange,
@@ -552,8 +556,8 @@ export default function CitaForm({
     const confirmLabel =
       form.estado === "lista_espera"
         ? editingId
-          ? "los cambios del walk-in"
-          : "el nuevo walk-in"
+          ? "los cambios de la lista de espera"
+          : "el alta en lista de espera"
         : editingId
           ? "los cambios del turno"
           : "el nuevo turno";
@@ -698,14 +702,19 @@ export default function CitaForm({
     : null;
 
   return (
-    <form onSubmit={handleSubmit} className={`${cardClass} space-y-3`}>
-      <h3 className="font-semibold text-aguara-ink">
-        {initial?.id
-          ? "Reprogramar / editar turno"
-          : initial?.inicio
-            ? `Nuevo turno · ${formatDateTime(initial.inicio)}`
-            : "Nuevo turno"}
-      </h3>
+    <form
+      onSubmit={handleSubmit}
+      className={`${hideTitle ? "space-y-3" : `${cardClass} space-y-3`}`}
+    >
+      {hideTitle ? null : (
+        <h3 className="font-semibold text-aguara-ink">
+          {initial?.id
+            ? "Reprogramar / editar turno"
+            : initial?.inicio
+              ? `Nuevo turno · ${formatDateTime(initial.inicio)}`
+              : "Nuevo turno"}
+        </h3>
+      )}
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-2">
           <Field label="Cliente" id="cita-cli">
@@ -916,43 +925,47 @@ export default function CitaForm({
             required={form.estado !== "lista_espera"}
           />
         </Field>
-        <Field label="Fin" id="cita-fin">
-          <input
-            id="cita-fin"
-            type="datetime-local"
-            className={fieldClass}
-            value={form.fin}
-            onChange={(e) => setForm((f) => ({ ...f, fin: e.target.value }))}
-            disabled={form.estado === "lista_espera"}
-          />
-        </Field>
-        <Field label="Estado" id="cita-est">
-          <select
-            id="cita-est"
-            className={fieldClass}
-            value={form.estado}
-            onChange={(e) => setForm((f) => ({ ...f, estado: e.target.value }))}
-          >
-            {CITA_ESTADOS.filter((e) => {
-              const allowed = [
-                "pendiente",
-                "confirmada",
-                "lista_espera",
-                "finalizada",
-                "no_asistio",
-                "cancelada",
-              ];
-              if (!allowed.includes(e.id)) return false;
-              // Altas desde clínica: “A confirmar” es para turnos pedidos por el tutor.
-              if (omitirPendiente && e.id === "pendiente" && !editingId) return false;
-              return true;
-            }).map((e) => (
-              <option key={e.id} value={e.id}>
-                {e.label}
-              </option>
-            ))}
-          </select>
-        </Field>
+        {simplificarHorario ? null : (
+          <Field label="Fin" id="cita-fin">
+            <input
+              id="cita-fin"
+              type="datetime-local"
+              className={fieldClass}
+              value={form.fin}
+              onChange={(e) => setForm((f) => ({ ...f, fin: e.target.value }))}
+              disabled={form.estado === "lista_espera"}
+            />
+          </Field>
+        )}
+        {simplificarHorario ? null : (
+          <Field label="Estado" id="cita-est">
+            <select
+              id="cita-est"
+              className={fieldClass}
+              value={form.estado}
+              onChange={(e) => setForm((f) => ({ ...f, estado: e.target.value }))}
+            >
+              {CITA_ESTADOS.filter((e) => {
+                const allowed = [
+                  "pendiente",
+                  "confirmada",
+                  "lista_espera",
+                  "finalizada",
+                  "no_asistio",
+                  "cancelada",
+                ];
+                if (!allowed.includes(e.id)) return false;
+                // Altas desde clínica: “A confirmar” es para turnos pedidos por el tutor.
+                if (omitirPendiente && e.id === "pendiente" && !editingId) return false;
+                return true;
+              }).map((e) => (
+                <option key={e.id} value={e.id}>
+                  {e.label}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
         <Field label="Motivo" id="cita-mot">
           <input
             id="cita-mot"

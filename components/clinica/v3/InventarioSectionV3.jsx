@@ -23,6 +23,7 @@ import { useClinicAuth } from "@/context/ClinicAuthContext";
 import { confirmEliminar, confirmGuardar } from "@/lib/confirmAction";
 import { money } from "@/lib/chapitas/clinicaOps";
 import {
+  actualizarCategoriaProducto,
   actualizarProducto,
   crearCategoriaProducto,
   crearProducto,
@@ -159,6 +160,9 @@ export default function InventarioSectionV3({ clinicaId }) {
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
   const [nuevaCategoria, setNuevaCategoria] = useState("");
+  const [editCategoriaId, setEditCategoriaId] = useState(null);
+  const [editCategoriaNombre, setEditCategoriaNombre] = useState("");
+  const [savingCategoria, setSavingCategoria] = useState(false);
   const [downloadIds, setDownloadIds] = useState([]);
 
   const proveedoresById = useMemo(() => {
@@ -541,7 +545,8 @@ export default function InventarioSectionV3({ clinicaId }) {
           <div>
             <h2 className="text-base font-semibold text-slate-900">Categorías</h2>
             <p className="mt-1 text-sm text-slate-500">
-              Fármacos, Accesorios Descartables y Alimentos vienen por defecto. Podés agregar otras.
+              Fármacos, Accesorios Descartables y Alimentos vienen por defecto. Podés
+              agregar, editar o eliminar otras.
             </p>
           </div>
 
@@ -584,11 +589,78 @@ export default function InventarioSectionV3({ clinicaId }) {
                 No hay categorías. Ejecutá la migración SQL o recargá.
               </li>
             ) : (
-              categorias.map((c) => (
+              categorias.map((c) => {
+                const editing = editCategoriaId === c.id;
+                return (
                 <li
                   key={c.id}
                   className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
                 >
+                  {editing ? (
+                    <form
+                      className="flex min-w-0 flex-1 flex-wrap items-center gap-2"
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        const nombre = editCategoriaNombre.trim();
+                        if (nombre.length < 2) {
+                          setError("Ingresá un nombre de categoría.");
+                          return;
+                        }
+                        if (nombre === c.nombre) {
+                          setEditCategoriaId(null);
+                          setEditCategoriaNombre("");
+                          return;
+                        }
+                        if (!(await confirmGuardar(`la categoría “${nombre}”`))) return;
+                        setSavingCategoria(true);
+                        setError("");
+                        try {
+                          await actualizarCategoriaProducto(c.id, nombre);
+                          setEditCategoriaId(null);
+                          setEditCategoriaNombre("");
+                          await load();
+                        } catch (err) {
+                          setError(
+                            err instanceof Error
+                              ? err.message
+                              : "No se pudo actualizar la categoría.",
+                          );
+                        } finally {
+                          setSavingCategoria(false);
+                        }
+                      }}
+                    >
+                      <input
+                        autoFocus
+                        required
+                        minLength={2}
+                        disabled={savingCategoria}
+                        className={`${v3Field} min-w-[180px] flex-1`}
+                        value={editCategoriaNombre}
+                        onChange={(e) => setEditCategoriaNombre(e.target.value)}
+                        aria-label={`Nombre de la categoría ${c.nombre}`}
+                      />
+                      <button
+                        type="submit"
+                        disabled={savingCategoria}
+                        className={v3PrimaryBtn}
+                      >
+                        Guardar
+                      </button>
+                      <button
+                        type="button"
+                        disabled={savingCategoria}
+                        className={v3SecondaryBtn}
+                        onClick={() => {
+                          setEditCategoriaId(null);
+                          setEditCategoriaNombre("");
+                        }}
+                      >
+                        Cancelar
+                      </button>
+                    </form>
+                  ) : (
+                    <>
                   <div className="min-w-0">
                     <p className="font-medium text-slate-900">{c.nombre}</p>
                     <p className="text-xs text-slate-500">
@@ -598,6 +670,19 @@ export default function InventarioSectionV3({ clinicaId }) {
                     </p>
                   </div>
                   <div className="flex items-center gap-0.5">
+                    <button
+                      type="button"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition hover:bg-[#fff4eb] hover:text-[#f37021]"
+                      title={`Editar ${c.nombre}`}
+                      aria-label={`Editar categoría ${c.nombre}`}
+                      onClick={() => {
+                        setEditCategoriaId(c.id);
+                        setEditCategoriaNombre(c.nombre || "");
+                        setError("");
+                      }}
+                    >
+                      <IconEdit />
+                    </button>
                     <button
                       type="button"
                       className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition hover:bg-[#fff4eb] hover:text-[#f37021]"
@@ -632,6 +717,10 @@ export default function InventarioSectionV3({ clinicaId }) {
                           if (!(await confirmEliminar(`la categoría “${c.nombre}”`))) return;
                           try {
                             await eliminarCategoriaProducto(c.id);
+                            if (editCategoriaId === c.id) {
+                              setEditCategoriaId(null);
+                              setEditCategoriaNombre("");
+                            }
                             await load();
                           } catch (err) {
                             setError(
@@ -646,8 +735,11 @@ export default function InventarioSectionV3({ clinicaId }) {
                       </button>
                     ) : null}
                   </div>
+                    </>
+                  )}
                 </li>
-              ))
+                );
+              })
             )}
           </ul>
         </section>

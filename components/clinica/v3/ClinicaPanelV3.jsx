@@ -79,7 +79,7 @@ const NAV = [
   { id: "clientes", label: "Tutores", icon: IconCard },
   { id: "mascotas", label: "Mascotas", icon: IconPaw },
   { id: "citas", label: "Turnos", icon: IconCalendar },
-  { id: "historiales", label: "Historias Clinicas", icon: IconFile },
+  { id: "historiales", label: "Historias clínicas", icon: IconFile },
   { id: "pagos", label: "Pagos", icon: IconDollar },
   { id: "inventario", label: "Inventario", icon: IconBox },
   { id: "tutores", label: "Red Aguará", icon: IconUsers },
@@ -530,6 +530,7 @@ export default function ClinicaPanelV3() {
           clinicaId={clinica.id}
           focusConsultaId={historialFocusId}
           onFocusConsultaConsumed={() => setHistorialFocusId(null)}
+          onOpenPaciente={goPaciente}
         />
       ) : null}
 

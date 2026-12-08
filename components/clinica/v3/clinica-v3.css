@@ -14,16 +14,16 @@
   color: var(--v3-orange);
 }
 
-/* Calendario semanal: ocupar el ancho útil sin scroll horizontal forzado */
+/* Calendario semanal: ocupar el ancho útil; --agenda-days = columnas de día visibles */
 .clinica-v3 .agenda-week-grid {
   width: 100% !important;
   min-width: 0 !important;
-  grid-template-columns: 40px repeat(7, minmax(0, 1fr)) !important;
+  grid-template-columns: 40px repeat(var(--agenda-days, 7), minmax(0, 1fr)) !important;
 }
 
 @media (min-width: 1024px) {
   .clinica-v3 .agenda-week-grid {
-    grid-template-columns: 48px repeat(7, minmax(0, 1fr)) !important;
+    grid-template-columns: 48px repeat(var(--agenda-days, 7), minmax(0, 1fr)) !important;
   }
 }
 

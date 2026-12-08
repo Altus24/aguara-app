@@ -19,9 +19,7 @@ import MascotaRegistroFields, {
   emptyPetFormConCabecera,
   validateMascotaRegistroForm,
 } from "@/components/mascotas/MascotaRegistroFields";
-import MedicacionExtrasFields, {
-  normalizeHorarios,
-} from "@/components/mascotas/MedicacionExtrasFields";
+import { normalizeHorarios } from "@/components/mascotas/MedicacionExtrasFields";
 import PedidoEstudioDocumento from "@/components/clinica/PedidoEstudioDocumento";
 import RecetaDocumento, { exportRecetaJpeg } from "@/components/clinica/RecetaDocumento";
 import { recetaConfigDeClinica } from "@/lib/chapitas/recetaConfig";
@@ -44,9 +42,7 @@ import {
   estadoConsultaUi,
   crearArchivosDesdeFiles,
   crearConsulta,
-  crearDesparasitacion,
   crearPaciente,
-  crearVacuna,
   listarArchivos,
   listarClientes,
   listarConsultas,
@@ -58,8 +54,6 @@ import {
 } from "@/lib/chapitas/clinicaOps";
 import { obtenerClinica } from "@/lib/chapitas/clinicas";
 import { crearTratamiento } from "@/lib/chapitas/mascotaPerfil";
-import { DESPARASITACION_TIPOS } from "@/lib/chapitas/desparasitaciones";
-import { proximaFechaDesdeAplicacion, vacunasParaEspecie } from "@/lib/chapitas/vacunas";
 import { confirmGuardar } from "@/lib/confirmAction";
 import { formatDate, parseAppDate } from "@/lib/dateFormat";
 
@@ -120,12 +114,12 @@ export default function HistoriasSection({ clinicaId, compactHeader = false }) {
           <div>
             <h2 className="text-lg font-semibold text-aguara-ink">Historias clínicas</h2>
             <p className="text-sm text-stone-500">
-              Consultas, diagnósticos, vacunas, desparasitaciones y archivos
+              Diagnósticos, evolución y documentación
             </p>
           </div>
         )}
         <button type="button" className={primaryBtnClass} onClick={() => setShowForm((v) => !v)}>
-          {showForm ? "Cerrar" : "Nueva consulta"}
+          {showForm ? "Cerrar" : "Nueva historia clínica"}
         </button>
       </div>
 
@@ -252,9 +246,6 @@ export function ConsultaForm({
   });
   const [saving, setSaving] = useState(false);
   const [finalizando, setFinalizando] = useState(false);
-  const [firmaVetId, setFirmaVetId] = useState(
-    () => initial?.veterinario_id || "",
-  );
   const [error, setError] = useState("");
   const [showNuevoCliente, setShowNuevoCliente] = useState(false);
   const [showNuevaMascota, setShowNuevaMascota] = useState(false);
@@ -275,12 +266,6 @@ export function ConsultaForm({
   useEffect(() => {
     setClientesLocal(clientes);
   }, [clientes]);
-
-  useEffect(() => {
-    if (form.veterinario_id && !firmaVetId) {
-      setFirmaVetId(form.veterinario_id);
-    }
-  }, [form.veterinario_id, firmaVetId]);
 
   const clientesOpts = useMemo(() => {
     if (clientesLocal?.length) {
@@ -401,10 +386,10 @@ export function ConsultaForm({
     const quiereFinalizar = submitter?.dataset?.action === "finalizar";
     setFinalizando(quiereFinalizar);
     if (quiereFinalizar) {
-      const vet = (vets || []).find((v) => v.id === firmaVetId);
-      if (!firmaVetId || !vet) {
+      const vet = (vets || []).find((v) => v.id === form.veterinario_id);
+      if (!form.veterinario_id || !vet) {
         setFinalizando(false);
-        setError("Elegí el veterinario que firma para finalizar la consulta.");
+        setError("Elegí el veterinario para finalizar la historia clínica.");
         return;
       }
       if (!vet.firma_digital) {
@@ -432,12 +417,9 @@ export function ConsultaForm({
     try {
       const paciente = pacientesLocal.find((p) => p.id === form.paciente_id);
       const medicacionTexto = serializeHcMedicacion(medItems);
-      const vetIdPersist = quiereFinalizar
-        ? firmaVetId || form.veterinario_id || null
-        : form.veterinario_id || null;
       const payload = {
         ...form,
-        veterinario_id: vetIdPersist,
+        veterinario_id: form.veterinario_id || null,
         medicacion: medicacionTexto,
         incluir_diagnostico_receta: Boolean(form.incluir_diagnostico_receta),
         incluir_uso_veterinario_receta: Boolean(form.incluir_uso_veterinario_receta),
@@ -502,7 +484,7 @@ export function ConsultaForm({
 
       let meta = { finalizada: false };
       if (quiereFinalizar && saved?.id && !saved.cerrada) {
-        const vet = (vets || []).find((v) => v.id === firmaVetId);
+        const vet = (vets || []).find((v) => v.id === form.veterinario_id);
         const firmadoPor = `${vet.nombre}${
           vet.matricula ? ` · Mat. ${vet.matricula}` : ""
         }`;
@@ -544,7 +526,7 @@ export function ConsultaForm({
             ? consultaPendienteCompletar(initial)
               ? "Completar historia clínica"
               : "Editar historia clínica"
-            : "Nueva consulta / evolución"}
+            : "Nueva historia clínica"}
         </h3>
       )}
       {initial?.id ? (
@@ -645,13 +627,26 @@ export function ConsultaForm({
             value={form.veterinario_id}
             onChange={(e) => setForm((f) => ({ ...f, veterinario_id: e.target.value }))}
           >
-            <option value="">Sin asignar</option>
+            <option value="">Seleccionar…</option>
             {vets.map((v) => (
               <option key={v.id} value={v.id}>
                 {v.nombre}
+                {v.matricula ? ` · Mat. ${v.matricula}` : ""}
+                {!v.firma_digital ? " (sin firma)" : ""}
               </option>
             ))}
           </select>
+          {!initial?.cerrada &&
+          form.veterinario_id &&
+          !(vets || []).find((v) => v.id === form.veterinario_id)?.firma_digital ? (
+            <p className="mt-1 text-xs text-amber-800">
+              Ese veterinario no tiene firma digital. Cargala en Configuración → Veterinarios.
+            </p>
+          ) : !initial?.cerrada ? (
+            <p className="mt-1 text-xs text-stone-500">
+              El mismo veterinario firma al finalizar la historia clínica.
+            </p>
+          ) : null}
         </Field>
 
         {showNuevoCliente ? (
@@ -981,45 +976,12 @@ export function ConsultaForm({
           Guardá la nueva mascota para poder continuar con la historia clínica.
         </p>
       ) : null}
-      {!initial?.cerrada ? (
-        <div className="rounded-xl border border-stone-200 bg-stone-50/80 p-3 space-y-2 sm:col-span-2">
-          <Field label="Veterinario que firma (para finalizar)" id="hc-firma-vet-form">
-            <select
-              id="hc-firma-vet-form"
-              className={fieldClass}
-              value={firmaVetId}
-              onChange={(e) => {
-                const next = e.target.value;
-                setFirmaVetId(next);
-                if (next) setForm((f) => ({ ...f, veterinario_id: next }));
-              }}
-            >
-              <option value="">Seleccionar veterinario…</option>
-              {(vets || []).map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.nombre}
-                  {v.matricula ? ` · Mat. ${v.matricula}` : ""}
-                  {!v.firma_digital ? " (sin firma)" : ""}
-                </option>
-              ))}
-            </select>
-          </Field>
-          {firmaVetId && !(vets || []).find((v) => v.id === firmaVetId)?.firma_digital ? (
-            <p className="text-xs text-amber-800">
-              Ese veterinario no tiene firma digital. Cargala en Configuración → Veterinarios.
-            </p>
-          ) : (
-            <p className="text-xs text-stone-500">
-              Podés guardar borrador y firmar después, o finalizar ahora (guarda + firma).
-            </p>
-          )}
-        </div>
-      ) : (
+      {initial?.cerrada ? (
         <p className="text-xs text-stone-500">
-          Consulta firmada: los cambios se guardan y podés regenerar receta o pedido desde el
+          Historia firmada: los cambios se guardan y podés regenerar receta o pedido desde el
           detalle.
         </p>
-      )}
+      ) : null}
       <div className="flex flex-wrap gap-2">
         <button
           type="submit"
@@ -1038,7 +1000,11 @@ export function ConsultaForm({
             type="submit"
             data-action="finalizar"
             disabled={
-              saving || showNuevaMascota || showNuevoCliente || !form.paciente_id || !firmaVetId
+              saving ||
+              showNuevaMascota ||
+              showNuevoCliente ||
+              !form.paciente_id ||
+              !form.veterinario_id
             }
             className={primaryBtnClass}
             onClick={() => setFinalizando(true)}
@@ -1064,6 +1030,7 @@ export function DetalleConsulta({
   autoOpenDoc = null,
   onAutoOpenDocConsumed,
   startEditing = false,
+  onOpenPaciente,
 }) {
   const [consulta, setConsulta] = useState(null);
   const [paciente, setPaciente] = useState(null);
@@ -1077,23 +1044,8 @@ export function DetalleConsulta({
   const [fichaMsg, setFichaMsg] = useState("");
   const [fichaErr, setFichaErr] = useState("");
   const [busyFicha, setBusyFicha] = useState(false);
-  const [openAdd, setOpenAdd] = useState(null); // vacuna | desparasitacion | archivo | medicacion
-  const [vacunaForm, setVacunaForm] = useState({ nombre: "", fecha: "" });
-  const [despForm, setDespForm] = useState({
-    tipo: "interna",
-    producto: "",
-    fecha: "",
-    proxima_fecha: "",
-  });
+  const [openAdd, setOpenAdd] = useState(null); // archivo
   const [archivoForm, setArchivoForm] = useState({ tipo: "estudio", files: [] });
-  const [medForm, setMedForm] = useState({
-    titulo: "",
-    detalle: "",
-    fecha_inicio: new Date().toISOString().slice(0, 10),
-    fecha_fin: "",
-    de_por_vida: false,
-    horarios: [""],
-  });
   const [archivosConsulta, setArchivosConsulta] = useState([]);
   const [recetaOpen, setRecetaOpen] = useState(false);
   /** "" | "abrir" | "guardar" | "descargar" */
@@ -1241,11 +1193,6 @@ export function DetalleConsulta({
         } else {
           setClienteTutor(pac.clinica_clientes || null);
         }
-        const catalogo = vacunasParaEspecie(pac.especie);
-        setVacunaForm((f) => ({
-          nombre: f.nombre && catalogo.includes(f.nombre) ? f.nombre : catalogo[0] || "",
-          fecha: f.fecha || new Date().toISOString().slice(0, 10),
-        }));
         await loadArchivosConsulta(pac.id, c.id);
       } else {
         setPaciente(null);
@@ -1519,7 +1466,7 @@ export function DetalleConsulta({
           if (docs.length) enqueueDocs(docs);
           else if (meta?.finalizada) {
             setFichaMsg(
-              "Consulta firmada. Podés generar la receta o el pedido de estudio abajo.",
+              "Historia clínica firmada. Podés generar la receta o el pedido de estudio abajo.",
             );
           }
         }}
@@ -1648,7 +1595,7 @@ export function DetalleConsulta({
         ) : null}
         {propia && consulta.cerrada ? (
           <p className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600">
-            Consulta firmada. Podés seguir editándola; la firma queda registrada.
+            Historia clínica firmada. Podés seguir editándola; la firma queda registrada.
           </p>
         ) : null}
         {!propia ? (
@@ -1673,11 +1620,9 @@ export function DetalleConsulta({
         {/* Parámetros */}
         <section className="space-y-3">
           <h3 className="text-base font-semibold text-slate-900">Parámetros</h3>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-2">
             <HcParam label="Temperatura" value={tempLabel} />
             <HcParam label="Peso" value={pesoParam} />
-            <HcParam label="Mucosas" value={consulta.mucosas} />
-            <HcParam label="TLLC" value={consulta.tllc} />
           </div>
         </section>
 
@@ -1724,197 +1669,31 @@ export function DetalleConsulta({
           </div>
         </section>
 
-        {/* Acciones rápidas ficha */}
+        {/* Acciones de esta historia */}
         {paciente && propia ? (
           <section className="space-y-3">
             <div className="flex flex-wrap gap-2">
-              {[
-                { key: "vacuna", label: "Vacuna" },
-                { key: "desparasitacion", label: "Desparasitación" },
-                { key: "archivo", label: "Archivo" },
-                { key: "medicacion", label: "Medicación" },
-              ].map((btn) => (
+              <button
+                type="button"
+                className={`${v3SecondaryBtn} ${
+                  openAdd === "archivo" ? "border-[#f37021] text-[#f37021]" : ""
+                }`}
+                onClick={() => setOpenAdd((v) => (v === "archivo" ? null : "archivo"))}
+              >
+                Archivo <span aria-hidden>+</span>
+              </button>
+              {typeof onOpenPaciente === "function" ? (
                 <button
-                  key={btn.key}
                   type="button"
-                  className={`${v3SecondaryBtn} ${
-                    openAdd === btn.key ? "border-[#f37021] text-[#f37021]" : ""
-                  }`}
-                  onClick={() =>
-                    setOpenAdd((v) => (v === btn.key ? null : btn.key))
-                  }
+                  className={v3SecondaryBtn}
+                  onClick={() => onOpenPaciente(paciente.id)}
                 >
-                  {btn.label} <span aria-hidden>+</span>
+                  Ir a ficha
                 </button>
-              ))}
+              ) : null}
             </div>
             {fichaMsg ? <p className="text-sm text-emerald-700">{fichaMsg}</p> : null}
             {fichaErr ? <p className="text-sm text-red-700">{fichaErr}</p> : null}
-
-            {openAdd === "vacuna" ? (
-              <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-                <form
-                  className="space-y-2"
-                  onSubmit={async (e) => {
-                    e.preventDefault();
-                    if (!(await confirmGuardar(`la vacuna “${vacunaForm.nombre.trim()}”`))) {
-                      return;
-                    }
-                    setBusyFicha(true);
-                    setFichaMsg("");
-                    setFichaErr("");
-                    try {
-                      const fecha =
-                        vacunaForm.fecha || new Date().toISOString().slice(0, 10);
-                      await crearVacuna(clinicaId, {
-                        paciente_id: paciente.id,
-                        nombre: vacunaForm.nombre,
-                        fecha,
-                        proxima_fecha: proximaFechaDesdeAplicacion(fecha),
-                        veterinario_id: consulta.veterinario_id || null,
-                      });
-                      setFichaMsg("Vacuna cargada en la ficha del paciente.");
-                      setOpenAdd(null);
-                      setVacunaForm({
-                        nombre: vacunasParaEspecie(paciente.especie)[0] || "",
-                        fecha: new Date().toISOString().slice(0, 10),
-                      });
-                    } catch (err) {
-                      setFichaErr(
-                        err instanceof Error ? err.message : "No se pudo cargar la vacuna.",
-                      );
-                    } finally {
-                      setBusyFicha(false);
-                    }
-                  }}
-                >
-                  <select
-                    required
-                    className={fieldClass}
-                    value={vacunaForm.nombre}
-                    onChange={(e) =>
-                      setVacunaForm((f) => ({ ...f, nombre: e.target.value }))
-                    }
-                  >
-                    {vacunasParaEspecie(paciente.especie).map((n) => (
-                      <option key={n} value={n}>
-                        {n}
-                      </option>
-                    ))}
-                  </select>
-                  <label className="block text-xs text-slate-500">
-                    Fecha de colocación
-                    <input
-                      type="date"
-                      required
-                      className={`${fieldClass} mt-1`}
-                      value={vacunaForm.fecha}
-                      onChange={(e) =>
-                        setVacunaForm((f) => ({ ...f, fecha: e.target.value }))
-                      }
-                    />
-                  </label>
-                  <button type="submit" className={v3PrimaryBtn} disabled={busyFicha}>
-                    Guardar vacuna
-                  </button>
-                </form>
-              </div>
-            ) : null}
-
-            {openAdd === "desparasitacion" ? (
-              <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-                <form
-                  className="space-y-2"
-                  onSubmit={async (e) => {
-                    e.preventDefault();
-                    if (
-                      !(await confirmGuardar(
-                        `la desparasitación “${despForm.producto.trim()}”`,
-                      ))
-                    ) {
-                      return;
-                    }
-                    setBusyFicha(true);
-                    setFichaMsg("");
-                    setFichaErr("");
-                    try {
-                      await crearDesparasitacion(clinicaId, {
-                        paciente_id: paciente.id,
-                        ...despForm,
-                      });
-                      setDespForm({
-                        tipo: "interna",
-                        producto: "",
-                        fecha: "",
-                        proxima_fecha: "",
-                      });
-                      setFichaMsg("Desparasitación cargada en la ficha del paciente.");
-                      setOpenAdd(null);
-                    } catch (err) {
-                      setFichaErr(
-                        err instanceof Error
-                          ? err.message
-                          : "No se pudo cargar la desparasitación.",
-                      );
-                    } finally {
-                      setBusyFicha(false);
-                    }
-                  }}
-                >
-                  <label className="block text-xs text-slate-500">
-                    Tipo
-                    <select
-                      required
-                      className={`${fieldClass} mt-1`}
-                      value={despForm.tipo}
-                      onChange={(e) =>
-                        setDespForm((v) => ({ ...v, tipo: e.target.value }))
-                      }
-                    >
-                      {DESPARASITACION_TIPOS.map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <input
-                    required
-                    placeholder="Producto"
-                    className={fieldClass}
-                    value={despForm.producto}
-                    onChange={(e) =>
-                      setDespForm((v) => ({ ...v, producto: e.target.value }))
-                    }
-                  />
-                  <label className="block text-xs text-slate-500">
-                    Fecha de aplicación
-                    <input
-                      type="date"
-                      className={`${fieldClass} mt-1`}
-                      value={despForm.fecha}
-                      onChange={(e) =>
-                        setDespForm((v) => ({ ...v, fecha: e.target.value }))
-                      }
-                    />
-                  </label>
-                  <label className="block text-xs text-slate-500">
-                    Fecha de próxima dosis
-                    <input
-                      type="date"
-                      className={`${fieldClass} mt-1`}
-                      value={despForm.proxima_fecha}
-                      onChange={(e) =>
-                        setDespForm((v) => ({ ...v, proxima_fecha: e.target.value }))
-                      }
-                    />
-                  </label>
-                  <button type="submit" className={v3PrimaryBtn} disabled={busyFicha}>
-                    Guardar desparasitación
-                  </button>
-                </form>
-              </div>
-            ) : null}
 
             {openAdd === "archivo" ? (
               <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -1947,8 +1726,8 @@ export function DetalleConsulta({
                       await loadArchivosConsulta(paciente.id, consulta.id);
                       setFichaMsg(
                         files.length === 1
-                          ? "Archivo cargado en la ficha del paciente."
-                          : `${files.length} archivos cargados en la ficha del paciente.`,
+                          ? "Archivo adjunto a esta historia clínica."
+                          : `${files.length} archivos adjuntos a esta historia clínica.`,
                       );
                       setOpenAdd(null);
                     } catch (err) {
@@ -2000,97 +1779,6 @@ export function DetalleConsulta({
                   ) : null}
                   <button type="submit" className={v3PrimaryBtn} disabled={busyFicha}>
                     {archivoForm.files?.length > 1 ? "Adjuntar archivos" : "Adjuntar"}
-                  </button>
-                </form>
-              </div>
-            ) : null}
-
-            {openAdd === "medicacion" ? (
-              <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-                <form
-                  className="space-y-2"
-                  onSubmit={async (e) => {
-                    e.preventDefault();
-                    if (!(await confirmGuardar(`la medicación “${medForm.titulo.trim()}”`))) {
-                      return;
-                    }
-                    setBusyFicha(true);
-                    setFichaMsg("");
-                    setFichaErr("");
-                    try {
-                      await crearTratamiento(clinicaId, {
-                        paciente_id: paciente.id,
-                        titulo: medForm.titulo,
-                        detalle: medForm.detalle,
-                        fecha_inicio: medForm.fecha_inicio,
-                        fecha_fin: medForm.fecha_fin,
-                        de_por_vida: medForm.de_por_vida,
-                        horarios: normalizeHorarios(medForm.horarios),
-                      });
-                      setMedForm({
-                        titulo: "",
-                        detalle: "",
-                        fecha_inicio: new Date().toISOString().slice(0, 10),
-                        fecha_fin: "",
-                        de_por_vida: false,
-                        horarios: [""],
-                      });
-                      setFichaMsg("Medicación cargada en la ficha del paciente.");
-                      setOpenAdd(null);
-                    } catch (err) {
-                      setFichaErr(
-                        err instanceof Error ? err.message : "No se pudo cargar la medicación.",
-                      );
-                    } finally {
-                      setBusyFicha(false);
-                    }
-                  }}
-                >
-                  <input
-                    required
-                    placeholder="Nombre del medicamento"
-                    className={fieldClass}
-                    value={medForm.titulo}
-                    onChange={(e) => setMedForm((v) => ({ ...v, titulo: e.target.value }))}
-                  />
-                  <input
-                    placeholder="Detalle / dosis"
-                    className={fieldClass}
-                    value={medForm.detalle}
-                    onChange={(e) => setMedForm((v) => ({ ...v, detalle: e.target.value }))}
-                  />
-                  <label className="block text-xs text-slate-500">
-                    Inicio
-                    <input
-                      type="date"
-                      required
-                      className={`${fieldClass} mt-1`}
-                      value={medForm.fecha_inicio}
-                      onChange={(e) =>
-                        setMedForm((v) => ({ ...v, fecha_inicio: e.target.value }))
-                      }
-                    />
-                  </label>
-                  <MedicacionExtrasFields
-                    fieldClass={fieldClass}
-                    horarios={medForm.horarios}
-                    onHorariosChange={(horarios) => setMedForm((v) => ({ ...v, horarios }))}
-                    dePorVida={medForm.de_por_vida}
-                    onDePorVidaChange={(de_por_vida) =>
-                      setMedForm((v) => ({
-                        ...v,
-                        de_por_vida,
-                        fecha_fin: de_por_vida ? "" : v.fecha_fin,
-                      }))
-                    }
-                    fechaFin={medForm.fecha_fin}
-                    onFechaFinChange={(fecha_fin) =>
-                      setMedForm((v) => ({ ...v, fecha_fin }))
-                    }
-                    fechaFinLabel="Fecha de finalización"
-                  />
-                  <button type="submit" className={v3PrimaryBtn} disabled={busyFicha}>
-                    Guardar medicación
                   </button>
                 </form>
               </div>

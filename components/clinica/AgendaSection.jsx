@@ -35,16 +35,19 @@ import {
   listarVeterinarios,
   startOfDayISO,
 } from "@/lib/chapitas/clinicaOps";
-import { fechaHoraLocalDesdeValor } from "@/lib/chapitas/agendaSlots";
+import {
+  fechaHoraLocalDesdeValor,
+  generarSlotsDeHorario,
+  horariosAperturaClinica,
+  horariosDeVeterinario,
+  slotsVeterinarioEnClinica,
+} from "@/lib/chapitas/agendaSlots";
 import {
   filtrarVeterinariosPorServicio,
   listarHorarios,
   listarServiciosActivos,
 } from "@/lib/chapitas/clinicas";
-import {
-  horariosDeVeterinario,
-  listarSlotsSegunDisponibilidad,
-} from "@/lib/chapitas/tutorPortal";
+import { listarSlotsSegunDisponibilidad } from "@/lib/chapitas/tutorPortal";
 import { confirmAccion, confirmGuardar } from "@/lib/confirmAction";
 
 const SLOT_MINUTES = 30;
@@ -78,10 +81,6 @@ function parseMinutes(value) {
   return h * 60 + (m || 0);
 }
 
-function minutesToLabel(mins) {
-  return `${pad2(Math.floor(mins / 60))}:${pad2(mins % 60)}`;
-}
-
 function citaTimeLabel(cita) {
   if (!cita?.inicio) return null;
   const d = new Date(cita.inicio);
@@ -93,21 +92,24 @@ function citaDateKey(cita) {
   return toDateKey(new Date(cita.inicio));
 }
 
-function buildTimeAxis(horarios) {
-  let min = 8 * 60;
-  let max = 20 * 60;
-  for (const h of horarios || []) {
-    if (h.activo === false) continue;
-    min = Math.min(min, parseMinutes(h.hora_inicio));
-    max = Math.max(max, parseMinutes(h.hora_fin));
+/** Horarios que definen la grilla: apertura del local, o agenda del vet / todos. */
+function horariosParaCalendario(horarios, vetId) {
+  const all = horarios || [];
+  const apertura = horariosAperturaClinica(all);
+  if (!vetId) {
+    if (apertura.length) return apertura;
+    return all.filter((h) => h.activo !== false);
   }
-  if (!Number.isFinite(min) || !Number.isFinite(max) || max <= min) {
-    min = 8 * 60;
-    max = 20 * 60;
+  return horariosDeVeterinario(all, vetId);
+}
+
+function slotsDelDiaEnCalendario(horarios, day, vetId) {
+  const fechaISO = toDateKey(day);
+  if (vetId) {
+    return slotsVeterinarioEnClinica(horarios, fechaISO, vetId, SLOT_MINUTES);
   }
-  const rows = [];
-  for (let t = min; t < max; t += SLOT_MINUTES) rows.push(minutesToLabel(t));
-  return rows;
+  const base = horariosParaCalendario(horarios, "");
+  return generarSlotsDeHorario(base, fechaISO, SLOT_MINUTES);
 }
 
 function slotTone(estado) {
@@ -217,13 +219,35 @@ function esWalkIn(cita) {
   return cita?.estado === "lista_espera";
 }
 
+function minutosEsperaWalkIn(cita) {
+  if (!cita?.creado_en) return null;
+  const start = new Date(cita.creado_en).getTime();
+  if (Number.isNaN(start)) return null;
+  return Math.max(0, Math.floor((Date.now() - start) / 60000));
+}
+
 function llegadaWalkInLabel(cita) {
   if (!cita?.creado_en) return "";
   try {
-    return `Llegó ${formatDateTime(cita.creado_en)}`;
+    const mins = minutosEsperaWalkIn(cita);
+    const base = `Llegó: ${formatDateTime(cita.creado_en)}`;
+    return mins == null ? base : `${base} · Espera: ${mins} min`;
   } catch {
     return "";
   }
+}
+
+function IconGrip({ className = "size-4" }) {
+  return (
+    <svg viewBox="0 0 16 16" className={className} fill="currentColor" aria-hidden>
+      <circle cx="5" cy="3.5" r="1.1" />
+      <circle cx="11" cy="3.5" r="1.1" />
+      <circle cx="5" cy="8" r="1.1" />
+      <circle cx="11" cy="8" r="1.1" />
+      <circle cx="5" cy="12.5" r="1.1" />
+      <circle cx="11" cy="12.5" r="1.1" />
+    </svg>
+  );
 }
 
 function citaDurationMs(cita) {
@@ -276,28 +300,50 @@ export default function AgendaSection({
   const [dropTargetKey, setDropTargetKey] = useState(null);
   const [reprogramandoDrop, setReprogramandoDrop] = useState(false);
   const dragMovedRef = useRef(false);
+  const agendaScrollRef = useRef(null);
+  const dragAutoScrollRafRef = useRef(null);
+  const dragPointerRef = useRef({ x: 0, y: 0 });
 
-  const days = useMemo(() => weekDaysFrom(weekStart), [weekStart]);
+  const weekDays = useMemo(() => weekDaysFrom(weekStart), [weekStart]);
   const weekLabel = useMemo(() => {
-    const from = days[0];
-    const to = days[6];
+    const from = weekDays[0];
+    const to = weekDays[6];
     const ddmm = (d) => formatDate(d).slice(0, 5);
     return `${ddmm(from)} – ${ddmm(to)}`;
-  }, [days]);
+  }, [weekDays]);
 
-  const horariosFiltrados = useMemo(() => {
-    if (!vetId) {
-      const propios = (horarios || []).filter((h) => h.veterinario_id);
-      if (propios.length) return propios;
-      return (horarios || []).filter((h) => !h.veterinario_id);
+  const horariosCalendario = useMemo(
+    () => horariosParaCalendario(horarios, vetId),
+    [horarios, vetId],
+  );
+
+  /** Solo columnas de días en los que hay atención según horarios. */
+  const days = useMemo(() => {
+    const diasAbiertos = new Set(
+      (horariosCalendario || []).map((h) => Number(h.dia_semana)),
+    );
+    if (!diasAbiertos.size) return [];
+    return weekDays.filter((d) => diasAbiertos.has(d.getDay()));
+  }, [weekDays, horariosCalendario]);
+
+  const slotsByDayKey = useMemo(() => {
+    const map = new Map();
+    for (const day of days) {
+      map.set(toDateKey(day), new Set(slotsDelDiaEnCalendario(horarios, day, vetId)));
     }
-    return horariosDeVeterinario(horarios, vetId);
-  }, [horarios, vetId]);
+    return map;
+  }, [days, horarios, vetId]);
 
-  const timeAxis = useMemo(() => buildTimeAxis(horariosFiltrados.length ? horariosFiltrados : horarios), [
-    horarios,
-    horariosFiltrados,
-  ]);
+  /** Filas = unión de franjas reales (respeta cortes / almuerzo). */
+  const timeAxis = useMemo(() => {
+    const all = new Set();
+    for (const set of slotsByDayKey.values()) {
+      for (const t of set) all.add(t);
+    }
+    return [...all].sort();
+  }, [slotsByDayKey]);
+
+  const sinHorariosConfigurados = !(horarios || []).some((h) => h.activo !== false);
 
   const todayKey = toDateKey(new Date());
 
@@ -352,6 +398,13 @@ export default function AgendaSection({
       ),
     [espera, busquedaTurno],
   );
+
+  const atendidosHoy = useMemo(() => {
+    const hoy = toDateKey(new Date());
+    return (citas || []).filter(
+      (c) => c.estado === "finalizada" && citaDateKey(c) === hoy,
+    ).length;
+  }, [citas]);
 
   async function reload(currentWeekStart = weekStart, currentVet = vetId) {
     setLoading(true);
@@ -695,6 +748,7 @@ export default function AgendaSection({
       return;
     }
     dragMovedRef.current = false;
+    dragPointerRef.current = { x: event.clientX, y: event.clientY };
     setDraggingCitaId(cita.id);
     event.dataTransfer.effectAllowed = "move";
     try {
@@ -710,12 +764,89 @@ export default function AgendaSection({
   }
 
   function onCitaDragEnd() {
+    if (dragAutoScrollRafRef.current) {
+      cancelAnimationFrame(dragAutoScrollRafRef.current);
+      dragAutoScrollRafRef.current = null;
+    }
     setDraggingCitaId(null);
     setDropTargetKey(null);
   }
 
-  function onSlotDragOver(event, cellKey) {
+  /** Mientras se arrastra, desplaza la página / contenedores cerca del borde. */
+  useEffect(() => {
     if (!draggingCitaId) return;
+
+    const EDGE = 80;
+    const MAX_STEP = 28;
+
+    function scrollablesNearAgenda() {
+      const list = [];
+      let node = agendaScrollRef.current;
+      while (node && node !== document.body) {
+        const style = window.getComputedStyle(node);
+        const oy = style.overflowY;
+        if (
+          (oy === "auto" || oy === "scroll" || oy === "overlay") &&
+          node.scrollHeight > node.clientHeight + 1
+        ) {
+          list.push(node);
+        }
+        node = node.parentElement;
+      }
+      return list;
+    }
+
+    function applyScroll(dy) {
+      if (!dy) return;
+      for (const el of scrollablesNearAgenda()) el.scrollTop += dy;
+      window.scrollBy(0, dy);
+    }
+
+    function tick() {
+      dragAutoScrollRafRef.current = null;
+      const y = dragPointerRef.current.y;
+      const vh = window.innerHeight;
+      let dy = 0;
+      if (y < EDGE) {
+        dy = -MAX_STEP * Math.min(1, (EDGE - y) / EDGE);
+      } else if (y > vh - EDGE) {
+        dy = MAX_STEP * Math.min(1, (y - (vh - EDGE)) / EDGE);
+      }
+      if (dy) {
+        applyScroll(dy);
+        dragAutoScrollRafRef.current = requestAnimationFrame(tick);
+      }
+    }
+
+    function onDocDragOver(event) {
+      dragPointerRef.current = { x: event.clientX, y: event.clientY };
+      dragMovedRef.current = true;
+      if (!dragAutoScrollRafRef.current) {
+        dragAutoScrollRafRef.current = requestAnimationFrame(tick);
+      }
+    }
+
+    document.addEventListener("dragover", onDocDragOver);
+    return () => {
+      document.removeEventListener("dragover", onDocDragOver);
+      if (dragAutoScrollRafRef.current) {
+        cancelAnimationFrame(dragAutoScrollRafRef.current);
+        dragAutoScrollRafRef.current = null;
+      }
+    };
+  }, [draggingCitaId]);
+
+  function slotEstaAbierto(day, timeLabel) {
+    if (!day || !timeLabel) return false;
+    return Boolean(slotsByDayKey.get(toDateKey(day))?.has(timeLabel));
+  }
+
+  function onSlotDragOver(event, cellKey, day, timeLabel) {
+    if (!draggingCitaId) return;
+    if (!slotEstaAbierto(day, timeLabel)) {
+      event.dataTransfer.dropEffect = "none";
+      return;
+    }
     event.preventDefault();
     event.dataTransfer.dropEffect = "move";
     if (dropTargetKey !== cellKey) setDropTargetKey(cellKey);
@@ -760,7 +891,7 @@ export default function AgendaSection({
 
     const nuevoEstado = estadoAlReprogramar(cita.estado);
     const confirmMsg = walkIn
-      ? `asignar horario a “${nombre}” (walk-in) a las ${formatDateTime(start.toISOString())}`
+      ? `asignar horario a “${nombre}” (lista de espera) a las ${formatDateTime(start.toISOString())}`
       : `la reprogramación de “${nombre}” a ${formatDateTime(start.toISOString())}`;
     if (!(await confirmGuardar(confirmMsg))) {
       return;
@@ -782,7 +913,7 @@ export default function AgendaSection({
       setSelectedCita(null);
       setMessage(
         walkIn
-          ? `Walk-in de ${nombre} asignado a ${formatDateTime(start.toISOString())}.`
+          ? `“${nombre}” (lista de espera) asignado a ${formatDateTime(start.toISOString())}.`
           : `Turno de ${nombre} reprogramado a ${formatDateTime(start.toISOString())}.`,
       );
       await reload();
@@ -791,7 +922,7 @@ export default function AgendaSection({
         err instanceof Error
           ? err.message
           : walkIn
-            ? "No se pudo asignar el horario al walk-in."
+            ? "No se pudo asignar el horario en lista de espera."
             : "No se pudo reprogramar el turno.",
       );
     } finally {
@@ -831,6 +962,7 @@ export default function AgendaSection({
     const cita = findCitaById(raw) || findCitaById(draggingCitaId);
     setDropTargetKey(null);
     setDraggingCitaId(null);
+    if (!slotEstaAbierto(day, timeLabel)) return;
     if (!cita || !citaEsArrastrable(cita.estado)) return;
     dragMovedRef.current = true;
     await reprogramarPorDrop(cita, day, timeLabel);
@@ -882,7 +1014,6 @@ export default function AgendaSection({
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="min-w-0 shrink-0">
             <h2 className="text-2xl font-semibold tracking-tight text-slate-900">Turnos</h2>
-            <p className="mt-1 text-sm text-slate-500">Calendario semanal de turnos</p>
           </div>
 
           <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2">
@@ -899,7 +1030,7 @@ export default function AgendaSection({
                   : "bg-slate-100 text-slate-600 hover:bg-slate-200/80"
               }`}
             >
-              Todos
+              Todos los vets
             </button>
             {vets.map((v) => (
               <button
@@ -1105,33 +1236,21 @@ export default function AgendaSection({
                   </span>
                 </button>
                 <div className="flex flex-wrap items-center gap-2">
+                  {cita.veterinario_id ? (
+                    <button
+                      type="button"
+                      className="rounded-lg bg-orange-500 px-3 py-1 text-xs font-medium text-white"
+                      onClick={() => onConfirmarCita(cita)}
+                    >
+                      Confirmar
+                    </button>
+                  ) : null}
                   <button
                     type="button"
-                    className="rounded-lg bg-orange-500 px-3 py-1 text-xs font-medium text-white"
-                    onClick={() => {
-                      if (!cita.veterinario_id) {
-                        selectCita(cita);
-                        setError("Elegí el veterinario abajo y confirmá el turno.");
-                        return;
-                      }
-                      onConfirmarCita(cita);
-                    }}
+                    className="rounded-lg border border-stone-300 bg-white px-3 py-1 text-xs font-medium text-stone-700"
+                    onClick={() => selectCita(cita)}
                   >
-                    {cita.veterinario_id ? "Confirmar" : "Asignar vet"}
-                  </button>
-                  <button
-                    type="button"
-                    className="rounded-lg border border-aguara-orange/40 bg-white px-3 py-1 text-xs font-medium text-aguara-orange"
-                    onClick={() => openReprogramar(cita)}
-                  >
-                    Reprogramar
-                  </button>
-                  <button
-                    type="button"
-                    className="rounded-lg border border-stone-300 bg-white px-3 py-1 text-xs text-stone-600"
-                    onClick={() => onEstado(cita.id, "cancelada")}
-                  >
-                    Cancelar
+                    Ver
                   </button>
                 </div>
               </li>
@@ -1139,11 +1258,6 @@ export default function AgendaSection({
           </ul>
         </div>
       ) : null}
-
-      <p className="text-sm text-stone-500">
-        Tocá un turno o un walk-in para ver el detalle. Arrastrá walk-ins al calendario para
-        asignar horario.
-      </p>
 
       <V3Modal
         open={Boolean(selectedCita) && !showForm}
@@ -1156,7 +1270,7 @@ export default function AgendaSection({
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
                 <p className="text-xs font-medium uppercase tracking-wide text-aguara-orange">
-                  {esWalkIn(selectedCita) ? "Walk-in" : "Turno seleccionado"}
+                  {esWalkIn(selectedCita) ? "Lista de espera" : "Turno seleccionado"}
                 </p>
                 <p className="mt-1 text-lg font-semibold text-aguara-ink">
                   {selectedCita.clinica_pacientes?.nombre || "Sin paciente"} ·{" "}
@@ -1242,12 +1356,6 @@ export default function AgendaSection({
                   </p>
                 ) : null}
               </div>
-            ) : null}
-
-            {esWalkIn(selectedCita) ? (
-              <p className="text-sm text-violet-800">
-                Paciente en walk-in. Asigná un horario o arrastralo a un hueco del calendario.
-              </p>
             ) : null}
 
             {selectedCita.inicio &&
@@ -1372,9 +1480,9 @@ export default function AgendaSection({
         size="xl"
         title={
           editing?.estado === "lista_espera" && !editing?.id
-            ? "Nuevo walk-in"
+            ? "Agregar a lista de espera"
             : editing?.id && (editing?.estado === "en_espera" || esWalkIn(editing))
-              ? "Asignar horario (walk-in)"
+              ? "Asignar horario (lista de espera)"
               : editing?.id
                 ? "Reprogramar turno"
                 : "Nuevo turno"
@@ -1394,6 +1502,8 @@ export default function AgendaSection({
           servicios={servicios}
           citaId={editing?.id || null}
           omitirPendiente={!editing?.id}
+          hideTitle
+          simplificarHorario={Boolean(editing?.id)}
           initial={
             editing?.id
               ? editing
@@ -1411,10 +1521,10 @@ export default function AgendaSection({
             setMessage(
               wasEdit
                 ? estadoAlGuardar === "en_espera"
-                  ? "Horario asignado al walk-in."
+                  ? "Horario asignado desde lista de espera."
                   : "Turno reprogramado."
                 : estadoAlGuardar === "lista_espera"
-                  ? "Walk-in agregado."
+                  ? "Agregado a lista de espera."
                   : "Turno creado.",
             );
             await reload();
@@ -1429,132 +1539,42 @@ export default function AgendaSection({
       ) : null}
       {message ? <p className="text-sm text-emerald-700">{message}</p> : null}
 
-      {/* Franja walk-in: sin horario fijo; se arrastra a un hueco del calendario. */}
-      <div className="overflow-hidden rounded-2xl border border-violet-200 bg-gradient-to-b from-violet-50 to-white">
-        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-violet-100 px-4 py-3 sm:px-5">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-sm font-semibold text-violet-950">Walk-in</h3>
-              {walkIns.length > 0 ? (
-                <span className="rounded-full bg-violet-600 px-2 py-0.5 text-[11px] font-semibold text-white">
-                  {walkIns.length}
-                </span>
-              ) : null}
-            </div>
-            <p className="mt-0.5 text-xs text-violet-800/80">
-              Pacientes que llegaron sin turno. Arrastrá al calendario para asignar horario.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={openNuevoWalkIn}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-violet-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-violet-700"
-          >
-            <IconPlus className="size-3.5" />
-            Agregar walk-in
-          </button>
-        </div>
-        {walkIns.length === 0 ? (
-          <p className="px-4 py-4 text-sm text-violet-800/60 sm:px-5">
-            Nadie en walk-in por ahora.
-          </p>
-        ) : (
-          <ul className="flex flex-wrap gap-2 px-4 py-3 sm:px-5">
-            {walkIns.map((cita) => {
-              const mascota = cita.clinica_pacientes?.nombre || "Sin paciente";
-              const tutor = cita.clinica_clientes?.nombre_completo || "";
-              const llegada = llegadaWalkInLabel(cita);
-              const dragging = String(draggingCitaId) === String(cita.id);
-              return (
-                <li key={cita.id}>
-                  <div
-                    draggable={!reprogramandoDrop}
-                    onDragStart={(e) => onCitaDragStart(e, cita)}
-                    onDrag={onCitaDrag}
-                    onDragEnd={onCitaDragEnd}
-                    className={`group flex max-w-xs cursor-grab items-stretch overflow-hidden rounded-xl border border-violet-200 bg-white shadow-sm transition active:cursor-grabbing ${
-                      dragging ? "opacity-50 ring-2 ring-violet-400" : "hover:border-violet-400"
-                    }`}
-                    title="Arrastrá a un horario del calendario"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => selectCita(cita)}
-                      className="min-w-0 flex-1 px-3 py-2 text-left"
-                    >
-                      <p className="truncate text-sm font-semibold text-violet-950">
-                        {mascota}
-                        {tutor ? (
-                          <span className="font-normal text-violet-800/70"> · {tutor}</span>
-                        ) : null}
-                      </p>
-                      <p className="mt-0.5 truncate text-[11px] text-violet-700/70">
-                        {cita.motivo || llegada || "Sin motivo"}
-                      </p>
-                    </button>
-                    <div className="flex flex-col border-l border-violet-100">
-                      <button
-                        type="button"
-                        className="px-2.5 py-1.5 text-[11px] font-semibold text-violet-700 hover:bg-violet-50"
-                        onClick={() => openAsignarWalkIn(cita)}
-                      >
-                        Asignar
-                      </button>
-                      <button
-                        type="button"
-                        className="border-t border-violet-100 px-2.5 py-1.5 text-[11px] text-stone-500 hover:bg-stone-50"
-                        onClick={() => onEstado(cita.id, "cancelada")}
-                      >
-                        Quitar
-                      </button>
-                    </div>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-        {enSala.length > 0 ? (
-          <div className="border-t border-violet-100 px-4 py-2.5 sm:px-5">
-            <p className="text-[11px] font-medium uppercase tracking-wide text-violet-700/70">
-              En sala ({enSala.length})
-            </p>
-            <ul className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1">
-              {enSala.map((cita) => (
-                <li key={cita.id}>
-                  <button
-                    type="button"
-                    onClick={() => selectCita(cita)}
-                    className="text-xs text-violet-900 underline-offset-2 hover:underline"
-                  >
-                    {cita.clinica_pacientes?.nombre || "Paciente"}
-                    {cita.inicio ? (
-                      <span className="text-violet-700/60">
-                        {" "}
-                        · {formatDateTime(cita.inicio).slice(-5)}
-                      </span>
-                    ) : null}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
-      </div>
+      <p className="text-sm text-stone-600">
+        Toca un turno o a alguien de la lista de espera para ver el detalle. Arrastrá de la
+        lista al calendario para asignar horario.
+      </p>
 
-      <div className="overflow-hidden rounded-2xl border border-stone-200 bg-white">
+      <div className="flex flex-col gap-4 xl:flex-row xl:items-start">
+      <div
+        ref={agendaScrollRef}
+        className="min-w-0 flex-1 overflow-hidden rounded-2xl border border-stone-200 bg-white"
+      >
         {loading ? (
           <div className="border-b border-stone-100 px-4 py-2 sm:px-5">
             <p className="text-sm text-stone-500">Cargando…</p>
           </div>
         ) : null}
 
+        {sinHorariosConfigurados ? (
+          <div className="px-4 py-8 text-center sm:px-5">
+            <p className="text-sm text-stone-600">
+              No hay horarios de atención cargados. Configuralos en Configuración → Horarios
+              para ver el calendario.
+            </p>
+          </div>
+        ) : days.length === 0 || timeAxis.length === 0 ? (
+          <div className="px-4 py-8 text-center sm:px-5">
+            <p className="text-sm text-stone-600">
+              Esta semana no hay días de atención con el filtro actual.
+            </p>
+          </div>
+        ) : (
         <div className="w-full overflow-x-auto">
           <div
             className="agenda-week-grid w-full min-w-0"
             style={{
               display: "grid",
-              gridTemplateColumns: "52px repeat(7, minmax(120px, 1fr))",
+              ["--agenda-days"]: days.length,
             }}
           >
             <div className="sticky top-0 z-10 border-b border-stone-200 bg-white" />
@@ -1610,20 +1630,32 @@ export default function AgendaSection({
                     const cellKey = `${dayKey}|${time}`;
                     const cellCitas = citasByDayTime.get(cellKey) || [];
                     const stacked = cellCitas.length > 1;
-                    const isDropTarget = dropTargetKey === cellKey && Boolean(draggingCitaId);
+                    const abierto = slotEstaAbierto(day, time);
+                    const isDropTarget =
+                      abierto && dropTargetKey === cellKey && Boolean(draggingCitaId);
 
                     return (
                       <div
                         key={cellKey}
-                        className={`relative border-l border-stone-200 ${rowBg} ${rowBorder} ${
-                          isDropTarget ? "bg-[#fff4eb] ring-2 ring-inset ring-aguara-orange/50" : ""
+                        className={`relative border-l border-stone-200 ${rowBorder} ${
+                          !abierto
+                            ? "bg-stone-100/80"
+                            : isDropTarget
+                              ? "bg-[#fff4eb] ring-2 ring-inset ring-aguara-orange/50"
+                              : rowBg
                         }`}
                         style={{ height: rowHeight }}
-                        onDragOver={(e) => onSlotDragOver(e, cellKey)}
+                        onDragOver={(e) => onSlotDragOver(e, cellKey, day, time)}
                         onDragLeave={(e) => onSlotDragLeave(e, cellKey)}
                         onDrop={(e) => onSlotDrop(e, day, time)}
                       >
-                        {cellCitas.length > 0
+                        {!abierto && cellCitas.length === 0 ? (
+                          <div
+                            className="absolute inset-0"
+                            title="Fuera del horario de atención"
+                            aria-hidden
+                          />
+                        ) : cellCitas.length > 0
                           ? stacked
                             ? (
                                 <div className="absolute inset-x-1 top-1 z-[2] flex flex-col gap-1">
@@ -1753,7 +1785,7 @@ export default function AgendaSection({
                               <button
                                 type="button"
                                 onClick={() => {
-                                  if (draggingCitaId || reprogramandoDrop) return;
+                                  if (draggingCitaId || reprogramandoDrop || !abierto) return;
                                   openNewAt(day, time);
                                 }}
                                 className="absolute inset-0 bg-transparent hover:bg-slate-50/80"
@@ -1768,6 +1800,7 @@ export default function AgendaSection({
             })}
           </div>
         </div>
+        )}
 
         <div className="flex flex-wrap items-center gap-4 border-t border-stone-200 px-4 py-3 text-xs text-stone-600 sm:px-5">
           <span className="inline-flex items-center gap-1.5">
@@ -1777,12 +1810,149 @@ export default function AgendaSection({
             <span className="size-2.5 rounded-full bg-orange-400" /> Confirmado
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="size-2.5 rounded-full bg-violet-500" /> Walk-in / en sala
-          </span>
-          <span className="inline-flex items-center gap-1.5 text-stone-400">
-            Clic para ver detalle · arrastrá para reprogramar o asignar walk-in
+            <span className="size-2.5 rounded-full bg-violet-500" /> Lista de espera / en sala
           </span>
         </div>
+      </div>
+
+      {/* Panel lista de espera al costado del calendario */}
+      <aside className="flex w-full shrink-0 flex-col overflow-hidden rounded-2xl border border-violet-200 bg-gradient-to-b from-violet-50 to-white xl:w-80 xl:sticky xl:top-4 xl:max-h-[calc(100vh-6rem)]">
+        <div className="border-b border-violet-100 px-4 py-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-2">
+              <h3 className="text-sm font-semibold text-violet-950">Lista de espera</h3>
+              {walkIns.length > 0 ? (
+                <span className="inline-flex size-5 items-center justify-center rounded-full bg-violet-600 text-[11px] font-semibold text-white">
+                  {walkIns.length}
+                </span>
+              ) : null}
+            </div>
+            <button
+              type="button"
+              onClick={openNuevoWalkIn}
+              className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-violet-600 px-2.5 py-1.5 text-[11px] font-semibold text-white shadow-sm transition hover:bg-violet-700"
+            >
+              <IconPlus className="size-3.5" />
+              Agregar
+            </button>
+          </div>
+          <p className="mt-1 text-xs text-violet-800/80">En clínica · sin horario fijo</p>
+          <p className="mt-0.5 text-[11px] text-violet-700/70">
+            Arrastrá al calendario para asignar horario.
+          </p>
+        </div>
+
+        <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
+          {walkIns.length === 0 ? (
+            <p className="px-1 py-6 text-center text-sm text-violet-800/60">
+              Nadie en lista de espera por ahora.
+            </p>
+          ) : (
+            <ul className="space-y-2">
+              {walkIns.map((cita) => {
+                const mascota = cita.clinica_pacientes?.nombre || "Sin paciente";
+                const tutor = cita.clinica_clientes?.nombre_completo || "";
+                const llegada = llegadaWalkInLabel(cita);
+                const dragging = String(draggingCitaId) === String(cita.id);
+                return (
+                  <li key={cita.id}>
+                    <div
+                      draggable={!reprogramandoDrop}
+                      onDragStart={(e) => onCitaDragStart(e, cita)}
+                      onDrag={onCitaDrag}
+                      onDragEnd={onCitaDragEnd}
+                      className={`flex cursor-grab items-start gap-2 rounded-xl border border-violet-200 bg-white p-2.5 shadow-sm transition active:cursor-grabbing ${
+                        dragging
+                          ? "opacity-50 ring-2 ring-violet-400"
+                          : "hover:border-violet-400"
+                      }`}
+                      title="Arrastrá a un horario del calendario"
+                    >
+                      <span className="mt-0.5 shrink-0 text-violet-300" aria-hidden>
+                        <IconGrip className="size-3.5" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <button
+                          type="button"
+                          onClick={() => selectCita(cita)}
+                          className="w-full text-left"
+                        >
+                          <p className="truncate text-sm font-semibold text-violet-950">
+                            {mascota}
+                            {tutor ? (
+                              <span className="font-normal text-violet-800/70">
+                                {" "}
+                                · {tutor}
+                              </span>
+                            ) : null}
+                          </p>
+                          <p className="mt-0.5 text-[11px] leading-snug text-violet-700/70">
+                            {llegada || cita.motivo || "Sin horario asignado"}
+                          </p>
+                          {cita.motivo ? (
+                            <span className="mt-1.5 inline-block rounded-md bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-900">
+                              {cita.motivo}
+                            </span>
+                          ) : null}
+                        </button>
+                        <div className="mt-2 flex items-center gap-3">
+                          <button
+                            type="button"
+                            className="text-[11px] font-semibold text-violet-700 hover:underline"
+                            onClick={() => openAsignarWalkIn(cita)}
+                          >
+                            Asignar
+                          </button>
+                          <button
+                            type="button"
+                            className="text-[11px] text-stone-500 hover:underline"
+                            onClick={() => onEstado(cita.id, "cancelada")}
+                          >
+                            Quitar
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+
+          {enSala.length > 0 ? (
+            <div className="mt-4 border-t border-violet-100 pt-3">
+              <p className="px-1 text-[11px] font-medium uppercase tracking-wide text-violet-700/70">
+                En sala ({enSala.length})
+              </p>
+              <ul className="mt-2 space-y-1.5 px-1">
+                {enSala.map((cita) => (
+                  <li key={cita.id}>
+                    <button
+                      type="button"
+                      onClick={() => selectCita(cita)}
+                      className="text-left text-xs text-violet-900 underline-offset-2 hover:underline"
+                    >
+                      {cita.clinica_pacientes?.nombre || "Paciente"}
+                      {cita.inicio ? (
+                        <span className="text-violet-700/60">
+                          {" "}
+                          · {formatDateTime(cita.inicio).slice(-5)}
+                        </span>
+                      ) : null}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+        </div>
+
+        <div className="border-t border-violet-100 px-4 py-2.5 text-[11px] text-violet-800/80">
+          {walkIns.length} en espera
+          {enSala.length > 0 ? ` · ${enSala.length} en sala` : ""}
+          {` · ${atendidosHoy} atendido${atendidosHoy === 1 ? "" : "s"} hoy`}
+        </div>
+      </aside>
       </div>
     </div>
   );

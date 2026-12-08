@@ -9,7 +9,6 @@ import {
 import { formatDate } from "@/components/clinica/ui";
 import {
   IconCalendar,
-  IconFilter,
   IconList,
   IconPlus,
   IconSearch,
@@ -89,6 +88,7 @@ export default function HistorialesSectionV3({
   clinicaId,
   focusConsultaId = null,
   onFocusConsultaConsumed,
+  onOpenPaciente,
 }) {
   const [consultas, setConsultas] = useState([]);
   const [archivos, setArchivos] = useState([]);
@@ -280,8 +280,8 @@ export default function HistorialesSectionV3({
   return (
     <div className="space-y-5">
       <V3PageHeader
-        title="Historiales clínicos"
-        subtitle="Consultas, diagnósticos y evolución médica"
+        title="Historias clínicas"
+        subtitle="Diagnósticos, evolución y documentación"
       />
 
       {error ? (
@@ -349,18 +349,9 @@ export default function HistorialesSectionV3({
 
         <button
           type="button"
-          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50"
-          aria-label="Filtros"
-          title="Filtros"
-        >
-          <IconFilter className="h-4 w-4" />
-        </button>
-
-        <button
-          type="button"
           className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#f37021] text-white shadow-sm transition hover:bg-[#d85a12] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f37021]"
-          aria-label="Nueva consulta"
-          title="Nueva consulta"
+          aria-label="Nueva historia clínica"
+          title="Nueva historia clínica"
           onClick={() => setNuevoOpen(true)}
         >
           <IconPlus className="h-5 w-5" />
@@ -411,9 +402,9 @@ export default function HistorialesSectionV3({
             <V3Empty
               message={
                 consultas.length === 0
-                  ? "Todavía no hay consultas. Creá la primera con Nueva consulta."
+                  ? "Todavía no hay historias clínicas. Creá la primera con +."
                   : vistaFecha === "hoy"
-                    ? "No hay consultas en este día."
+                    ? "No hay historias clínicas en este día."
                     : "No hay resultados con los filtros actuales."
               }
             />
@@ -435,7 +426,7 @@ export default function HistorialesSectionV3({
       <V3Modal
         open={nuevoOpen}
         size="lg"
-        title="Nueva consulta"
+        title="Nueva historia clínica"
         onClose={() => setNuevoOpen(false)}
       >
         <ConsultaForm
@@ -483,6 +474,7 @@ export default function HistorialesSectionV3({
             startEditing={startEditingDetalle}
             autoOpenDoc={autoOpenDoc}
             onAutoOpenDocConsumed={() => setAutoOpenDoc(null)}
+            onOpenPaciente={onOpenPaciente}
             onChanged={async () => {
               setStartEditingDetalle(false);
               await load();
