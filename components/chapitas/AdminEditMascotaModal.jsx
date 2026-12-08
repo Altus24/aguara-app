@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { confirmGuardar } from '@/lib/confirmAction';
-import { razasParaEspecie } from '@/lib/chapitas/razas';
+import { RAZA_OTRA, esRazaOtra, razasParaEspecie } from '@/lib/chapitas/razas';
 import { supabase } from '@/lib/chapitas/supabaseClient';
 
 const ESPECIES = ['Perro', 'Gato'];
@@ -72,6 +72,8 @@ function AdminEditMascotaModal({ mascota, onClose, onSaved }) {
 
   const razas = razasParaEspecie(form.especie);
   const razaFueraDeLista = Boolean(form.raza) && !razas.includes(form.raza);
+  const razaSelectValue = esRazaOtra(form.raza) || razaFueraDeLista ? RAZA_OTRA : form.raza;
+  const mostrarRazaLibre = razaSelectValue === RAZA_OTRA;
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -280,20 +282,31 @@ function AdminEditMascotaModal({ mascota, onClose, onSaved }) {
                 <select
                   id="edit_raza"
                   name="raza"
-                  value={form.raza}
+                  value={razaSelectValue}
                   onChange={handleChange}
                   className={fieldClass}
                 >
                   <option value="">Seleccionar…</option>
-                  {razaFueraDeLista ? (
-                    <option value={form.raza}>{form.raza}</option>
-                  ) : null}
                   {razas.map((raza) => (
                     <option key={raza} value={raza}>
                       {raza}
                     </option>
                   ))}
                 </select>
+                {mostrarRazaLibre ? (
+                  <input
+                    className={`${fieldClass} mt-2`}
+                    value={esRazaOtra(form.raza) ? '' : form.raza}
+                    onChange={(e) =>
+                      setForm((prev) => ({
+                        ...prev,
+                        raza: e.target.value.trim() ? e.target.value : RAZA_OTRA,
+                      }))
+                    }
+                    placeholder="Escribí la raza"
+                    aria-label="Especificar otra raza"
+                  />
+                ) : null}
               </div>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

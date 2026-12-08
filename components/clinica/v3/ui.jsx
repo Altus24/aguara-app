@@ -2,6 +2,8 @@
 
 import { useEffect } from "react";
 
+import BackButton from "@/components/shared/BackButton";
+
 /** Panel clínica v3 — acento Aguará naranja #f37021 */
 
 export const v3PrimaryBtn =
@@ -59,12 +61,17 @@ const AVATAR_TONE = {
   orange: "bg-orange-50 text-orange-700",
 };
 
-export function V3PageHeader({ title, subtitle, action }) {
+export function V3PageHeader({ title, subtitle, action, onBack }) {
   return (
     <div className="flex flex-wrap items-start justify-between gap-4">
-      <div className="min-w-0">
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">{title}</h1>
-        {subtitle ? <p className="mt-1 text-sm text-slate-500">{subtitle}</p> : null}
+      <div className="flex min-w-0 items-start gap-3">
+        {onBack ? <BackButton onClick={onBack} className="mt-0.5" /> : null}
+        <div className="min-w-0">
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">
+            {title}
+          </h1>
+          {subtitle ? <p className="mt-1 text-sm text-slate-500">{subtitle}</p> : null}
+        </div>
       </div>
       {action ? <div className="shrink-0">{action}</div> : null}
     </div>

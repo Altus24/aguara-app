@@ -20,6 +20,7 @@ import {
   V3PageHeader,
 } from "@/components/clinica/v3/ui";
 import { ConsultaHistorialTable } from "@/components/hc/ConsultaHistorialTable";
+import { usePanelNestedView } from "@/components/shared/PanelNavContext";
 import {
   addDaysISO,
   estadoConsultaUi,
@@ -255,6 +256,12 @@ export default function HistorialesSectionV3({
     setAutoOpenDoc(null);
     setStartEditingDetalle(false);
   }
+
+  usePanelNestedView(Boolean(selectedId), () => {
+    if (!selectedId) return false;
+    closeDetalle();
+    return true;
+  });
 
   function openConsulta(c) {
     const estado = estadoConsultaUi(c, clinicaId);

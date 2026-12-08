@@ -8,7 +8,6 @@ import {
 } from "@/components/clinica/ClientesSection";
 import { IconEdit, IconEye, IconPaw, IconPlus, IconUser } from "@/components/clinica/v3/icons";
 import {
-  V3Avatar,
   V3Badge,
   V3Card,
   V3Empty,
@@ -18,6 +17,7 @@ import {
   v3PrimaryBtn,
   v3SecondaryBtn,
 } from "@/components/clinica/v3/ui";
+import { usePanelNestedView } from "@/components/shared/PanelNavContext";
 import { listarClientes, listarPacientes } from "@/lib/chapitas/clinicaOps";
 
 const actionIconBtn =
@@ -122,6 +122,14 @@ export default function ClientesSectionV3({
     }
   }
 
+  usePanelNestedView(Boolean(clienteFocusId), () => {
+    if (!clienteFocusId) return false;
+    setClienteFocusId(null);
+    setClienteInitialEditing(false);
+    void reload({ silent: true });
+    return true;
+  });
+
   if (clienteFocusId) {
     return (
       <FichaCliente
@@ -193,16 +201,13 @@ export default function ClientesSectionV3({
                   return (
                     <tr key={c.id} className="hover:bg-slate-50/80">
                       <td className="px-5 py-3 sm:px-6">
-                        <div className="flex items-center gap-3">
-                          <V3Avatar name={c.nombre_completo} tone="orange" />
-                          <div className="min-w-0">
-                            <p className="truncate font-medium text-slate-900">
-                              {c.nombre_completo || "—"}
-                            </p>
-                            {c.dni ? (
-                              <p className="text-xs text-slate-500">DNI {c.dni}</p>
-                            ) : null}
-                          </div>
+                        <div className="min-w-0">
+                          <p className="truncate font-medium text-slate-900">
+                            {c.nombre_completo || "—"}
+                          </p>
+                          {c.dni ? (
+                            <p className="text-xs text-slate-500">DNI {c.dni}</p>
+                          ) : null}
                         </div>
                       </td>
                       <td className="px-3 py-3 text-slate-700">{c.telefono || "—"}</td>

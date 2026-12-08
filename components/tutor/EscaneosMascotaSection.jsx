@@ -54,7 +54,11 @@ export default function EscaneosMascotaSection({ mascotaId, embedded = false }) 
   return (
     <section className={shellClass}>
       <div>
-        <h2 className="text-lg font-semibold text-aguara-ink">Escaneos del QR</h2>
+        {embedded ? (
+          <h3 className="text-base font-semibold text-aguara-ink">Escaneos del QR</h3>
+        ) : (
+          <h2 className="text-lg font-semibold text-aguara-ink">Escaneos del QR</h2>
+        )}
         <p className="mt-1 text-sm text-stone-500">
           Historial de veces que alguien abrió el identificador, con ubicación cuando está disponible.
         </p>

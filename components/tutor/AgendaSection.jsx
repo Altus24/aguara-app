@@ -1,10 +1,23 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { ClinicaLogoMark } from "@/components/clinica/ui";
 import {
-  EstadoBadge,
+  IconBuilding,
+  IconCalendar,
+  IconCheck,
+  IconClock,
+  IconEdit,
+  IconEye,
+  IconMapPin,
+  IconPaw,
+  IconPhone,
+  IconPlus,
+  IconX,
+} from "@/components/clinica/v3/icons";
+import { V3Modal } from "@/components/clinica/v3/ui";
+import {
   Field,
   cardClass,
   fieldClass,
@@ -13,16 +26,25 @@ import {
   secondaryBtnClass,
 } from "@/components/tutor/ui";
 import { confirmAccion, confirmGuardar } from "@/lib/confirmAction";
-import { etiquetaEstado, etiquetaEstadoCitaTutor } from "@/lib/chapitas/clinicaOps";
+import { etiquetaEstado } from "@/lib/chapitas/clinicaOps";
+import {
+  coordsDesdeMapsUrl,
+  distanciaKm,
+  formatDistanciaKm,
+  scoreCercaniaTexto,
+} from "@/lib/chapitas/clinicaCercania";
 import {
   listarServiciosActivos,
   listarServiciosDeVeterinario,
 } from "@/lib/chapitas/clinicas";
+import { ESPECIALIDADES_VET } from "@/lib/chapitas/especialidadesVet";
+import { parseAppDate } from "@/lib/dateFormat";
 import {
   VET_SEGUN_DISPONIBILIDAD,
   cancelarCitaTutor,
   listarCitasTutor,
   listarClinicasParaTurnos,
+  listarEspecialidadesPorClinica,
   listarHorariosYOcupacion,
   listarMascotasTutorCompletas,
   listarSlotsSegunDisponibilidad,
@@ -34,9 +56,289 @@ import {
 
 const ESTADOS_ACCIONABLES_TUTOR = new Set(["pendiente", "confirmada", "lista_espera"]);
 
+const turnoCardClass =
+  "rounded-xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-5";
+
+function pad2(n) {
+  return String(n).padStart(2, "0");
+}
+
+function formatFechaLarga(iso) {
+  const date = parseAppDate(iso);
+  if (!date) return "A coordinar";
+  const raw = date.toLocaleDateString("es-AR", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+  return raw.charAt(0).toUpperCase() + raw.slice(1);
+}
+
+function formatHoraAmPm(iso) {
+  const date = parseAppDate(iso);
+  if (!date) return "—";
+  let hours = date.getHours();
+  const minutes = pad2(date.getMinutes());
+  const ampm = hours >= 12 ? "PM" : "AM";
+  hours = hours % 12 || 12;
+  return `${hours}:${minutes} ${ampm}`;
+}
+
+function petFromCita(cita, petsByPacienteId) {
+  const clinico = cita.clinica_pacientes || {};
+  const linked = cita.paciente_id ? petsByPacienteId.get(cita.paciente_id) : null;
+  return {
+    nombre: clinico.nombre || linked?.nombre || "Mascota",
+    raza: clinico.raza || linked?.raza || clinico.especie || linked?.especie || "",
+    foto_url: clinico.foto_url || linked?.foto_url || null,
+  };
+}
+
+function clinicaFromCita(cita, clinicasById) {
+  const joined = cita.clinicas || {};
+  const listed = cita.clinica_id ? clinicasById.get(cita.clinica_id) : null;
+  return {
+    id: joined.id || listed?.id || cita.clinica_id || null,
+    nombre: joined.nombre || listed?.nombre || "Clínica",
+    ciudad: joined.ciudad || listed?.ciudad || null,
+    direccion: joined.direccion || listed?.direccion || null,
+    telefono: joined.telefono || listed?.telefono || null,
+    maps_url: joined.maps_url || listed?.maps_url || null,
+    logo_url: joined.logo_url || listed?.logo_url || null,
+  };
+}
+
+function DireccionClinicaLink({ clinica, className = "text-sm text-slate-600" }) {
+  const label = [clinica?.direccion, clinica?.ciudad].filter(Boolean).join(" · ");
+  if (!label) return null;
+  const mapsUrl = clinica?.maps_url?.trim() || "";
+  return (
+    <p className={`flex items-start gap-2 ${className}`}>
+      <IconMapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#F26419]" />
+      {mapsUrl ? (
+        <a
+          href={mapsUrl}
+          target="_blank"
+          rel="noreferrer"
+          className="font-medium text-[#F26419] hover:underline"
+        >
+          {label}
+        </a>
+      ) : (
+        <span>{label}</span>
+      )}
+    </p>
+  );
+}
+
+function EstadoTurnoBadge({ estado, label }) {
+  const text = label || etiquetaEstado(estado) || estado;
+  const confirmed = estado === "confirmada";
+  const pending = estado === "pendiente" || estado === "lista_espera";
+  const tone = confirmed
+    ? "bg-emerald-50 text-emerald-700 ring-emerald-600/15"
+    : pending
+      ? "bg-amber-50 text-amber-800 ring-amber-600/15"
+      : estado === "cancelada" || estado === "no_asistio"
+        ? "bg-red-50 text-red-700 ring-red-600/15"
+        : "bg-slate-100 text-slate-700 ring-slate-500/15";
+
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${tone}`}
+    >
+      {confirmed ? (
+        <span className="inline-flex size-4 items-center justify-center rounded-full bg-emerald-500 text-white">
+          <IconCheck className="h-2.5 w-2.5" />
+        </span>
+      ) : null}
+      {text}
+    </span>
+  );
+}
+
+function PetAvatar({ nombre, fotoUrl, size = "lg" }) {
+  const box = size === "sm" ? "size-10 text-sm" : "size-14 text-lg";
+  if (fotoUrl) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={fotoUrl}
+        alt={nombre || ""}
+        className={`${box} shrink-0 rounded-full object-cover ring-1 ring-slate-200`}
+      />
+    );
+  }
+  return (
+    <span
+      className={`inline-flex ${box} shrink-0 items-center justify-center rounded-full bg-[#FFF1E8] font-semibold text-[#F26419]`}
+    >
+      {(nombre?.trim()?.charAt(0) || "·").toUpperCase()}
+    </span>
+  );
+}
+
+function ClinicaNombreContacto({ clinica }) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef(null);
+  const nombre = clinica?.nombre || "Clínica";
+  const direccion = [clinica?.direccion, clinica?.ciudad].filter(Boolean).join(" · ");
+  const telefono = clinica?.telefono?.trim() || "";
+  const tieneContacto = Boolean(direccion || telefono);
+
+  useEffect(() => {
+    if (!open) return;
+    function onDoc(e) {
+      if (!rootRef.current?.contains(e.target)) setOpen(false);
+    }
+    function onKey(e) {
+      if (e.key === "Escape") setOpen(false);
+    }
+    document.addEventListener("mousedown", onDoc);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDoc);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  if (!tieneContacto) {
+    return (
+      <p className="flex items-center gap-1.5 text-sm text-slate-600">
+        <IconBuilding className="h-4 w-4 shrink-0 text-slate-400" />
+        <span className="truncate">{nombre}</span>
+      </p>
+    );
+  }
+
+  return (
+    <div className="relative min-w-0" ref={rootRef}>
+      <button
+        type="button"
+        className="flex max-w-full items-center gap-1.5 text-left text-sm text-slate-600 transition hover:text-[#F26419]"
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        title="Ver dirección y teléfono"
+        onClick={() => setOpen((v) => !v)}
+      >
+        <IconBuilding className="h-4 w-4 shrink-0 text-slate-400" />
+        <span className="truncate font-medium underline decoration-slate-300 underline-offset-2">
+          {nombre}
+        </span>
+      </button>
+      {open ? (
+        <div
+          role="dialog"
+          aria-label={`Contacto de ${nombre}`}
+          className="absolute left-0 z-30 mt-2 w-[min(18rem,calc(100vw-2rem))] rounded-xl border border-slate-200 bg-white p-3 shadow-lg"
+        >
+          <p className="text-sm font-semibold text-slate-900">{nombre}</p>
+          {direccion ? <div className="mt-2"><DireccionClinicaLink clinica={clinica} /></div> : null}
+          {telefono ? (
+            <p className="mt-2 flex items-center gap-2 text-sm text-slate-600">
+              <IconPhone className="h-4 w-4 shrink-0 text-[#F26419]" />
+              <a
+                href={`tel:${telefono.replace(/\s+/g, "")}`}
+                className="font-medium text-[#F26419] hover:underline"
+              >
+                {telefono}
+              </a>
+            </p>
+          ) : (
+            <p className="mt-2 text-xs text-slate-400">Sin teléfono cargado</p>
+          )}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function TurnoProximoCard({
+  cita,
+  pet,
+  clinica,
+  accionable,
+  busy,
+  onDetalles,
+  onModificar,
+  onCancelar,
+}) {
+  return (
+    <article className={turnoCardClass}>
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:gap-5">
+        <div className="flex min-w-0 items-center gap-3 lg:w-[13.5rem] lg:shrink-0">
+          <PetAvatar nombre={pet.nombre} fotoUrl={pet.foto_url} />
+          <div className="min-w-0">
+            <p className="truncate text-base font-semibold text-slate-900">{pet.nombre}</p>
+            <p className="mt-0.5 flex items-center gap-1.5 truncate text-sm text-slate-500">
+              <span className="truncate">{pet.raza || "Sin raza"}</span>
+              <IconPaw className="h-3.5 w-3.5 shrink-0 text-[#F26419]" />
+            </p>
+          </div>
+        </div>
+
+        <div className="min-w-0 flex-1 space-y-1.5">
+          <p className="flex items-start gap-2 text-sm text-slate-700">
+            <IconCalendar className="mt-0.5 h-4 w-4 shrink-0 text-[#F26419]" />
+            <span>{cita.inicio ? formatFechaLarga(cita.inicio) : "A coordinar"}</span>
+          </p>
+          <p className="flex items-center gap-2 text-sm text-slate-700">
+            <IconClock className="h-4 w-4 shrink-0 text-[#F26419]" />
+            <span>{cita.inicio ? formatHoraAmPm(cita.inicio) : "—"}</span>
+          </p>
+        </div>
+
+        <div className="flex min-w-0 flex-col gap-2 sm:min-w-[11rem]">
+          <EstadoTurnoBadge estado={cita.estado} label={etiquetaEstado(cita.estado)} />
+          <ClinicaNombreContacto clinica={clinica} />
+          {cita.estado === "pendiente" ? (
+            <p className="text-xs text-amber-700">A confirmar por la clínica</p>
+          ) : null}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 lg:ml-auto lg:justify-end">
+          <button
+            type="button"
+            className={`${secondaryBtnClass} !px-0 size-10`}
+            title="Ver detalles"
+            aria-label="Ver detalles"
+            onClick={onDetalles}
+          >
+            <IconEye className="h-4 w-4" />
+          </button>
+          {accionable ? (
+            <button
+              type="button"
+              className={`${primaryBtnClass} !px-0 size-10`}
+              title="Modificar"
+              aria-label="Modificar"
+              disabled={busy}
+              onClick={onModificar}
+            >
+              <IconEdit className="h-4 w-4" />
+            </button>
+          ) : null}
+          {accionable ? (
+            <button
+              type="button"
+              className={`${secondaryBtnClass} !px-0 size-10 text-red-600 hover:border-red-200 hover:bg-red-50 hover:text-red-700`}
+              title="Cancelar turno"
+              aria-label="Cancelar turno"
+              disabled={busy}
+              onClick={onCancelar}
+            >
+              <IconX className="h-4 w-4" />
+            </button>
+          ) : null}
+        </div>
+      </div>
+    </article>
+  );
+}
+
 export default function AgendaSection({ tutor, prefill = null, onPrefillConsumed }) {
   const [proximas, setProximas] = useState([]);
-  const [pasadas, setPasadas] = useState([]);
   const [mascotas, setMascotas] = useState([]);
   const [clinicas, setClinicas] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -44,12 +346,26 @@ export default function AgendaSection({ tutor, prefill = null, onPrefillConsumed
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState(null);
   const [prefMascotaId, setPrefMascotaId] = useState(null);
-  const [histExpandido, setHistExpandido] = useState(false);
   const [accionId, setAccionId] = useState("");
+  const [detalleCita, setDetalleCita] = useState(null);
 
   const permiteSolicitar = clinicas.length > 0;
-  const pasadasVisibles = histExpandido ? pasadas : pasadas.slice(0, 1);
-  const pasadasOcultas = Math.max(0, pasadas.length - 1);
+
+  const petsByPacienteId = useMemo(() => {
+    const map = new Map();
+    for (const m of mascotas) {
+      if (m.paciente_clinico_id) map.set(m.paciente_clinico_id, m);
+    }
+    return map;
+  }, [mascotas]);
+
+  const clinicasById = useMemo(() => {
+    const map = new Map();
+    for (const c of clinicas) {
+      if (c.id) map.set(c.id, c);
+    }
+    return map;
+  }, [clinicas]);
 
   async function handleCancelar(cita) {
     const cuando = cita.inicio ? formatDateTime(cita.inicio) : "este turno";
@@ -64,12 +380,22 @@ export default function AgendaSection({ tutor, prefill = null, onPrefillConsumed
     setError("");
     try {
       await cancelarCitaTutor(tutor.id, tutor.email, cita.id);
+      setDetalleCita(null);
       await reload();
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo cancelar el turno.");
     } finally {
       setAccionId("");
     }
+  }
+
+  function openModificar(cita) {
+    setEditing(cita);
+    setShowForm(true);
+    setDetalleCita(null);
+    requestAnimationFrame(() => {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
   }
 
   async function reload() {
@@ -82,7 +408,6 @@ export default function AgendaSection({ tutor, prefill = null, onPrefillConsumed
         listarClinicasParaTurnos(),
       ]);
       setProximas(citas.proximas);
-      setPasadas(citas.pasadas);
       setMascotas(pets.mascotas);
       setClinicas(clinics);
     } catch (err) {
@@ -110,25 +435,42 @@ export default function AgendaSection({ tutor, prefill = null, onPrefillConsumed
     onPrefillConsumed?.();
   }, [prefill, loading, permiteSolicitar, mascotas.length, onPrefillConsumed]);
 
+  const detallePet = detalleCita ? petFromCita(detalleCita, petsByPacienteId) : null;
+  const detalleClinica = detalleCita
+    ? clinicaFromCita(detalleCita, clinicasById)
+    : null;
+
   return (
-    <div className="space-y-5">
-      <div>
-        <h2 className="text-lg font-semibold text-aguara-ink">Turnos</h2>
-        <p className="text-sm text-stone-500">
-          Pedí turno en cualquier clínica del sistema, dentro de sus horarios
-        </p>
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">
+          Turnos
+        </h2>
+        {permiteSolicitar && mascotas.length > 0 && !showForm ? (
+          <button
+            type="button"
+            className={primaryBtnClass}
+            onClick={() => {
+              setEditing(null);
+              setShowForm(true);
+            }}
+          >
+            <IconPlus className="h-4 w-4" />
+            Sacar turno
+          </button>
+        ) : null}
       </div>
 
       {!permiteSolicitar && !loading ? (
-        <p className="text-sm text-stone-500">
+        <p className="text-sm text-slate-500">
           Todavía no hay clínicas disponibles para turnos online.
         </p>
       ) : null}
 
       {permiteSolicitar && !loading && mascotas.length === 0 ? (
-        <p className="rounded-2xl border border-stone-200 bg-white px-4 py-3 text-sm text-stone-600">
+        <p className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-600 shadow-sm">
           Para sacar un turno primero vinculá o registrá una mascota en{" "}
-          <span className="font-medium text-aguara-ink">Mis mascotas</span>. Si todavía no tenés
+          <span className="font-medium text-slate-900">Mis mascotas</span>. Si todavía no tenés
           identificador QR, activá uno desde el inicio.
         </p>
       ) : null}
@@ -160,158 +502,161 @@ export default function AgendaSection({ tutor, prefill = null, onPrefillConsumed
         </p>
       ) : null}
 
-      <div className={cardClass}>
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <h3 className="font-semibold text-aguara-ink">Próximos turnos</h3>
-          {permiteSolicitar && mascotas.length > 0 ? (
-            <button
-              type="button"
-              className={`${primaryBtnClass} w-full sm:w-auto`}
-              onClick={() => {
-                setEditing(null);
-                setShowForm(true);
-              }}
-            >
-              Sacar turno
-            </button>
-          ) : null}
-        </div>
+      <section className="space-y-3">
+        <h3 className="text-base font-semibold text-slate-900">Próximos turnos</h3>
+
         {loading ? (
-          <p className="mt-3 text-sm text-stone-500">Cargando…</p>
+          <p className="text-sm text-slate-500">Cargando…</p>
         ) : proximas.length === 0 ? (
-          <p className="mt-3 text-sm text-stone-500">No tenés turnos próximos.</p>
+          <div className="rounded-xl border border-dashed border-slate-200 bg-white px-5 py-10 text-center shadow-sm">
+            <p className="text-sm font-medium text-slate-700">No tenés turnos próximos</p>
+            <p className="mt-1 text-sm text-slate-500">
+              Sacá un turno en una clínica para verlo acá.
+            </p>
+          </div>
         ) : (
-          <ul className="mt-3 divide-y divide-stone-100">
+          <ul className="space-y-3">
             {proximas.map((cita) => {
               const accionable = ESTADOS_ACCIONABLES_TUTOR.has(cita.estado);
+              const pet = petFromCita(cita, petsByPacienteId);
+              const clinica = clinicaFromCita(cita, clinicasById);
               return (
-                <li key={cita.id} className="py-3">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="flex min-w-0 items-start gap-3">
-                      <ClinicaLogoMark
-                        logoUrl={cita.clinicas?.logo_url}
-                        nombre={cita.clinicas?.nombre}
-                        size={36}
-                      />
-                      <div className="min-w-0">
-                        <p className="font-medium text-aguara-ink">
-                          {cita.clinica_pacientes?.nombre || "Mascota"} ·{" "}
-                          {cita.inicio ? formatDateTime(cita.inicio) : "A coordinar"}
-                        </p>
-                        <p className="text-sm text-stone-500">
-                          {cita.clinicas?.nombre || "Clínica"}
-                          {cita.clinicas?.ciudad ? ` · ${cita.clinicas.ciudad}` : ""}
-                          {cita.clinica_veterinarios?.nombre
-                            ? ` · ${cita.clinica_veterinarios.nombre}`
-                            : ""}
-                          {cita.motivo ? ` · ${cita.motivo}` : ""}
-                        </p>
-                        {cita.estado === "pendiente" ? (
-                          <p className="mt-1 text-xs text-amber-700">
-                            A confirmar por la clínica
-                          </p>
-                        ) : null}
-                      </div>
-                    </div>
-                    <EstadoBadge estado={cita.estado} label={etiquetaEstado(cita.estado)} />
-                  </div>
-                  {accionable ? (
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        className={secondaryBtnClass}
-                        disabled={Boolean(accionId) || !permiteSolicitar}
-                        onClick={() => {
-                          setEditing(cita);
-                          setShowForm(true);
-                          requestAnimationFrame(() => {
-                            window.scrollTo({ top: 0, behavior: "smooth" });
-                          });
-                        }}
-                      >
-                        Reprogramar
-                      </button>
-                      <button
-                        type="button"
-                        className={secondaryBtnClass}
-                        disabled={Boolean(accionId)}
-                        onClick={() => handleCancelar(cita)}
-                      >
-                        {accionId === cita.id ? "…" : "Cancelar"}
-                      </button>
-                    </div>
-                  ) : null}
+                <li key={cita.id}>
+                  <TurnoProximoCard
+                    cita={cita}
+                    pet={pet}
+                    clinica={clinica}
+                    accionable={accionable}
+                    busy={Boolean(accionId)}
+                    onDetalles={() => setDetalleCita(cita)}
+                    onModificar={() => openModificar(cita)}
+                    onCancelar={() => handleCancelar(cita)}
+                  />
                 </li>
               );
             })}
           </ul>
         )}
-      </div>
+      </section>
 
-      <div className={cardClass}>
-        <h3 className="font-semibold text-aguara-ink">Historial de turnos</h3>
-        <p className="mt-1 text-sm text-stone-500">
-          El resultado (Realizada / No asistió / Cancelada) lo define la clínica.
-        </p>
-        {loading ? (
-          <p className="mt-3 text-sm text-stone-500">Cargando…</p>
-        ) : pasadas.length === 0 ? (
-          <p className="mt-3 text-sm text-stone-500">Sin turnos pasados.</p>
-        ) : (
-          <div className="mt-3">
-            <ul className="divide-y divide-stone-100">
-              {pasadasVisibles.map((cita) => {
-                const label = etiquetaEstadoCitaTutor(cita);
-                const badgeEstado =
-                  label === "Por confirmar asistencia"
-                    ? "pendiente"
-                    : cita.estado === "finalizada"
-                      ? "finalizada"
-                      : cita.estado;
-                return (
-                  <li
-                    key={cita.id}
-                    className="flex flex-wrap items-center justify-between gap-3 py-3"
-                  >
-                    <div className="flex min-w-0 items-center gap-3">
-                      <ClinicaLogoMark
-                        logoUrl={cita.clinicas?.logo_url}
-                        nombre={cita.clinicas?.nombre}
-                        size={36}
-                      />
-                      <div className="min-w-0">
-                        <p className="font-medium text-aguara-ink">
-                          {cita.clinica_pacientes?.nombre || "Mascota"} ·{" "}
-                          {cita.inicio ? formatDateTime(cita.inicio) : "—"}
-                        </p>
-                        <p className="text-sm text-stone-500">
-                          {cita.clinicas?.nombre || "Clínica"}
-                          {cita.clinica_veterinarios?.nombre
-                            ? ` · ${cita.clinica_veterinarios.nombre}`
-                            : ""}
-                          {cita.motivo ? ` · ${cita.motivo}` : ""}
-                        </p>
-                      </div>
-                    </div>
-                    <EstadoBadge estado={badgeEstado} label={label} />
-                  </li>
-                );
-              })}
-            </ul>
-            {pasadasOcultas > 0 ? (
+      {detalleCita && detallePet && detalleClinica ? (
+        <V3Modal
+          open
+          onClose={() => setDetalleCita(null)}
+          title="Detalle del turno"
+          size="md"
+          footer={
+            <>
               <button
                 type="button"
-                className="mt-2 text-sm font-medium text-aguara-orange hover:underline"
-                onClick={() => setHistExpandido((v) => !v)}
+                className={secondaryBtnClass}
+                onClick={() => setDetalleCita(null)}
               >
-                {histExpandido
-                  ? "Ver menos"
-                  : `Ver más (${pasadasOcultas} anterior${pasadasOcultas === 1 ? "" : "es"})`}
+                Cerrar
               </button>
-            ) : null}
+              {ESTADOS_ACCIONABLES_TUTOR.has(detalleCita.estado) ? (
+                <>
+                  <button
+                    type="button"
+                    className={`${secondaryBtnClass} !px-0 size-10`}
+                    title="Cancelar turno"
+                    aria-label="Cancelar turno"
+                    disabled={Boolean(accionId)}
+                    onClick={() => handleCancelar(detalleCita)}
+                  >
+                    <IconX className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    className={`${primaryBtnClass} !px-0 size-10`}
+                    title="Modificar"
+                    aria-label="Modificar"
+                    disabled={Boolean(accionId)}
+                    onClick={() => openModificar(detalleCita)}
+                  >
+                    <IconEdit className="h-4 w-4" />
+                  </button>
+                </>
+              ) : null}
+            </>
+          }
+        >
+          <div className="space-y-4">
+            <div className="flex items-center gap-3">
+              <PetAvatar nombre={detallePet.nombre} fotoUrl={detallePet.foto_url} />
+              <div>
+                <p className="font-semibold text-slate-900">{detallePet.nombre}</p>
+                <p className="text-sm text-slate-500">{detallePet.raza || "Sin raza"}</p>
+              </div>
+            </div>
+            <dl className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">Fecha</dt>
+                <dd className="mt-0.5 text-sm text-slate-800">
+                  {detalleCita.inicio ? formatFechaLarga(detalleCita.inicio) : "A coordinar"}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">Hora</dt>
+                <dd className="mt-0.5 text-sm text-slate-800">
+                  {detalleCita.inicio ? formatHoraAmPm(detalleCita.inicio) : "—"}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">Estado</dt>
+                <dd className="mt-1">
+                  <EstadoTurnoBadge
+                    estado={detalleCita.estado}
+                    label={etiquetaEstado(detalleCita.estado)}
+                  />
+                </dd>
+              </div>
+              <div className="sm:col-span-2">
+                <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">
+                  Clínica
+                </dt>
+                <dd className="mt-0.5 space-y-1 text-sm text-slate-800">
+                  <p className="font-medium">{detalleClinica.nombre || "—"}</p>
+                  <DireccionClinicaLink clinica={detalleClinica} />
+                  {detalleClinica.telefono ? (
+                    <p className="flex items-center gap-2 text-slate-600">
+                      <IconPhone className="h-4 w-4 shrink-0 text-[#F26419]" />
+                      <a
+                        href={`tel:${detalleClinica.telefono.replace(/\s+/g, "")}`}
+                        className="font-medium text-[#F26419] hover:underline"
+                      >
+                        {detalleClinica.telefono}
+                      </a>
+                    </p>
+                  ) : null}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">
+                  Veterinario
+                </dt>
+                <dd className="mt-0.5 text-sm text-slate-800">
+                  {detalleCita.clinica_veterinarios?.nombre || "Según disponibilidad"}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">Motivo</dt>
+                <dd className="mt-0.5 text-sm text-slate-800">{detalleCita.motivo || "—"}</dd>
+              </div>
+              {detalleCita.notas ? (
+                <div className="sm:col-span-2">
+                  <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">
+                    Notas
+                  </dt>
+                  <dd className="mt-0.5 whitespace-pre-wrap text-sm text-slate-800">
+                    {detalleCita.notas}
+                  </dd>
+                </div>
+              ) : null}
+            </dl>
           </div>
-        )}
-      </div>
+        </V3Modal>
+      ) : null}
     </div>
   );
 }
@@ -353,6 +698,13 @@ function CitaForm({ tutor, mascotas, clinicas, initial, preferMascotaId, onCance
   const [compartirHc, setCompartirHc] = useState(true);
   const [yaTienePermisoHc, setYaTienePermisoHc] = useState(false);
   const [checkingPermisoHc, setCheckingPermisoHc] = useState(false);
+  const [espPorClinica, setEspPorClinica] = useState(() => new Map());
+  const [filtroEspecialidad, setFiltroEspecialidad] = useState("");
+  const [busquedaClinica, setBusquedaClinica] = useState("");
+  const [ordenarCercania, setOrdenarCercania] = useState(false);
+  const [origenGeo, setOrigenGeo] = useState(null);
+  const [geoBusy, setGeoBusy] = useState(false);
+  const [geoMsg, setGeoMsg] = useState("");
 
   const clinicaSeleccionada = useMemo(
     () => clinicas.find((c) => c.id === form.clinica_id),
@@ -363,6 +715,159 @@ function CitaForm({ tutor, mascotas, clinicas, initial, preferMascotaId, onCance
     () => mascotas.find((m) => m.key === form.paciente_key) || null,
     [mascotas, form.paciente_key],
   );
+
+  const especialidadesDisponibles = useMemo(() => {
+    const set = new Set(ESPECIALIDADES_VET);
+    for (const list of espPorClinica.values()) {
+      for (const esp of list) set.add(esp);
+    }
+    return [...set].sort((a, b) => a.localeCompare(b, "es"));
+  }, [espPorClinica]);
+
+  const origenTexto = useMemo(
+    () => ({
+      localidad: tutor?.localidad || null,
+      provincia: tutor?.provincia || null,
+      ciudad: tutor?.localidad || null,
+    }),
+    [tutor?.localidad, tutor?.provincia],
+  );
+
+  const origenCoords = useMemo(() => {
+    if (origenGeo) return origenGeo;
+    return coordsDesdeMapsUrl(tutor?.maps_url) || null;
+  }, [origenGeo, tutor?.maps_url]);
+
+  const clinicasOpciones = useMemo(() => {
+    const q = busquedaClinica.trim().toLowerCase();
+    const esp = filtroEspecialidad.trim().toLowerCase();
+
+    let rows = clinicas.map((c) => {
+      const coords = coordsDesdeMapsUrl(c.maps_url);
+      const km =
+        ordenarCercania && origenCoords && coords
+          ? distanciaKm(origenCoords, coords)
+          : null;
+      return {
+        ...c,
+        especialidades: espPorClinica.get(c.id) || [],
+        _km: km,
+        _scoreTexto: scoreCercaniaTexto(c, origenTexto),
+      };
+    });
+
+    if (esp) {
+      rows = rows.filter((c) =>
+        (c.especialidades || []).some((e) => e.toLowerCase() === esp),
+      );
+    }
+
+    if (q) {
+      rows = rows.filter((c) => {
+        const blob = [c.nombre, c.ciudad, c.provincia, c.direccion, ...(c.especialidades || [])]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
+        return blob.includes(q);
+      });
+    }
+
+    if (ordenarCercania) {
+      rows.sort((a, b) => {
+        const aKm = a._km;
+        const bKm = b._km;
+        if (aKm != null && bKm != null && aKm !== bKm) return aKm - bKm;
+        if (aKm != null && bKm == null) return -1;
+        if (aKm == null && bKm != null) return 1;
+        if (b._scoreTexto !== a._scoreTexto) return b._scoreTexto - a._scoreTexto;
+        return String(a.nombre || "").localeCompare(String(b.nombre || ""), "es");
+      });
+    } else {
+      rows.sort((a, b) =>
+        String(a.nombre || "").localeCompare(String(b.nombre || ""), "es"),
+      );
+    }
+
+    return rows;
+  }, [
+    clinicas,
+    espPorClinica,
+    busquedaClinica,
+    filtroEspecialidad,
+    ordenarCercania,
+    origenCoords,
+    origenTexto,
+  ]);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadEsp() {
+      try {
+        const map = await listarEspecialidadesPorClinica(clinicas.map((c) => c.id));
+        if (!cancelled) setEspPorClinica(map);
+      } catch {
+        if (!cancelled) setEspPorClinica(new Map());
+      }
+    }
+    if (clinicas.length) loadEsp();
+    else setEspPorClinica(new Map());
+    return () => {
+      cancelled = true;
+    };
+  }, [clinicas]);
+
+  useEffect(() => {
+    if (!form.clinica_id) return;
+    if (clinicasOpciones.some((c) => c.id === form.clinica_id)) return;
+    if (initial?.id) return;
+    setForm((f) => ({
+      ...f,
+      clinica_id: "",
+      veterinario_id: "",
+      servicio_id: "",
+      hora: "",
+    }));
+  }, [clinicasOpciones, form.clinica_id, initial?.id]);
+
+  async function activarCercania() {
+    setGeoMsg("");
+    if (ordenarCercania) {
+      setOrdenarCercania(false);
+      return;
+    }
+    setOrdenarCercania(true);
+    if (origenGeo || coordsDesdeMapsUrl(tutor?.maps_url)) return;
+
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      setGeoMsg(
+        tutor?.localidad || tutor?.provincia
+          ? "Sin GPS: ordenamos por tu localidad/provincia del perfil."
+          : "No pudimos usar GPS. Completá localidad o Maps en tu perfil para acercar resultados.",
+      );
+      return;
+    }
+
+    setGeoBusy(true);
+    try {
+      const pos = await new Promise((resolve, reject) => {
+        navigator.geolocation.getCurrentPosition(resolve, reject, {
+          enableHighAccuracy: true,
+          timeout: 12000,
+          maximumAge: 60_000,
+        });
+      });
+      setOrigenGeo({ lat: pos.coords.latitude, lon: pos.coords.longitude });
+      setGeoMsg("Ordenadas por cercanía a tu ubicación.");
+    } catch {
+      setGeoMsg(
+        tutor?.localidad || tutor?.provincia || tutor?.maps_url
+          ? "No se pudo leer el GPS. Usamos tu ubicación del perfil."
+          : "No se pudo leer el GPS. Podés cargar Maps en tu perfil.",
+      );
+    } finally {
+      setGeoBusy(false);
+    }
+  }
 
   const mostrarCheckHc =
     !initial?.id && Boolean(form.clinica_id) && Boolean(mascotaSeleccionada?.chapita_id);
@@ -666,6 +1171,49 @@ function CitaForm({ tutor, mascotas, clinicas, initial, preferMascotaId, onCance
       </p>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Clínica" id="t-cita-cli" className="sm:col-span-2">
+          {!initial?.id ? (
+            <div className="mb-3 space-y-2">
+              <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
+                <input
+                  type="search"
+                  className={fieldClass}
+                  placeholder="Buscar por nombre, ciudad o dirección…"
+                  value={busquedaClinica}
+                  onChange={(e) => setBusquedaClinica(e.target.value)}
+                  aria-label="Buscar clínica"
+                />
+                <button
+                  type="button"
+                  className={`${ordenarCercania ? primaryBtnClass : secondaryBtnClass} whitespace-nowrap`}
+                  onClick={activarCercania}
+                  disabled={geoBusy}
+                  title="Ordenar clínicas por cercanía"
+                >
+                  <IconMapPin className="h-4 w-4" />
+                  {geoBusy ? "Ubicando…" : ordenarCercania ? "Cercanía on" : "Por cercanía"}
+                </button>
+              </div>
+              <div>
+                <label htmlFor="t-cita-esp" className="sr-only">
+                  Especialidad
+                </label>
+                <select
+                  id="t-cita-esp"
+                  className={fieldClass}
+                  value={filtroEspecialidad}
+                  onChange={(e) => setFiltroEspecialidad(e.target.value)}
+                >
+                  <option value="">Todas las especialidades</option>
+                  {especialidadesDisponibles.map((esp) => (
+                    <option key={esp} value={esp}>
+                      {esp}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {geoMsg ? <p className="text-xs text-stone-500">{geoMsg}</p> : null}
+            </div>
+          ) : null}
           <select
             id="t-cita-cli"
             required
@@ -676,18 +1224,26 @@ function CitaForm({ tutor, mascotas, clinicas, initial, preferMascotaId, onCance
                 ...f,
                 clinica_id: e.target.value,
                 veterinario_id: "",
+                servicio_id: "",
                 hora: "",
               }))
             }
             disabled={Boolean(initial?.id)}
           >
-            <option value="">Seleccionar…</option>
-            {clinicas.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.nombre}
-                {c.direccion ? ` · ${c.direccion}` : c.ciudad ? ` · ${c.ciudad}` : ""}
-              </option>
-            ))}
+            <option value="">
+              {clinicasOpciones.length ? "Seleccionar…" : "Sin clínicas con esos filtros"}
+            </option>
+            {clinicasOpciones.map((c) => {
+              const dist = formatDistanciaKm(c._km);
+              const lugar = c.direccion || c.ciudad || "";
+              return (
+                <option key={c.id} value={c.id}>
+                  {c.nombre}
+                  {lugar ? ` · ${lugar}` : ""}
+                  {dist ? ` · ${dist}` : ""}
+                </option>
+              );
+            })}
           </select>
           {clinicaSeleccionada ? (
             <div className="mt-2 flex items-start gap-3 rounded-xl border border-stone-200 bg-stone-50/80 px-3 py-2 text-sm text-stone-700">
@@ -701,15 +1257,22 @@ function CitaForm({ tutor, mascotas, clinicas, initial, preferMascotaId, onCance
                 {clinicaSeleccionada.direccion ? (
                   <p className="mt-0.5 text-stone-600">{clinicaSeleccionada.direccion}</p>
                 ) : null}
-                {clinicaSeleccionada.ciudad ? (
+                {clinicaSeleccionada.ciudad || clinicaSeleccionada.provincia ? (
                   <p className="text-stone-500">
-                    {clinicaSeleccionada.ciudad}
+                    {[clinicaSeleccionada.ciudad, clinicaSeleccionada.provincia]
+                      .filter(Boolean)
+                      .join(" · ")}
                     {clinicaSeleccionada.telefono
                       ? ` · Tel. ${clinicaSeleccionada.telefono}`
                       : ""}
                   </p>
                 ) : clinicaSeleccionada.telefono ? (
                   <p className="text-stone-500">Tel. {clinicaSeleccionada.telefono}</p>
+                ) : null}
+                {(espPorClinica.get(clinicaSeleccionada.id) || []).length > 0 ? (
+                  <p className="mt-1 text-xs text-stone-500">
+                    Especialidades: {(espPorClinica.get(clinicaSeleccionada.id) || []).join(" · ")}
+                  </p>
                 ) : null}
               </div>
             </div>

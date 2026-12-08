@@ -14,6 +14,7 @@ import ClienteSearchField from "@/components/clinica/ClienteSearchField";
 import RegistrarClienteMascotaPanel from "@/components/clinica/RegistrarClienteMascotaPanel";
 import useClinicaCabeceraOptions from "@/components/clinica/useClinicaCabeceraOptions";
 import { V3Badge, v3PrimaryBtn, v3SecondaryBtn } from "@/components/clinica/v3/ui";
+import { IconArrowLeft } from "@/components/shared/BackButton";
 import MascotaRegistroFields, {
   emptyPetFormConCabecera,
   validateMascotaRegistroForm,
@@ -1568,7 +1569,7 @@ export function DetalleConsulta({
     <div className="space-y-5">
       {hideBack ? null : (
         <button type="button" className={v3SecondaryBtn} onClick={onBack}>
-          ← Volver al listado
+          <IconArrowLeft className="h-4 w-4" /> Volver al listado
         </button>
       )}
 

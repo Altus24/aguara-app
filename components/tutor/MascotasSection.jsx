@@ -7,6 +7,7 @@ import MascotaRegistroFields, {
   EMPTY_PET_FORM,
   validateMascotaRegistroForm,
 } from "@/components/mascotas/MascotaRegistroFields";
+import { usePanelNestedView } from "@/components/shared/PanelNavContext";
 import {
   cardClass,
   fieldClass,
@@ -38,6 +39,12 @@ export default function MascotasSection({ tutor }) {
   const [mascotaDigitalId, setMascotaDigitalId] = useState("");
   const [message, setMessage] = useState("");
   const [clinicas, setClinicas] = useState([]);
+
+  usePanelNestedView(Boolean(mode), () => {
+    if (!mode) return false;
+    setMode(null);
+    return true;
+  });
 
   const digitales = mascotas.filter((m) => m.sin_chapita);
 

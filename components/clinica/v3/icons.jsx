@@ -208,3 +208,68 @@ export function IconFilter({ className = "h-4 w-4" }) {
     </svg>
   );
 }
+
+export function IconBuilding({ className = "h-4 w-4" }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.7">
+      <path d="M4 20h16M6 20V8l6-4 6 4v12" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M10 20v-5h4v5M9 11h.01M12 11h.01M15 11h.01M9 14h.01M12 14h.01M15 14h.01" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function IconCheck({ className = "h-4 w-4" }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2">
+      <path d="M5 12l5 5L20 7" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function IconX({ className = "h-4 w-4" }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2">
+      <path d="M6 6l12 12M18 6L6 18" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function IconMoreVertical({ className = "h-4 w-4" }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="currentColor">
+      <circle cx="12" cy="5" r="1.6" />
+      <circle cx="12" cy="12" r="1.6" />
+      <circle cx="12" cy="19" r="1.6" />
+    </svg>
+  );
+}
+
+export function IconCalendarPlus({ className = "h-5 w-5" }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.7">
+      <rect x="3" y="5" width="18" height="16" rx="2" />
+      <path d="M3 10h18M8 3v4M16 3v4M12 14v4M10 16h4" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function IconPhone({ className = "h-4 w-4" }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.7">
+      <path
+        d="M7.5 4.5h2.2l1.2 3.2-1.5 1.1a12 12 0 0 0 5.8 5.8l1.1-1.5 3.2 1.2v2.2c0 .8-.6 1.5-1.4 1.6A15.5 15.5 0 0 1 5.9 5.9c.1-.8.8-1.4 1.6-1.4Z"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+export function IconMapPin({ className = "h-4 w-4" }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.7">
+      <path d="M12 21s6-5.2 6-10a6 6 0 1 0-12 0c0 4.8 6 10 6 10Z" strokeLinejoin="round" />
+      <circle cx="12" cy="11" r="2.2" />
+    </svg>
+  );
+}

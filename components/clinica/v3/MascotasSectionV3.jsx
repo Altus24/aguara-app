@@ -18,6 +18,7 @@ import {
   v3PrimaryBtn,
   v3SecondaryBtn,
 } from "@/components/clinica/v3/ui";
+import { usePanelNestedView } from "@/components/shared/PanelNavContext";
 import { listarPacientes } from "@/lib/chapitas/clinicaOps";
 
 const actionIconBtn =
@@ -156,6 +157,30 @@ export default function MascotasSectionV3({
     if (!clienteId) return;
     setClienteFocusId(clienteId);
   }
+
+  function resetToList() {
+    if (pacienteFocusId) {
+      setPacienteFocusId(null);
+      setPacienteInitialEditing(false);
+      void reloadPacientes({ silent: true });
+      return true;
+    }
+    if (clienteFocusId) {
+      setClienteFocusId(null);
+      void reloadPacientes({ silent: true });
+      return true;
+    }
+    if (clienteFiltroId) {
+      onClearClienteFiltro?.();
+      return true;
+    }
+    return false;
+  }
+
+  usePanelNestedView(
+    Boolean(pacienteFocusId || clienteFocusId || clienteFiltroId),
+    resetToList,
+  );
 
   if (pacienteFocusId) {
     return (

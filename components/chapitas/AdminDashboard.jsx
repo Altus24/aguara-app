@@ -93,6 +93,14 @@ export default function AdminDashboard() {
   const [searchQuery, setSearchQuery] = useState('');
   const [tab, setTab] = useState('chapitas');
   const [registryQuery, setRegistryQuery] = useState('');
+
+  function selectAdminTab(next) {
+    setTab(next);
+    setRegistryQuery('');
+    setShowClinicaForm(false);
+    setEditingClinicaId(null);
+    setEditingMascota(null);
+  }
   const [clinicaForm, setClinicaForm] = useState(EMPTY_CLINICA_FORM);
   const [editingClinicaId, setEditingClinicaId] = useState(null);
   const [showClinicaForm, setShowClinicaForm] = useState(false);
@@ -696,10 +704,7 @@ export default function AdminDashboard() {
               <button
                 key={item.id}
                 type="button"
-                onClick={() => {
-                  setTab(item.id);
-                  setRegistryQuery('');
-                }}
+                onClick={() => selectAdminTab(item.id)}
                 className={`rounded-lg px-4 py-2 text-sm font-medium transition ${
                   tab === item.id
                     ? 'bg-blue-700 text-white'

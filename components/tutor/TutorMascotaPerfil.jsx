@@ -18,6 +18,7 @@ import {
   chapitaDisponibleParaActivar,
   vincularChapitaAMascotaDigital,
 } from "@/lib/chapitas/mascotasTutor";
+import BackButton from "@/components/shared/BackButton";
 import EscaneosMascotaSection from "@/components/tutor/EscaneosMascotaSection";
 import {
   actualizarDesparasitacionTutor,
@@ -46,7 +47,7 @@ import {
   enVentanaRecordatorio,
   etiquetaDiasVencimiento,
 } from "@/lib/chapitas/recordatoriosVentana";
-import { razasParaEspecie } from "@/lib/chapitas/razas";
+import { RAZA_OTRA, esRazaOtra, razasParaEspecie } from "@/lib/chapitas/razas";
 import {
   ConsultaHcLecturaModal,
 } from "@/components/hc/ConsultaHistorialUi";
@@ -136,6 +137,7 @@ export default function TutorMascotaPerfil() {
     { id: "vacunas", label: "Vacunas" },
     { id: "consultas", label: "Consultas" },
     { id: "tratamientos", label: "Tratamientos" },
+    { id: "escaneos", label: "Escaneos QR" },
   ];
 
   useEffect(() => {
@@ -437,6 +439,8 @@ export default function TutorMascotaPerfil() {
 
   const razasDisponibles = useMemo(() => razasParaEspecie(especie || "Perro"), [especie]);
   const razaFueraDeLista = Boolean(raza) && !razasDisponibles.includes(raza);
+  const razaSelectValue = esRazaOtra(raza) || razaFueraDeLista ? RAZA_OTRA : raza;
+  const mostrarRazaLibre = razaSelectValue === RAZA_OTRA;
 
   function cancelEditing() {
     if (!perfil) {
@@ -541,9 +545,12 @@ export default function TutorMascotaPerfil() {
   return (
     <section className="mx-auto w-full max-w-4xl px-4 py-8 sm:py-12">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <Link href="/tutor" className={secondaryBtnClass}>
-          ← Mis mascotas
-        </Link>
+        <div className="flex items-center gap-2">
+          <BackButton href="/tutor?tab=mascotas" label="Volver a mis mascotas" />
+          <Link href="/tutor?tab=mascotas" className="text-sm font-medium text-slate-600 hover:text-[#f37021]">
+            Mis mascotas
+          </Link>
+        </div>
         <div className="flex flex-wrap items-center gap-3">
           <Link
             href="/tutor?tab=recordatorios"
@@ -628,7 +635,7 @@ export default function TutorMascotaPerfil() {
                 <label className="block text-sm">
                   <span className="mb-1 block font-medium text-stone-700">Raza</span>
                   <select
-                    value={raza}
+                    value={razaSelectValue}
                     onChange={(e) => setRaza(e.target.value)}
                     className={fieldClass}
                   >
@@ -638,8 +645,18 @@ export default function TutorMascotaPerfil() {
                         {item}
                       </option>
                     ))}
-                    {razaFueraDeLista ? <option value={raza}>{raza}</option> : null}
                   </select>
+                  {mostrarRazaLibre ? (
+                    <input
+                      className={`${fieldClass} mt-2`}
+                      value={esRazaOtra(raza) ? "" : raza}
+                      onChange={(e) =>
+                        setRaza(e.target.value.trim() ? e.target.value : RAZA_OTRA)
+                      }
+                      placeholder="Escribí la raza"
+                      aria-label="Especificar otra raza"
+                    />
+                  ) : null}
                 </label>
                 <label className="block text-sm">
                   <span className="mb-1 block font-medium text-stone-700">Sexo</span>
@@ -1056,10 +1073,6 @@ export default function TutorMascotaPerfil() {
         ) : null}
       </section>
 
-      <div className="mb-5">
-        <EscaneosMascotaSection mascotaId={perfil.chapitaId || chapitaId} />
-      </div>
-
       <div className={`${cardClass} !p-0 overflow-hidden`}>
         <div
           className="flex gap-1 overflow-x-auto border-b border-stone-200 px-2 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
@@ -1131,6 +1144,13 @@ export default function TutorMascotaPerfil() {
               perfil={perfil}
               chapitaId={chapitaId}
               onChanged={reloadPerfilFicha}
+            />
+          ) : null}
+
+          {fichaTab === "escaneos" ? (
+            <EscaneosMascotaSection
+              embedded
+              mascotaId={perfil.chapitaId || chapitaId}
             />
           ) : null}
         </div>

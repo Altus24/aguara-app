@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import PushEnableControl from "@/components/chapitas/PushEnableControl";
 import {
@@ -15,6 +15,11 @@ import {
   IconUsers,
 } from "@/components/clinica/v3/icons";
 import "@/components/clinica/v3/clinica-v3.css";
+import {
+  PanelBackBar,
+  PanelBackButton,
+  PanelNavProvider,
+} from "@/components/shared/PanelNavContext";
 import EscaneoMapa from "@/components/tutor/EscaneoMapa";
 import DashboardSectionV3 from "@/components/tutor/v3/DashboardSectionV3";
 import { useBindPanelView, usePanelView } from "@/context/PanelViewContext";
@@ -24,7 +29,6 @@ import { usePanelShellMode } from "@/lib/chapitas/usePanelShellMode";
 import {
   actualizarTutor,
   getEscaneoById,
-  listarMascotasTutorCompletas,
   listarNotificacionesTutor,
   listarSolicitudesCompartirTutor,
   listarSolicitudesPerfilTutor,
@@ -117,7 +121,6 @@ export default function TutorPanelV3() {
 
   const [tab, setTab] = useState(readStoredTab);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [mascotasCount, setMascotasCount] = useState(0);
   const [pendientesPerfil, setPendientesPerfil] = useState(0);
   const [notifMensaje, setNotifMensaje] = useState("");
   const [notifCita, setNotifCita] = useState(null);
@@ -128,17 +131,45 @@ export default function TutorPanelV3() {
   const [escaneoDismissedId, setEscaneoDismissedId] = useState(null);
   const [perfilAlertDismissed, setPerfilAlertDismissed] = useState(false);
   const [agendaPrefill, setAgendaPrefill] = useState(null);
+  const [tabInstanceKey, setTabInstanceKey] = useState(0);
 
-  function selectTab(next) {
+  function selectTab(next, opts = {}) {
     const mapped = TAB_ALIASES[next] || next;
-    setTab(mapped);
+    if (!NAV_IDS.has(mapped)) return;
+    const sameTab = mapped === tab;
     setMenuOpen(false);
+    if (opts.agendaPrefill) {
+      setAgendaPrefill(opts.agendaPrefill);
+    } else if (!opts.keepPrefill) {
+      setAgendaPrefill(null);
+    }
+    if (sameTab) {
+      setTabInstanceKey((k) => k + 1);
+    } else {
+      setTab(mapped);
+      setTabInstanceKey(0);
+    }
     try {
       window.sessionStorage.setItem(TAB_STORAGE_KEY, mapped);
     } catch {
       /* ignore */
     }
   }
+
+  function goBack() {
+    setAgendaPrefill(null);
+    setTabInstanceKey((k) => k + 1);
+  }
+
+  const panelNavValue = useMemo(
+    () => ({
+      goBack,
+      tab,
+      selectTab,
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [tab],
+  );
 
   useEffect(() => {
     if (useDesktopShell) setMenuOpen(false);
@@ -165,11 +196,12 @@ export default function TutorPanelV3() {
     }
 
     if (sacar || mascota) {
-      setAgendaPrefill({
+      const prefill = {
         openForm: sacar,
         mascotaId: mascota || null,
-      });
-      if (sacar) selectTab("agenda");
+      };
+      if (sacar) selectTab("agenda", { agendaPrefill: prefill });
+      else setAgendaPrefill(prefill);
     }
 
     if (sacar || mascota || escaneoFlag || NAV_IDS.has(mapped)) {
@@ -200,18 +232,17 @@ export default function TutorPanelV3() {
   async function loadAlerts() {
     if (!tutor?.id) return;
     try {
-      const [sols, shares, notifs, mascotasData] = await Promise.all([
+      const [sols, shares, notifs] = await Promise.all([
         listarSolicitudesPerfilTutor(tutor.id, { soloPendientes: true }),
         listarSolicitudesCompartirTutor(tutor.id, { soloPendientes: true }),
         listarNotificacionesTutor(tutor.id, { soloNoLeidas: true }),
-        listarMascotasTutorCompletas(tutor.id, tutor.email).catch(() => ({ mascotas: [] })),
       ]);
       const pendientes = sols.length + shares.length;
       setPendientesPerfil((prev) => {
         if (prev === 0 && pendientes > 0) setPerfilAlertDismissed(false);
         return pendientes;
       });
-      setMascotasCount((mascotasData.mascotas || []).length);
+
       const citaNotif = notifs.find((n) => TIPOS_CITA_NOTIF.has(n.tipo)) || null;
       setNotifCita(citaNotif);
       const escaneoNotif = notifs.find((n) => TIPOS_ESCANEO_NOTIF.has(n.tipo)) || null;
@@ -481,20 +512,6 @@ export default function TutorPanelV3() {
         </nav>
 
         <div className="space-y-3 border-t border-slate-100 px-5 py-4">
-          <div>
-            <div className="mb-1.5 flex items-center justify-between text-[11px] text-slate-500">
-              <span>Mascotas</span>
-              <span className="tabular-nums">{mascotasCount}</span>
-            </div>
-            <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
-              <div
-                className="h-full rounded-full bg-[#f37021]"
-                style={{
-                  width: `${Math.min(100, (mascotasCount / Math.max(5, mascotasCount)) * 100)}%`,
-                }}
-              />
-            </div>
-          </div>
           <PushEnableControl
             audience="tutor"
             audienceId={tutor.id}
@@ -523,103 +540,118 @@ export default function TutorPanelV3() {
 
   const panelContent = (
     <div className="space-y-5">
+      {!useMobileShell ? <PanelBackBar /> : null}
       {alertsBanner}
 
       {tab === "dashboard" ? (
-        <DashboardSectionV3 tutor={tutor} onNavigate={selectTab} />
+        <DashboardSectionV3
+          key={`dashboard-${tabInstanceKey}`}
+          tutor={tutor}
+          onNavigate={selectTab}
+        />
       ) : null}
 
-      {tab === "recordatorios" ? sectionCard(<RecordatoriosSection tutor={tutor} />) : null}
+      {tab === "recordatorios" ? (
+        <RecordatoriosSection key={`recordatorios-${tabInstanceKey}`} tutor={tutor} />
+      ) : null}
 
-      {tab === "mascotas" ? sectionCard(<MascotasSection tutor={tutor} />) : null}
+      {tab === "mascotas" ? (
+        <div key={`mascotas-${tabInstanceKey}`}>{sectionCard(<MascotasSection tutor={tutor} />)}</div>
+      ) : null}
 
       {tab === "agenda" ? (
-        sectionCard(
-          <AgendaSection
-            tutor={tutor}
-            prefill={agendaPrefill}
-            onPrefillConsumed={() => setAgendaPrefill(null)}
-          />,
-        )
+        <AgendaSection
+          key={`agenda-${tabInstanceKey}`}
+          tutor={tutor}
+          prefill={agendaPrefill}
+          onPrefillConsumed={() => setAgendaPrefill(null)}
+        />
       ) : null}
 
-      {tab === "historial" ? sectionCard(<HistorialSection tutor={tutor} />) : null}
+      {tab === "historial" ? (
+        <div key={`historial-${tabInstanceKey}`}>
+          {sectionCard(<HistorialSection tutor={tutor} />)}
+        </div>
+      ) : null}
 
-      {tab === "permisos" ? sectionCard(<PermisosSection tutor={tutor} />) : null}
+      {tab === "permisos" ? (
+        <div key={`permisos-${tabInstanceKey}`}>
+          {sectionCard(<PermisosSection tutor={tutor} />)}
+        </div>
+      ) : null}
 
       {tab === "perfil" ? (
-        sectionCard(
-          <PerfilSection
-            tutor={tutor}
-            onSolicitudesChange={loadAlerts}
-            compactHeader={useMobileShell}
-          />,
-        )
+        <div key={`perfil-${tabInstanceKey}`}>
+          {sectionCard(
+            <PerfilSection
+              tutor={tutor}
+              onSolicitudesChange={loadAlerts}
+              compactHeader={useMobileShell}
+            />,
+          )}
+        </div>
       ) : null}
     </div>
   );
 
-  if (useMobileShell) {
-    return (
-      <div className="clinica-v3 tutor-v3 min-h-screen bg-[#f8fafc] text-slate-900" data-tab={tab}>
-        {menuOpen ? (
-          <div className="fixed inset-0 z-40">
-            <button
-              type="button"
-              className="absolute inset-0 bg-slate-900/30"
-              aria-label="Cerrar menú"
-              onClick={() => setMenuOpen(false)}
-            />
-            <div className="absolute inset-y-0 left-0 z-10 shadow-xl">
-              {renderSidebar({ mobile: true })}
-            </div>
+  const shell = useMobileShell ? (
+    <div className="clinica-v3 tutor-v3 min-h-screen bg-[#f8fafc] text-slate-900" data-tab={tab}>
+      {menuOpen ? (
+        <div className="fixed inset-0 z-40">
+          <button
+            type="button"
+            className="absolute inset-0 bg-slate-900/30"
+            aria-label="Cerrar menú"
+            onClick={() => setMenuOpen(false)}
+          />
+          <div className="absolute inset-y-0 left-0 z-10 shadow-xl">
+            {renderSidebar({ mobile: true })}
           </div>
-        ) : null}
+        </div>
+      ) : null}
 
-        <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/90 px-4 py-3 backdrop-blur">
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700"
-              aria-label="Abrir menú"
-              onClick={() => setMenuOpen(true)}
+      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/90 px-4 py-3 backdrop-blur">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700"
+            aria-label="Abrir menú"
+            onClick={() => setMenuOpen(true)}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              className="h-5 w-5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
             >
-              <svg
-                viewBox="0 0 24 24"
-                className="h-5 w-5"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-              >
-                <path d="M4 7h16M4 12h16M4 17h16" />
-              </svg>
-            </button>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-semibold text-slate-900">
-                {tutor.nombre_completo}
-              </p>
-              <p className="truncate text-xs text-slate-500">
-                {NAV.find((n) => n.id === tab)?.label || "Panel"}
-              </p>
-            </div>
-            <button
-              type="button"
-              title="Perfil"
-              aria-label="Ir a perfil"
-              onClick={() => selectTab("perfil")}
-              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:border-[#f37021]/40 hover:bg-[#fff4eb] hover:text-[#f37021]"
-            >
-              <IconSettings className="h-5 w-5" />
-            </button>
+              <path d="M4 7h16M4 12h16M4 17h16" />
+            </svg>
+          </button>
+          <PanelBackButton />
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-semibold text-slate-900">
+              {tutor.nombre_completo}
+            </p>
+            <p className="truncate text-xs text-slate-500">
+              {NAV.find((n) => n.id === tab)?.label || "Panel"}
+            </p>
           </div>
-        </header>
+          <button
+            type="button"
+            title="Perfil"
+            aria-label="Ir a perfil"
+            onClick={() => selectTab("perfil")}
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:border-[#f37021]/40 hover:bg-[#fff4eb] hover:text-[#f37021]"
+          >
+            <IconSettings className="h-5 w-5" />
+          </button>
+        </div>
+      </header>
 
-        <main className="px-4 py-5 sm:px-6">{panelContent}</main>
-      </div>
-    );
-  }
-
-  return (
+      <main className="px-4 py-5 sm:px-6">{panelContent}</main>
+    </div>
+  ) : (
     <div className="clinica-v3 tutor-v3 min-h-screen bg-[#f8fafc] text-slate-900" data-tab={tab}>
       <div className="fixed inset-y-0 left-0 z-30">{renderSidebar()}</div>
       <div className="pl-[260px]">
@@ -629,4 +661,6 @@ export default function TutorPanelV3() {
       </div>
     </div>
   );
+
+  return <PanelNavProvider value={panelNavValue}>{shell}</PanelNavProvider>;
 }

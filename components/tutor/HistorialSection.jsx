@@ -13,6 +13,7 @@ import {
   IconDescargar,
 } from "@/components/hc/ConsultaHistorialUi";
 import { ConsultaHistorialTable } from "@/components/hc/ConsultaHistorialTable";
+import { usePanelNestedView } from "@/components/shared/PanelNavContext";
 import {
   cardClass,
   fieldClass,
@@ -151,6 +152,18 @@ export default function HistorialSection({ tutor }) {
     const d = new Date();
     d.setHours(12, 0, 0, 0);
     return d;
+  });
+
+  usePanelNestedView(Boolean(consultaAbierta || showDownloadModal), () => {
+    if (consultaAbierta) {
+      setConsultaAbierta(null);
+      return true;
+    }
+    if (showDownloadModal) {
+      setShowDownloadModal(false);
+      return true;
+    }
+    return false;
   });
 
   const opcionesMascota = useMemo(() => {

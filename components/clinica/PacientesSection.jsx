@@ -14,9 +14,10 @@ import {
   primaryBtnClass,
   secondaryBtnClass,
 } from "@/components/clinica/ui";
-import { IconCalendar, IconFilePlus } from "@/components/clinica/v3/icons";
+import { IconCalendar, IconFilePlus, IconPhone } from "@/components/clinica/v3/icons";
 import { V3Modal } from "@/components/clinica/v3/ui";
-import { ConsultaHistorialList } from "@/components/hc/ConsultaHistorialUi";
+import { ConsultaHistorialTable } from "@/components/hc/ConsultaHistorialTable";
+import { usePanelNestedView } from "@/components/shared/PanelNavContext";
 import { formatIdentificadorPublico } from "@/lib/chapitas/chapitaId";
 import MascotaRegistroFields, {
   ESPECIES_MASCOTA,
@@ -30,30 +31,31 @@ import MedicacionExtrasFields, {
   normalizeHorarios,
 } from "@/components/mascotas/MedicacionExtrasFields";
 import VacunasCatalogoList from "@/components/mascotas/VacunasCatalogoList";
+import { IconArrowLeft } from "@/components/shared/BackButton";
 import ReadField from "@/components/shared/ReadField";
 import {
   IconAlergias,
   IconCastrado,
   IconChip,
   IconColor,
+  IconEdad,
   IconEnfermedad,
   IconEspecie,
-  IconId,
-  IconNacimiento,
   IconNotas,
   IconPencil,
   IconPeso,
+  IconQr,
   IconRaza,
   IconSexo,
   IconSistema,
   IconTemperamento,
   IconTutor,
+  IconWhatsApp,
 } from "@/components/shared/petProfileIcons";
 import {
   actualizarNotasInternasPaciente,
   actualizarPaciente,
   actualizarVacuna,
-  consultaPendienteCompletar,
   crearArchivosDesdeFiles,
   crearCliente,
   crearDesparasitacion,
@@ -73,7 +75,7 @@ import {
   obtenerPaciente,
 } from "@/lib/chapitas/clinicaOps";
 import { listarServiciosActivos } from "@/lib/chapitas/clinicas";
-import { razasParaEspecie } from "@/lib/chapitas/razas";
+import { RAZA_OTRA, esRazaOtra, razasParaEspecie } from "@/lib/chapitas/razas";
 import { crearTratamiento } from "@/lib/chapitas/mascotaPerfil";
 import { supabase } from "@/lib/chapitas/supabaseClient";
 import { confirmGuardar } from "@/lib/confirmAction";
@@ -95,6 +97,38 @@ function castradoLabel(value) {
   if (value === "ns" || value == null) return "No sé";
   return "—";
 }
+
+function formatEdadDetalle(fechaNacimiento) {
+  if (!fechaNacimiento) return null;
+  const nac = new Date(fechaNacimiento);
+  if (Number.isNaN(nac.getTime())) return null;
+  const hoy = new Date();
+  let meses =
+    (hoy.getFullYear() - nac.getFullYear()) * 12 + (hoy.getMonth() - nac.getMonth());
+  if (hoy.getDate() < nac.getDate()) meses -= 1;
+  if (meses < 0) meses = 0;
+  const años = Math.floor(meses / 12);
+  const mesesRest = meses % 12;
+  const parts = [];
+  if (años > 0) parts.push(`${años} año${años === 1 ? "" : "s"}`);
+  if (mesesRest > 0) parts.push(`${mesesRest} mes${mesesRest === 1 ? "" : "es"}`);
+  if (parts.length === 0) parts.push("< 1 mes");
+  return `${parts.join(", ")} (Nac. ${formatDate(fechaNacimiento)})`;
+}
+
+function whatsappHrefFromPhone(telefono) {
+  if (!telefono) return null;
+  const digits = String(telefono).replace(/\D/g, "");
+  if (!digits) return null;
+  let normalized = digits;
+  if (digits.startsWith("54")) normalized = digits;
+  else if (digits.startsWith("0")) normalized = `54${digits.slice(1)}`;
+  else if (digits.length <= 10) normalized = `549${digits}`;
+  return `https://wa.me/${normalized}`;
+}
+
+const outlineOrangeBtnClass =
+  "inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-aguara-orange bg-white px-4 text-sm font-medium text-aguara-orange hover:bg-[#fff4eb] disabled:opacity-60";
 
 function formFromPaciente(p) {
   return {
@@ -523,6 +557,12 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
   const [showCitaForm, setShowCitaForm] = useState(false);
   const [showHcForm, setShowHcForm] = useState(false);
   const [selectedConsultaId, setSelectedConsultaId] = useState(null);
+  const [fichaTab, setFichaTab] = useState("vacunas");
+  const FICHA_TABS = [
+    { id: "vacunas", label: "Vacunas" },
+    { id: "consultas", label: "Consultas" },
+    { id: "tratamientos", label: "Tratamientos" },
+  ];
   const [citaMsg, setCitaMsg] = useState("");
   const [busyFicha, setBusyFicha] = useState(false);
   const [fichaMsg, setFichaMsg] = useState("");
@@ -702,6 +742,15 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clinicaId, pacienteId]);
 
+  usePanelNestedView(true, () => {
+    if (selectedConsultaId) {
+      setSelectedConsultaId(null);
+      return true;
+    }
+    onBack?.();
+    return true;
+  });
+
   if (loading) return <p className="text-sm text-stone-500">Cargando ficha…</p>;
   if (error) return <p className="text-sm text-red-700">{error}</p>;
   if (!paciente) return null;
@@ -720,16 +769,22 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
     );
   }
 
+  const tutor = paciente.clinica_clientes || null;
+  const tutorTelefono = tutor?.telefono || "";
+  const tutorWhatsappHref = whatsappHrefFromPhone(tutorTelefono);
+  const identificadorPublico = formatIdentificadorPublico(paciente.chapita_codigo);
+  const edadDetalle = formatEdadDetalle(paciente.fecha_nacimiento);
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <button type="button" className={secondaryBtnClass} onClick={onBack}>
-          ← Volver al listado
+          <IconArrowLeft className="h-4 w-4" /> Volver al listado
         </button>
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
-            className={primaryBtnClass}
+            className={outlineOrangeBtnClass}
             onClick={() => {
               setCitaMsg("");
               setShowHcForm(false);
@@ -807,23 +862,45 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
                 </select>
               </Field>
               <Field label="Raza" id="edit-pac-raza">
-                <select
-                  id="edit-pac-raza"
-                  className={fieldClass}
-                  value={editForm.raza}
-                  onChange={(e) => setEditForm((f) => ({ ...f, raza: e.target.value }))}
-                >
-                  <option value="">Sin especificar</option>
-                  {razasParaEspecie(editForm.especie || "Perro").map((r) => (
-                    <option key={r} value={r}>
-                      {r}
-                    </option>
-                  ))}
-                  {editForm.raza &&
-                  !razasParaEspecie(editForm.especie || "Perro").includes(editForm.raza) ? (
-                    <option value={editForm.raza}>{editForm.raza}</option>
-                  ) : null}
-                </select>
+                {(() => {
+                  const razasOpts = razasParaEspecie(editForm.especie || "Perro");
+                  const fuera = Boolean(editForm.raza) && !razasOpts.includes(editForm.raza);
+                  const selectVal =
+                    esRazaOtra(editForm.raza) || fuera ? RAZA_OTRA : editForm.raza;
+                  return (
+                    <>
+                      <select
+                        id="edit-pac-raza"
+                        className={fieldClass}
+                        value={selectVal}
+                        onChange={(e) =>
+                          setEditForm((f) => ({ ...f, raza: e.target.value }))
+                        }
+                      >
+                        <option value="">Sin especificar</option>
+                        {razasOpts.map((r) => (
+                          <option key={r} value={r}>
+                            {r}
+                          </option>
+                        ))}
+                      </select>
+                      {selectVal === RAZA_OTRA ? (
+                        <input
+                          className={`${fieldClass} mt-2`}
+                          value={esRazaOtra(editForm.raza) ? "" : editForm.raza}
+                          onChange={(e) =>
+                            setEditForm((f) => ({
+                              ...f,
+                              raza: e.target.value.trim() ? e.target.value : RAZA_OTRA,
+                            }))
+                          }
+                          placeholder="Escribí la raza"
+                          aria-label="Especificar otra raza"
+                        />
+                      ) : null}
+                    </>
+                  );
+                })()}
               </Field>
               <Field label="Sexo" id="edit-pac-sexo">
                 <select
@@ -951,139 +1028,188 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
             </button>
           </form>
         ) : (
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:gap-4">
-            <div className="mx-auto w-[8.5rem] shrink-0 text-center sm:mx-0 sm:text-left">
-              {paciente.foto_url ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={paciente.foto_url}
-                  alt=""
-                  className="mx-auto size-[7.5rem] rounded-xl object-cover ring-1 ring-stone-200"
-                />
-              ) : (
-                <span className="mx-auto grid size-[7.5rem] place-items-center rounded-xl bg-[#FFF1E8] text-3xl font-semibold text-[#F26419]">
-                  {paciente.nombre?.charAt(0)?.toUpperCase() || "·"}
-                </span>
-              )}
-              <h2 className="mt-2 text-lg font-semibold leading-tight tracking-tight text-aguara-ink">
-                {paciente.nombre}
-              </h2>
-              {paciente.fallecido ? (
-                <span className="mt-1 inline-flex items-center rounded-full bg-stone-200 px-2 py-0.5 text-[11px] font-semibold text-stone-700">
-                  Fallecido/a
-                </span>
-              ) : null}
+          <div className="space-y-5">
+            <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:gap-6">
+              <div className="mx-auto w-full max-w-[12rem] shrink-0 text-center lg:mx-0 lg:max-w-[10.5rem] lg:text-left">
+                {paciente.foto_url ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={paciente.foto_url}
+                    alt=""
+                    className="mx-auto aspect-square w-full rounded-xl object-cover ring-1 ring-stone-200"
+                  />
+                ) : (
+                  <span className="mx-auto grid aspect-square w-full place-items-center rounded-xl bg-[#FFF1E8] text-4xl font-semibold text-[#F26419]">
+                    {paciente.nombre?.charAt(0)?.toUpperCase() || "·"}
+                  </span>
+                )}
+                <h2 className="mt-3 text-xl font-semibold leading-tight tracking-tight text-slate-900">
+                  {paciente.nombre}
+                </h2>
+                {paciente.fallecido ? (
+                  <span className="mt-1.5 inline-flex items-center rounded-full bg-stone-200 px-2 py-0.5 text-[11px] font-semibold text-stone-700">
+                    Fallecido/a
+                  </span>
+                ) : null}
+              </div>
+
+              <div className="grid min-w-0 flex-1 gap-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(16rem,0.9fr)] lg:gap-6">
+                <section className="min-w-0">
+                  <div className="mb-3 flex items-center justify-between gap-2">
+                    <h3 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-stone-400">
+                      Datos de la mascota
+                    </h3>
+                    <button
+                      type="button"
+                      title="Editar"
+                      aria-label="Editar datos de la mascota"
+                      className="inline-flex size-8 items-center justify-center rounded-lg text-[#F26419] transition hover:bg-[#FFF1E8]"
+                      onClick={() => {
+                        setEditForm(formFromPaciente(paciente));
+                        setEditing(true);
+                        setFichaMsg("");
+                        setFichaErr("");
+                      }}
+                    >
+                      <IconPencil className="h-4 w-4" />
+                    </button>
+                  </div>
+                  <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+                    <ReadField label="Especie" value={paciente.especie} icon={<IconEspecie />} />
+                    <ReadField label="Raza" value={paciente.raza} icon={<IconRaza />} />
+                    <ReadField label="Sexo" value={paciente.sexo} icon={<IconSexo />} />
+                    <ReadField label="Edad" value={edadDetalle} icon={<IconEdad />} />
+                    <ReadField
+                      label="Castrado"
+                      value={castradoLabel(paciente.castrado)}
+                      icon={<IconCastrado />}
+                    />
+                    <ReadField label="Color" value={paciente.color} icon={<IconColor />} />
+                    <ReadField
+                      label="Temperamento"
+                      value={paciente.temperamento}
+                      icon={<IconTemperamento />}
+                    />
+                    {paciente.peso != null && paciente.peso !== "" ? (
+                      <ReadField
+                        label="Peso"
+                        value={`${paciente.peso} kg`}
+                        icon={<IconPeso />}
+                      />
+                    ) : null}
+                    {paciente.enfermedad ? (
+                      <ReadField
+                        label="Enfermedad"
+                        value={paciente.enfermedad}
+                        icon={<IconEnfermedad />}
+                      />
+                    ) : null}
+                    {paciente.alergias ? (
+                      <ReadField
+                        label="Alergias"
+                        value={paciente.alergias}
+                        icon={<IconAlergias />}
+                      />
+                    ) : null}
+                  </div>
+                </section>
+
+                <section className="rounded-xl border border-stone-200 bg-stone-50/80 p-3.5 sm:p-4">
+                  <h3 className="mb-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-stone-400">
+                    Datos identificatorios
+                  </h3>
+                  <div className="space-y-3">
+                    <ReadField
+                      label="ID de Sistema"
+                      value={paciente.nro_sistema}
+                      icon={<IconSistema />}
+                    />
+                    <ReadField
+                      label="Identificador QR"
+                      value={identificadorPublico}
+                      icon={<IconQr />}
+                    />
+                    <ReadField label="Número de Chip" value={paciente.chip} icon={<IconChip />} />
+                  </div>
+                </section>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-stretch">
+              <section className="w-full shrink-0 rounded-xl border border-stone-200 bg-stone-50/80 p-3.5 text-left sm:w-[10.5rem]">
+                <h3 className="mb-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-stone-400">
+                  Tutor
+                </h3>
+                {tutor?.nombre_completo ? (
+                  <div className="space-y-2.5">
+                    <ReadField
+                      label="Nombre"
+                      value={tutor.nombre_completo}
+                      icon={<IconTutor />}
+                    />
+                    <div className="flex items-start gap-2">
+                      <span className="mt-0.5 grid size-5 shrink-0 place-items-center text-[#F26419]">
+                        <IconPhone className="h-3.5 w-3.5" />
+                      </span>
+                      <div className="min-w-0 leading-tight">
+                        <p className="text-[10px] font-medium uppercase tracking-wide text-stone-400">
+                          Teléfono
+                        </p>
+                        {tutorTelefono ? (
+                          <div className="mt-0.5 flex flex-wrap items-center gap-2">
+                            <a
+                              href={`tel:${tutorTelefono}`}
+                              className="text-sm font-medium text-aguara-ink hover:text-[#F26419]"
+                            >
+                              {tutorTelefono}
+                            </a>
+                            {tutorWhatsappHref ? (
+                              <a
+                                href={tutorWhatsappHref}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                title="Abrir WhatsApp"
+                                aria-label="Abrir WhatsApp"
+                                className="inline-flex text-[#25D366] transition hover:opacity-80"
+                              >
+                                <IconWhatsApp className="h-4 w-4" />
+                              </a>
+                            ) : null}
+                          </div>
+                        ) : (
+                          <p className="mt-0.5 text-sm text-aguara-ink">—</p>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <p className="text-sm text-stone-500">Sin tutor asociado</p>
+                )}
+              </section>
+
               <button
                 type="button"
                 onClick={openNotasInternasModal}
-                className="mt-2 w-full rounded-lg border border-stone-200 bg-stone-50/80 px-2 py-1.5 text-left transition hover:border-[#F26419]/40 hover:bg-[#FFF1E8]/60"
+                className="flex min-h-[7.5rem] min-w-0 flex-1 items-start gap-3 rounded-xl border border-amber-200/80 bg-[#FFF8E8] px-3.5 py-3 text-left transition hover:border-amber-300 hover:bg-[#FFF3D6]"
                 title="Notas internas (solo clínica)"
               >
-                <span className="flex items-center gap-1 text-[10px] font-medium uppercase tracking-wide text-[#F26419]">
-                  <IconNotas className="h-3 w-3" />
-                  Notas internas
+                <span className="mt-0.5 text-amber-700">
+                  <IconNotas className="h-4 w-4" />
                 </span>
-                {paciente.notas_internas?.trim() ? (
-                  <p className="mt-0.5 line-clamp-3 whitespace-pre-wrap text-[11px] leading-snug text-stone-600">
-                    {paciente.notas_internas}
-                  </p>
-                ) : (
-                  <p className="mt-0.5 text-[11px] text-stone-400">Tocá para cargar…</p>
-                )}
-              </button>
-            </div>
-
-            <div className="relative min-w-0 flex-1 rounded-xl border border-stone-200 bg-stone-50/40 px-3 py-2.5 sm:px-3.5">
-              <button
-                type="button"
-                title="Editar"
-                aria-label="Editar datos de la mascota"
-                className="absolute right-2 top-2 inline-flex size-8 items-center justify-center rounded-lg text-[#F26419] transition hover:bg-[#FFF1E8]"
-                onClick={() => {
-                  setEditForm(formFromPaciente(paciente));
-                  setEditing(true);
-                  setFichaMsg("");
-                  setFichaErr("");
-                }}
-              >
-                <IconPencil className="h-4 w-4" />
-              </button>
-
-              <div className="grid gap-x-5 gap-y-1.5 pr-8 sm:grid-cols-2">
-                <ReadField label="Especie" value={paciente.especie} icon={<IconEspecie />} />
-                <ReadField label="Color" value={paciente.color} icon={<IconColor />} />
-                <ReadField label="Raza" value={paciente.raza} icon={<IconRaza />} />
-                <ReadField label="Chip" value={paciente.chip} icon={<IconChip />} />
-                <ReadField label="Sexo" value={paciente.sexo} icon={<IconSexo />} />
-                <ReadField
-                  label="N° sistema"
-                  value={paciente.nro_sistema}
-                  icon={<IconSistema />}
-                />
-                <ReadField
-                  label="Castrado/a"
-                  value={castradoLabel(paciente.castrado)}
-                  icon={<IconCastrado />}
-                />
-                <ReadField
-                  label="Identificador"
-                  value={formatIdentificadorPublico(paciente.chapita_codigo)}
-                  icon={<IconId />}
-                />
-                <ReadField
-                  label="Fecha de nacimiento"
-                  value={paciente.fecha_nacimiento ? formatDate(paciente.fecha_nacimiento) : null}
-                  icon={<IconNacimiento />}
-                />
-                <ReadField label="Tutor" icon={<IconTutor />}>
-                  {paciente.clinica_clientes?.nombre_completo ? (
-                    <div>
-                      <p className="text-sm font-medium text-aguara-ink">
-                        {paciente.clinica_clientes.nombre_completo}
-                      </p>
-                      {paciente.clinica_clientes.telefono ? (
-                        <p className="text-xs text-stone-500">
-                          {paciente.clinica_clientes.telefono}
-                        </p>
-                      ) : null}
-                    </div>
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-semibold text-stone-800">Notas internas</span>
+                    <IconPencil className="h-3.5 w-3.5 shrink-0 text-stone-400" />
+                  </span>
+                  {paciente.notas_internas?.trim() ? (
+                    <p className="mt-1 whitespace-pre-wrap text-sm leading-snug text-stone-600">
+                      {paciente.notas_internas}
+                    </p>
                   ) : (
-                    <p className="text-sm text-aguara-ink">—</p>
+                    <p className="mt-1 text-sm text-stone-400">Tocá para cargar notas internas…</p>
                   )}
-                </ReadField>
-              </div>
-
-              {(paciente.temperamento ||
-                paciente.peso != null ||
-                paciente.enfermedad ||
-                paciente.alergias) && (
-                <div className="mt-2 grid gap-x-5 gap-y-1.5 border-t border-stone-200/80 pt-2 pr-8 sm:grid-cols-2">
-                  <ReadField
-                    label="Temperamento"
-                    value={paciente.temperamento}
-                    icon={<IconTemperamento />}
-                  />
-                  <ReadField
-                    label="Peso"
-                    value={
-                      paciente.peso != null && paciente.peso !== ""
-                        ? `${paciente.peso} kg`
-                        : null
-                    }
-                    icon={<IconPeso />}
-                  />
-                  <ReadField
-                    label="Enfermedad"
-                    value={paciente.enfermedad}
-                    icon={<IconEnfermedad />}
-                  />
-                  <ReadField
-                    label="Alergias"
-                    value={paciente.alergias}
-                    icon={<IconAlergias />}
-                  />
-                </div>
-              )}
+                </span>
+              </button>
             </div>
           </div>
         )}
@@ -1191,544 +1317,611 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
         />
       </V3Modal>
 
-      <div className={cardClass}>
-        <h3 className="font-semibold text-aguara-ink">Historial de consultas</h3>
-        <p className="mt-1 text-xs text-stone-500">
-          Incluye historias de otras clínicas con el mismo identificador (solo lectura).
-        </p>
-        <ConsultaHistorialList
-          consultas={consultas}
-          archivos={archivos}
-          emptyText="Sin consultas registradas."
-          onOpen={(c) => setSelectedConsultaId(c.id)}
-          metaSuffixFor={(c) => {
-            const porCompletar = consultaPendienteCompletar(c);
-            const propia = !c.clinica_id || c.clinica_id === clinicaId;
+      {fichaMsg ? <p className="text-sm text-emerald-700">{fichaMsg}</p> : null}
+      {fichaErr ? <p className="text-sm text-red-700">{fichaErr}</p> : null}
+
+      <div className={`${cardClass} !p-0 overflow-hidden`}>
+        <div
+          className="flex gap-1 overflow-x-auto border-b border-stone-200 px-2 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          role="tablist"
+          aria-label="Ficha clínica"
+        >
+          {FICHA_TABS.map((item) => {
+            const active = fichaTab === item.id;
             return (
-              <p className="text-xs text-stone-500">
-                {c.cerrada ? "Firmada" : porCompletar ? "Por completar" : "Borrador"}
-                {!propia ? ` · compartida (${c.clinicas?.nombre || "otra clínica"})` : ""}
-                {porCompletar && propia ? (
-                  <span className="ml-2 inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900">
-                    Completar
-                  </span>
-                ) : null}
-              </p>
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setFichaTab(item.id)}
+                className={`min-h-[44px] shrink-0 px-4 py-2.5 text-sm font-medium transition ${
+                  active
+                    ? "border-b-2 border-[#F26419] text-[#F26419]"
+                    : "border-b-2 border-transparent text-stone-500 hover:text-stone-800"
+                }`}
+              >
+                {item.label}
+              </button>
             );
-          }}
-        />
-      </div>
-
-      <div>
-        <h3 className="text-base font-semibold text-aguara-ink">Cargar en la ficha</h3>
-        <p className="mt-1 text-sm text-stone-500">
-          Se muestra el último registro. Abrí cada sección solo para agregar uno nuevo.
-        </p>
-        {fichaMsg ? <p className="mt-2 text-sm text-emerald-700">{fichaMsg}</p> : null}
-        {fichaErr ? <p className="mt-2 text-sm text-red-700">{fichaErr}</p> : null}
-      </div>
-
-      <div className={`${cardClass} space-y-3`}>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="font-semibold text-aguara-ink">Vacunas</h3>
-          <span className="rounded-full bg-stone-100 px-2 py-0.5 text-[11px] font-medium text-stone-600">
-            Catálogo completo · vencimiento a 1 año
-          </span>
+          })}
         </div>
-        <VacunasCatalogoList
-          especie={paciente.especie}
-          vacunas={vacunas}
-          formatDate={formatDate}
-          fieldClass={fieldClass}
-          primaryBtnClass={primaryBtnClass}
-          secondaryBtnClass={secondaryBtnClass}
-          busy={busyFicha}
-          canUpdateVacuna={(v) => v.origen !== "tutor"}
-          onRegistrar={async ({ nombre, fecha, proxima_fecha, imagen_url }) => {
-            setBusyFicha(true);
-            setFichaMsg("");
-            setFichaErr("");
-            try {
-              await crearVacuna(clinicaId, {
-                paciente_id: paciente.id,
-                nombre,
-                fecha,
-                proxima_fecha,
-                imagen_url: imagen_url || null,
-              });
-              setFichaMsg("Vacuna registrada.");
-              await reloadFicha();
-            } finally {
-              setBusyFicha(false);
-            }
-          }}
-          onActualizarFecha={async (vacuna, { fecha, proxima_fecha, imagen_url }) => {
-            if (vacuna.origen === "tutor") {
-              throw new Error("Las vacunas del tutor se actualizan desde el portal del tutor.");
-            }
-            setBusyFicha(true);
-            setFichaMsg("");
-            setFichaErr("");
-            try {
-              const patch = {
-                nombre: vacuna.nombre,
-                fecha,
-                proxima_fecha,
-                lote: vacuna.lote || null,
-                notas: vacuna.notas || null,
-                veterinario_id: vacuna.veterinario_id || null,
-              };
-              if (imagen_url !== undefined) {
-                patch.imagen_url = imagen_url || null;
-              }
-              await actualizarVacuna(vacuna.id, patch);
-              setFichaMsg("Fecha de vacuna actualizada.");
-              await reloadFicha();
-            } finally {
-              setBusyFicha(false);
-            }
-          }}
-        />
-      </div>
 
-      <div className="grid gap-5 lg:grid-cols-2 xl:grid-cols-3">
-        <FichaColocacionCard
-          title="Desparasitación"
-          items={desparas}
-          selected={despSel}
-          onSelect={setDespSel}
-          emptyLabel="Sin desparasitaciones previas."
-          optionLabel={(d) => `${d.producto} · ${formatDate(d.fecha)}`}
-          renderDetalle={(d) => (
-            <div className="space-y-1 text-sm text-stone-700">
-              <p>
-                <strong>{d.producto}</strong>
-              </p>
-              <p>Aplicada: {formatDate(d.fecha) || "—"}</p>
-              <p>Caducidad: {formatDate(d.proxima_fecha) || "—"}</p>
-            </div>
-          )}
-          form={
-            <form
-              className="space-y-2"
-              onSubmit={async (e) => {
-                e.preventDefault();
-                if (!(await confirmGuardar(`la desparasitación “${despForm.producto.trim()}”`))) {
-                  return;
-                }
-                setBusyFicha(true);
-                setFichaMsg("");
-                setFichaErr("");
-                try {
-                  await crearDesparasitacion(clinicaId, {
-                    paciente_id: paciente.id,
-                    ...despForm,
-                  });
-                  setDespForm({ producto: "", fecha: "", proxima_fecha: "" });
-                  setFichaMsg("Desparasitación agregada.");
-                  await reloadFicha();
-                } catch (err) {
-                  setFichaErr(
-                    err instanceof Error ? err.message : "No se pudo agregar la desparasitación.",
-                  );
-                } finally {
-                  setBusyFicha(false);
-                }
-              }}
-            >
-              <input
-                required
-                placeholder="Producto"
-                className={fieldClass}
-                value={despForm.producto}
-                onChange={(e) => setDespForm((v) => ({ ...v, producto: e.target.value }))}
-              />
-              <label className="block text-xs text-stone-500">
-                Fecha de aplicación
-                <input
-                  type="date"
-                  className={`${fieldClass} mt-1`}
-                  value={despForm.fecha}
-                  onChange={(e) => setDespForm((v) => ({ ...v, fecha: e.target.value }))}
-                />
-              </label>
-              <label className="block text-xs text-stone-500">
-                Fecha de caducidad
-                <input
-                  type="date"
-                  className={`${fieldClass} mt-1`}
-                  value={despForm.proxima_fecha}
-                  onChange={(e) => setDespForm((v) => ({ ...v, proxima_fecha: e.target.value }))}
-                />
-              </label>
-              <p className="text-xs text-stone-400">
-                Si cargás caducidad, aparece en los recordatorios del tutor.
-              </p>
-              <button type="submit" className={primaryBtnClass} disabled={busyFicha}>
-                Agregar
-              </button>
-            </form>
-          }
-        />
-
-        <FichaColocacionCard
-          title="Archivo"
-          items={archivos}
-          selected={archivoSel}
-          onSelect={setArchivoSel}
-          emptyLabel="Sin archivos previos."
-          optionLabel={(a) => `${a.nombre} · ${a.tipo}`}
-          renderDetalle={(a) => (
-            <div className="space-y-1 text-sm text-stone-700">
-              <p>
-                <a
-                  href={a.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="font-medium text-aguara-orange hover:underline"
-                >
-                  {a.nombre}
-                </a>{" "}
-                <span className="text-stone-500">({a.tipo})</span>
-              </p>
-              <p className="text-xs text-stone-500">{formatDateTime(a.creado_en)}</p>
-            </div>
-          )}
-          form={
-            <form
-              className="space-y-2"
-              onSubmit={async (e) => {
-                e.preventDefault();
-                const files = archivoForm.files || [];
-                if (!files.length) {
-                  setFichaErr("Seleccioná al menos un archivo del ordenador.");
-                  return;
-                }
-                const label =
-                  files.length === 1
-                    ? `el archivo “${files[0].name}”`
-                    : `los ${files.length} archivos seleccionados`;
-                if (!(await confirmGuardar(label))) return;
-                setBusyFicha(true);
-                setFichaMsg("");
-                setFichaErr("");
-                try {
-                  await crearArchivosDesdeFiles(clinicaId, {
-                    paciente_id: paciente.id,
-                    consulta_id: null,
-                    tipo: archivoForm.tipo,
-                    files,
-                  });
-                  setArchivoForm({ tipo: "estudio", files: [] });
-                  if (archivoInputRef.current) archivoInputRef.current.value = "";
-                  setFichaMsg(
-                    files.length === 1
-                      ? "Archivo adjuntado."
-                      : `${files.length} archivos adjuntados.`,
-                  );
-                  await reloadFicha();
-                } catch (err) {
-                  setFichaErr(
-                    err instanceof Error ? err.message : "No se pudo adjuntar el archivo.",
-                  );
-                } finally {
-                  setBusyFicha(false);
-                }
-              }}
-            >
-              <select
-                className={fieldClass}
-                value={archivoForm.tipo}
-                onChange={(e) => setArchivoForm((v) => ({ ...v, tipo: e.target.value }))}
-              >
-                <option value="estudio">Estudio</option>
-                <option value="foto">Foto</option>
-                <option value="lab">Laboratorio</option>
-                <option value="otro">Otro</option>
-              </select>
-              <label className="block text-xs text-stone-500">
-                Archivos del ordenador
-                <input
-                  ref={archivoInputRef}
-                  required
-                  type="file"
-                  multiple
-                  className={`${fieldClass} mt-1`}
-                  onChange={(e) =>
-                    setArchivoForm((v) => ({
-                      ...v,
-                      files: Array.from(e.target.files || []),
-                    }))
-                  }
-                />
-              </label>
-              {archivoForm.files?.length ? (
-                <ul className="space-y-1 text-xs text-stone-600">
-                  {archivoForm.files.map((f) => (
-                    <li key={`${f.name}-${f.size}-${f.lastModified}`}>
-                      {f.name} · {(f.size / 1024).toFixed(0)} KB
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-              <button type="submit" className={primaryBtnClass} disabled={busyFicha}>
-                {archivoForm.files?.length > 1 ? "Adjuntar archivos" : "Adjuntar"}
-              </button>
-              <p className="text-xs text-stone-400">
-                Podés elegir varios (PDF, imágenes, Word, etc.). Máx. 20 MB c/u.
-              </p>
-            </form>
-          }
-        />
-
-        <FichaColocacionCard
-          title="Recordatorio tutor"
-          items={recordatorios}
-          selected={recordatorioSel}
-          onSelect={setRecordatorioSel}
-          emptyLabel="Sin recordatorios previos."
-          optionLabel={(r) =>
-            `${r.titulo}${
-              r.de_por_vida
-                ? " · de por vida"
-                : r.fecha_proxima
-                  ? ` · ${formatDate(r.fecha_proxima)}`
-                  : ""
-            }${formatHorariosLabel(r.horarios) ? ` · ${formatHorariosLabel(r.horarios)}` : ""}`
-          }
-          renderDetalle={(r) => (
-            <div className="space-y-1 text-sm text-stone-700">
-              <p>
-                <strong>{r.titulo}</strong>{" "}
-                <span className="text-stone-500">({r.tipo})</span>
-                {r.activo === false ? (
-                  <span className="ml-2 text-xs text-stone-400">Inactivo</span>
-                ) : null}
-              </p>
-              {r.detalle ? <p>{r.detalle}</p> : null}
-              <p>
-                {r.de_por_vida
-                  ? "De por vida"
-                  : `Fecha: ${formatDate(r.fecha_proxima) || "—"}`}
-              </p>
-              {formatHorariosLabel(r.horarios) ? (
-                <p>Horarios: {formatHorariosLabel(r.horarios)}</p>
-              ) : null}
-            </div>
-          )}
-          form={
-            <form
-              className="space-y-2"
-              onSubmit={async (e) => {
-                e.preventDefault();
-                if (!(await confirmGuardar(`el recordatorio “${recordatorioForm.titulo.trim()}”`))) {
-                  return;
-                }
-                setBusyFicha(true);
-                setFichaMsg("");
-                setFichaErr("");
-                try {
-                  await crearRecordatorio(clinicaId, {
-                    paciente_id: paciente.id,
-                    cliente_id: paciente.cliente_id || paciente.clinica_clientes?.id || null,
-                    ...recordatorioForm,
-                    horarios: normalizeHorarios(recordatorioForm.horarios),
-                  });
-                  setRecordatorioForm({
-                    tipo: "medicacion",
-                    titulo: "",
-                    detalle: "",
-                    fecha_proxima: "",
-                    de_por_vida: false,
-                    horarios: [""],
-                  });
-                  setFichaMsg("Recordatorio cargado para el tutor.");
-                  await reloadFicha();
-                } catch (err) {
-                  setFichaErr(
-                    err instanceof Error ? err.message : "No se pudo cargar el recordatorio.",
-                  );
-                } finally {
-                  setBusyFicha(false);
-                }
-              }}
-            >
-              <select
-                className={fieldClass}
-                value={recordatorioForm.tipo}
-                onChange={(e) => setRecordatorioForm((v) => ({ ...v, tipo: e.target.value }))}
-              >
-                <option value="medicacion">Medicación</option>
-                <option value="control">Control</option>
-                <option value="vacuna">Vacuna</option>
-                <option value="otro">Otro</option>
-              </select>
-              <input
-                required
-                placeholder="Título"
-                className={fieldClass}
-                value={recordatorioForm.titulo}
-                onChange={(e) => setRecordatorioForm((v) => ({ ...v, titulo: e.target.value }))}
-              />
-              <input
-                placeholder="Detalle / dosis"
-                className={fieldClass}
-                value={recordatorioForm.detalle}
-                onChange={(e) => setRecordatorioForm((v) => ({ ...v, detalle: e.target.value }))}
-              />
-              {recordatorioForm.tipo === "medicacion" ? (
-                <MedicacionExtrasFields
+        <div className="p-5 sm:p-6" role="tabpanel">
+          {fichaTab === "vacunas" ? (
+            <div className="space-y-6">
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="font-semibold text-aguara-ink">Vacunas</h3>
+                  <span className="rounded-full bg-stone-100 px-2 py-0.5 text-[11px] font-medium text-stone-600">
+                    Catálogo completo · vencimiento a 1 año
+                  </span>
+                </div>
+                <VacunasCatalogoList
+                  especie={paciente.especie}
+                  vacunas={vacunas}
+                  formatDate={formatDate}
                   fieldClass={fieldClass}
-                  horarios={recordatorioForm.horarios}
-                  onHorariosChange={(horarios) =>
-                    setRecordatorioForm((v) => ({ ...v, horarios }))
-                  }
-                  dePorVida={recordatorioForm.de_por_vida}
-                  onDePorVidaChange={(de_por_vida) =>
-                    setRecordatorioForm((v) => ({
-                      ...v,
-                      de_por_vida,
-                      fecha_proxima: de_por_vida ? "" : v.fecha_proxima,
-                    }))
-                  }
-                  fechaFin={recordatorioForm.fecha_proxima}
-                  onFechaFinChange={(fecha_proxima) =>
-                    setRecordatorioForm((v) => ({ ...v, fecha_proxima }))
-                  }
-                  fechaFinLabel="Hasta / próxima fecha"
+                  primaryBtnClass={primaryBtnClass}
+                  secondaryBtnClass={secondaryBtnClass}
+                  busy={busyFicha}
+                  canUpdateVacuna={(v) => v.origen !== "tutor"}
+                  onRegistrar={async ({ nombre, fecha, proxima_fecha, imagen_url }) => {
+                    setBusyFicha(true);
+                    setFichaMsg("");
+                    setFichaErr("");
+                    try {
+                      await crearVacuna(clinicaId, {
+                        paciente_id: paciente.id,
+                        nombre,
+                        fecha,
+                        proxima_fecha,
+                        imagen_url: imagen_url || null,
+                      });
+                      setFichaMsg("Vacuna registrada.");
+                      await reloadFicha();
+                    } finally {
+                      setBusyFicha(false);
+                    }
+                  }}
+                  onActualizarFecha={async (vacuna, { fecha, proxima_fecha, imagen_url }) => {
+                    if (vacuna.origen === "tutor") {
+                      throw new Error(
+                        "Las vacunas del tutor se actualizan desde el portal del tutor.",
+                      );
+                    }
+                    setBusyFicha(true);
+                    setFichaMsg("");
+                    setFichaErr("");
+                    try {
+                      const patch = {
+                        nombre: vacuna.nombre,
+                        fecha,
+                        proxima_fecha,
+                        lote: vacuna.lote || null,
+                        notas: vacuna.notas || null,
+                        veterinario_id: vacuna.veterinario_id || null,
+                      };
+                      if (imagen_url !== undefined) {
+                        patch.imagen_url = imagen_url || null;
+                      }
+                      await actualizarVacuna(vacuna.id, patch);
+                      setFichaMsg("Fecha de vacuna actualizada.");
+                      await reloadFicha();
+                    } finally {
+                      setBusyFicha(false);
+                    }
+                  }}
                 />
-              ) : (
-                <input
-                  type="date"
-                  className={fieldClass}
-                  value={recordatorioForm.fecha_proxima}
-                  onChange={(e) =>
-                    setRecordatorioForm((v) => ({ ...v, fecha_proxima: e.target.value }))
-                  }
-                />
-              )}
-              <button type="submit" className={primaryBtnClass} disabled={busyFicha}>
-                Cargar para el tutor
-              </button>
-            </form>
-          }
-        />
+              </div>
 
-        <FichaColocacionCard
-          title="Tratamiento activo"
-          items={tratamientos}
-          selected={tratamientoSel}
-          onSelect={setTratamientoSel}
-          emptyLabel="Sin tratamientos previos."
-          optionLabel={(t) =>
-            `${t.titulo}${t.de_por_vida ? " · de por vida" : t.fecha_fin ? ` · hasta ${formatDate(t.fecha_fin)}` : ""}${
-              formatHorariosLabel(t.horarios) ? ` · ${formatHorariosLabel(t.horarios)}` : ""
-            }`
-          }
-          renderDetalle={(t) => (
-            <div className="space-y-1 text-sm text-stone-700">
-              <p>
-                <strong>{t.titulo}</strong>
-                {t.activo === false ? (
-                  <span className="ml-2 text-xs text-stone-400">Inactivo</span>
-                ) : null}
-              </p>
-              {t.detalle ? <p>{t.detalle}</p> : null}
-              <p>Inicio: {formatDate(t.fecha_inicio) || "—"}</p>
-              <p>
-                {t.de_por_vida
-                  ? "De por vida"
-                  : `Fin: ${formatDate(t.fecha_fin) || "—"}`}
-              </p>
-              {formatHorariosLabel(t.horarios) ? (
-                <p>Horarios: {formatHorariosLabel(t.horarios)}</p>
-              ) : null}
+              <div className="border-t border-stone-100 pt-5">
+                <FichaColocacionCard
+                  title="Desparasitación"
+                  items={desparas}
+                  selected={despSel}
+                  onSelect={setDespSel}
+                  emptyLabel="Sin desparasitaciones previas."
+                  optionLabel={(d) => `${d.producto} · ${formatDate(d.fecha)}`}
+                  renderDetalle={(d) => (
+                    <div className="space-y-1 text-sm text-stone-700">
+                      <p>
+                        <strong>{d.producto}</strong>
+                      </p>
+                      <p>Aplicada: {formatDate(d.fecha) || "—"}</p>
+                      <p>Caducidad: {formatDate(d.proxima_fecha) || "—"}</p>
+                    </div>
+                  )}
+                  form={
+                    <form
+                      className="space-y-2"
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        if (
+                          !(await confirmGuardar(
+                            `la desparasitación “${despForm.producto.trim()}”`,
+                          ))
+                        ) {
+                          return;
+                        }
+                        setBusyFicha(true);
+                        setFichaMsg("");
+                        setFichaErr("");
+                        try {
+                          await crearDesparasitacion(clinicaId, {
+                            paciente_id: paciente.id,
+                            ...despForm,
+                          });
+                          setDespForm({ producto: "", fecha: "", proxima_fecha: "" });
+                          setFichaMsg("Desparasitación agregada.");
+                          await reloadFicha();
+                        } catch (err) {
+                          setFichaErr(
+                            err instanceof Error
+                              ? err.message
+                              : "No se pudo agregar la desparasitación.",
+                          );
+                        } finally {
+                          setBusyFicha(false);
+                        }
+                      }}
+                    >
+                      <input
+                        required
+                        placeholder="Producto"
+                        className={fieldClass}
+                        value={despForm.producto}
+                        onChange={(e) =>
+                          setDespForm((v) => ({ ...v, producto: e.target.value }))
+                        }
+                      />
+                      <label className="block text-xs text-stone-500">
+                        Fecha de aplicación
+                        <input
+                          type="date"
+                          className={`${fieldClass} mt-1`}
+                          value={despForm.fecha}
+                          onChange={(e) =>
+                            setDespForm((v) => ({ ...v, fecha: e.target.value }))
+                          }
+                        />
+                      </label>
+                      <label className="block text-xs text-stone-500">
+                        Fecha de caducidad
+                        <input
+                          type="date"
+                          className={`${fieldClass} mt-1`}
+                          value={despForm.proxima_fecha}
+                          onChange={(e) =>
+                            setDespForm((v) => ({ ...v, proxima_fecha: e.target.value }))
+                          }
+                        />
+                      </label>
+                      <p className="text-xs text-stone-400">
+                        Si cargás caducidad, aparece en los recordatorios del tutor.
+                      </p>
+                      <button type="submit" className={primaryBtnClass} disabled={busyFicha}>
+                        Agregar
+                      </button>
+                    </form>
+                  }
+                />
+              </div>
             </div>
-          )}
-          form={
-            <form
-              className="space-y-2"
-              onSubmit={async (e) => {
-                e.preventDefault();
-                if (!(await confirmGuardar(`el tratamiento “${tratamientoForm.titulo.trim()}”`))) {
-                  return;
-                }
-                setBusyFicha(true);
-                setFichaMsg("");
-                setFichaErr("");
-                try {
-                  await crearTratamiento(clinicaId, {
-                    paciente_id: paciente.id,
-                    ...tratamientoForm,
-                    horarios: normalizeHorarios(tratamientoForm.horarios),
-                  });
-                  setTratamientoForm({
-                    titulo: "",
-                    detalle: "",
-                    fecha_inicio: "",
-                    fecha_fin: "",
-                    de_por_vida: false,
-                    horarios: [""],
-                  });
-                  setFichaMsg("Tratamiento guardado.");
-                  await reloadFicha();
-                } catch (err) {
-                  setFichaErr(
-                    err instanceof Error ? err.message : "No se pudo guardar el tratamiento.",
-                  );
-                } finally {
-                  setBusyFicha(false);
-                }
-              }}
-            >
-              <input
-                required
-                placeholder="Nombre del tratamiento"
-                className={fieldClass}
-                value={tratamientoForm.titulo}
-                onChange={(e) => setTratamientoForm((v) => ({ ...v, titulo: e.target.value }))}
+          ) : null}
+
+          {fichaTab === "consultas" ? (
+            <div>
+              <h3 className="mb-1 text-base font-semibold text-aguara-ink">
+                Historial de consultas
+              </h3>
+              <p className="mb-3 text-xs text-stone-500">
+                Incluye historias de otras clínicas con el mismo identificador (solo lectura).
+              </p>
+              <ConsultaHistorialTable
+                consultas={consultas}
+                archivos={archivos}
+                clinicaId={clinicaId}
+                emptyText="Sin consultas registradas."
+                hideMascota
+                onOpen={(c) => setSelectedConsultaId(c.id)}
               />
-              <input
-                placeholder="Detalle / indicaciones"
-                className={fieldClass}
-                value={tratamientoForm.detalle}
-                onChange={(e) => setTratamientoForm((v) => ({ ...v, detalle: e.target.value }))}
+            </div>
+          ) : null}
+
+          {fichaTab === "tratamientos" ? (
+            <div className="grid gap-5 lg:grid-cols-2 xl:grid-cols-3">
+              <FichaColocacionCard
+                title="Tratamiento activo"
+                items={tratamientos}
+                selected={tratamientoSel}
+                onSelect={setTratamientoSel}
+                emptyLabel="Sin tratamientos previos."
+                optionLabel={(t) =>
+                  `${t.titulo}${t.de_por_vida ? " · de por vida" : t.fecha_fin ? ` · hasta ${formatDate(t.fecha_fin)}` : ""}${
+                    formatHorariosLabel(t.horarios) ? ` · ${formatHorariosLabel(t.horarios)}` : ""
+                  }`
+                }
+                renderDetalle={(t) => (
+                  <div className="space-y-1 text-sm text-stone-700">
+                    <p>
+                      <strong>{t.titulo}</strong>
+                      {t.activo === false ? (
+                        <span className="ml-2 text-xs text-stone-400">Inactivo</span>
+                      ) : null}
+                    </p>
+                    {t.detalle ? <p>{t.detalle}</p> : null}
+                    <p>Inicio: {formatDate(t.fecha_inicio) || "—"}</p>
+                    <p>
+                      {t.de_por_vida
+                        ? "De por vida"
+                        : `Fin: ${formatDate(t.fecha_fin) || "—"}`}
+                    </p>
+                    {formatHorariosLabel(t.horarios) ? (
+                      <p>Horarios: {formatHorariosLabel(t.horarios)}</p>
+                    ) : null}
+                  </div>
+                )}
+                form={
+                  <form
+                    className="space-y-2"
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      if (
+                        !(await confirmGuardar(
+                          `el tratamiento “${tratamientoForm.titulo.trim()}”`,
+                        ))
+                      ) {
+                        return;
+                      }
+                      setBusyFicha(true);
+                      setFichaMsg("");
+                      setFichaErr("");
+                      try {
+                        await crearTratamiento(clinicaId, {
+                          paciente_id: paciente.id,
+                          ...tratamientoForm,
+                          horarios: normalizeHorarios(tratamientoForm.horarios),
+                        });
+                        setTratamientoForm({
+                          titulo: "",
+                          detalle: "",
+                          fecha_inicio: "",
+                          fecha_fin: "",
+                          de_por_vida: false,
+                          horarios: [""],
+                        });
+                        setFichaMsg("Tratamiento guardado.");
+                        await reloadFicha();
+                      } catch (err) {
+                        setFichaErr(
+                          err instanceof Error
+                            ? err.message
+                            : "No se pudo guardar el tratamiento.",
+                        );
+                      } finally {
+                        setBusyFicha(false);
+                      }
+                    }}
+                  >
+                    <input
+                      required
+                      placeholder="Nombre del tratamiento"
+                      className={fieldClass}
+                      value={tratamientoForm.titulo}
+                      onChange={(e) =>
+                        setTratamientoForm((v) => ({ ...v, titulo: e.target.value }))
+                      }
+                    />
+                    <input
+                      placeholder="Detalle / indicaciones"
+                      className={fieldClass}
+                      value={tratamientoForm.detalle}
+                      onChange={(e) =>
+                        setTratamientoForm((v) => ({ ...v, detalle: e.target.value }))
+                      }
+                    />
+                    <input
+                      type="date"
+                      className={fieldClass}
+                      value={tratamientoForm.fecha_inicio}
+                      onChange={(e) =>
+                        setTratamientoForm((v) => ({ ...v, fecha_inicio: e.target.value }))
+                      }
+                      title="Inicio"
+                    />
+                    <MedicacionExtrasFields
+                      fieldClass={fieldClass}
+                      horarios={tratamientoForm.horarios}
+                      onHorariosChange={(horarios) =>
+                        setTratamientoForm((v) => ({ ...v, horarios }))
+                      }
+                      dePorVida={tratamientoForm.de_por_vida}
+                      onDePorVidaChange={(de_por_vida) =>
+                        setTratamientoForm((v) => ({
+                          ...v,
+                          de_por_vida,
+                          fecha_fin: de_por_vida ? "" : v.fecha_fin,
+                        }))
+                      }
+                      fechaFin={tratamientoForm.fecha_fin}
+                      onFechaFinChange={(fecha_fin) =>
+                        setTratamientoForm((v) => ({ ...v, fecha_fin }))
+                      }
+                      fechaFinLabel="Fecha de finalización"
+                    />
+                    <button type="submit" className={primaryBtnClass} disabled={busyFicha}>
+                      Guardar tratamiento
+                    </button>
+                  </form>
+                }
               />
-              <input
-                type="date"
-                className={fieldClass}
-                value={tratamientoForm.fecha_inicio}
-                onChange={(e) =>
-                  setTratamientoForm((v) => ({ ...v, fecha_inicio: e.target.value }))
+
+              <FichaColocacionCard
+                title="Recordatorio tutor"
+                items={recordatorios}
+                selected={recordatorioSel}
+                onSelect={setRecordatorioSel}
+                emptyLabel="Sin recordatorios previos."
+                optionLabel={(r) =>
+                  `${r.titulo}${
+                    r.de_por_vida
+                      ? " · de por vida"
+                      : r.fecha_proxima
+                        ? ` · ${formatDate(r.fecha_proxima)}`
+                        : ""
+                  }${formatHorariosLabel(r.horarios) ? ` · ${formatHorariosLabel(r.horarios)}` : ""}`
                 }
-                title="Inicio"
+                renderDetalle={(r) => (
+                  <div className="space-y-1 text-sm text-stone-700">
+                    <p>
+                      <strong>{r.titulo}</strong>{" "}
+                      <span className="text-stone-500">({r.tipo})</span>
+                      {r.activo === false ? (
+                        <span className="ml-2 text-xs text-stone-400">Inactivo</span>
+                      ) : null}
+                    </p>
+                    {r.detalle ? <p>{r.detalle}</p> : null}
+                    <p>
+                      {r.de_por_vida
+                        ? "De por vida"
+                        : `Fecha: ${formatDate(r.fecha_proxima) || "—"}`}
+                    </p>
+                    {formatHorariosLabel(r.horarios) ? (
+                      <p>Horarios: {formatHorariosLabel(r.horarios)}</p>
+                    ) : null}
+                  </div>
+                )}
+                form={
+                  <form
+                    className="space-y-2"
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      if (
+                        !(await confirmGuardar(
+                          `el recordatorio “${recordatorioForm.titulo.trim()}”`,
+                        ))
+                      ) {
+                        return;
+                      }
+                      setBusyFicha(true);
+                      setFichaMsg("");
+                      setFichaErr("");
+                      try {
+                        await crearRecordatorio(clinicaId, {
+                          paciente_id: paciente.id,
+                          cliente_id:
+                            paciente.cliente_id || paciente.clinica_clientes?.id || null,
+                          ...recordatorioForm,
+                          horarios: normalizeHorarios(recordatorioForm.horarios),
+                        });
+                        setRecordatorioForm({
+                          tipo: "medicacion",
+                          titulo: "",
+                          detalle: "",
+                          fecha_proxima: "",
+                          de_por_vida: false,
+                          horarios: [""],
+                        });
+                        setFichaMsg("Recordatorio cargado para el tutor.");
+                        await reloadFicha();
+                      } catch (err) {
+                        setFichaErr(
+                          err instanceof Error
+                            ? err.message
+                            : "No se pudo cargar el recordatorio.",
+                        );
+                      } finally {
+                        setBusyFicha(false);
+                      }
+                    }}
+                  >
+                    <select
+                      className={fieldClass}
+                      value={recordatorioForm.tipo}
+                      onChange={(e) =>
+                        setRecordatorioForm((v) => ({ ...v, tipo: e.target.value }))
+                      }
+                    >
+                      <option value="medicacion">Medicación</option>
+                      <option value="control">Control</option>
+                      <option value="vacuna">Vacuna</option>
+                      <option value="otro">Otro</option>
+                    </select>
+                    <input
+                      required
+                      placeholder="Título"
+                      className={fieldClass}
+                      value={recordatorioForm.titulo}
+                      onChange={(e) =>
+                        setRecordatorioForm((v) => ({ ...v, titulo: e.target.value }))
+                      }
+                    />
+                    <input
+                      placeholder="Detalle / dosis"
+                      className={fieldClass}
+                      value={recordatorioForm.detalle}
+                      onChange={(e) =>
+                        setRecordatorioForm((v) => ({ ...v, detalle: e.target.value }))
+                      }
+                    />
+                    {recordatorioForm.tipo === "medicacion" ? (
+                      <MedicacionExtrasFields
+                        fieldClass={fieldClass}
+                        horarios={recordatorioForm.horarios}
+                        onHorariosChange={(horarios) =>
+                          setRecordatorioForm((v) => ({ ...v, horarios }))
+                        }
+                        dePorVida={recordatorioForm.de_por_vida}
+                        onDePorVidaChange={(de_por_vida) =>
+                          setRecordatorioForm((v) => ({
+                            ...v,
+                            de_por_vida,
+                            fecha_proxima: de_por_vida ? "" : v.fecha_proxima,
+                          }))
+                        }
+                        fechaFin={recordatorioForm.fecha_proxima}
+                        onFechaFinChange={(fecha_proxima) =>
+                          setRecordatorioForm((v) => ({ ...v, fecha_proxima }))
+                        }
+                        fechaFinLabel="Hasta / próxima fecha"
+                      />
+                    ) : (
+                      <input
+                        type="date"
+                        className={fieldClass}
+                        value={recordatorioForm.fecha_proxima}
+                        onChange={(e) =>
+                          setRecordatorioForm((v) => ({
+                            ...v,
+                            fecha_proxima: e.target.value,
+                          }))
+                        }
+                      />
+                    )}
+                    <button type="submit" className={primaryBtnClass} disabled={busyFicha}>
+                      Cargar para el tutor
+                    </button>
+                  </form>
+                }
               />
-              <MedicacionExtrasFields
-                fieldClass={fieldClass}
-                horarios={tratamientoForm.horarios}
-                onHorariosChange={(horarios) =>
-                  setTratamientoForm((v) => ({ ...v, horarios }))
+
+              <FichaColocacionCard
+                title="Archivo"
+                items={archivos}
+                selected={archivoSel}
+                onSelect={setArchivoSel}
+                emptyLabel="Sin archivos previos."
+                optionLabel={(a) => `${a.nombre} · ${a.tipo}`}
+                renderDetalle={(a) => (
+                  <div className="space-y-1 text-sm text-stone-700">
+                    <p>
+                      <a
+                        href={a.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="font-medium text-aguara-orange hover:underline"
+                      >
+                        {a.nombre}
+                      </a>{" "}
+                      <span className="text-stone-500">({a.tipo})</span>
+                    </p>
+                    <p className="text-xs text-stone-500">{formatDateTime(a.creado_en)}</p>
+                  </div>
+                )}
+                form={
+                  <form
+                    className="space-y-2"
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      const files = archivoForm.files || [];
+                      if (!files.length) {
+                        setFichaErr("Seleccioná al menos un archivo del ordenador.");
+                        return;
+                      }
+                      const label =
+                        files.length === 1
+                          ? `el archivo “${files[0].name}”`
+                          : `los ${files.length} archivos seleccionados`;
+                      if (!(await confirmGuardar(label))) return;
+                      setBusyFicha(true);
+                      setFichaMsg("");
+                      setFichaErr("");
+                      try {
+                        await crearArchivosDesdeFiles(clinicaId, {
+                          paciente_id: paciente.id,
+                          consulta_id: null,
+                          tipo: archivoForm.tipo,
+                          files,
+                        });
+                        setArchivoForm({ tipo: "estudio", files: [] });
+                        if (archivoInputRef.current) archivoInputRef.current.value = "";
+                        setFichaMsg(
+                          files.length === 1
+                            ? "Archivo adjuntado."
+                            : `${files.length} archivos adjuntados.`,
+                        );
+                        await reloadFicha();
+                      } catch (err) {
+                        setFichaErr(
+                          err instanceof Error
+                            ? err.message
+                            : "No se pudo adjuntar el archivo.",
+                        );
+                      } finally {
+                        setBusyFicha(false);
+                      }
+                    }}
+                  >
+                    <select
+                      className={fieldClass}
+                      value={archivoForm.tipo}
+                      onChange={(e) =>
+                        setArchivoForm((v) => ({ ...v, tipo: e.target.value }))
+                      }
+                    >
+                      <option value="estudio">Estudio</option>
+                      <option value="foto">Foto</option>
+                      <option value="lab">Laboratorio</option>
+                      <option value="otro">Otro</option>
+                    </select>
+                    <label className="block text-xs text-stone-500">
+                      Archivos del ordenador
+                      <input
+                        ref={archivoInputRef}
+                        required
+                        type="file"
+                        multiple
+                        className={`${fieldClass} mt-1`}
+                        onChange={(e) =>
+                          setArchivoForm((v) => ({
+                            ...v,
+                            files: Array.from(e.target.files || []),
+                          }))
+                        }
+                      />
+                    </label>
+                    {archivoForm.files?.length ? (
+                      <ul className="space-y-1 text-xs text-stone-600">
+                        {archivoForm.files.map((f) => (
+                          <li key={`${f.name}-${f.size}-${f.lastModified}`}>
+                            {f.name} · {(f.size / 1024).toFixed(0)} KB
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                    <button type="submit" className={primaryBtnClass} disabled={busyFicha}>
+                      {archivoForm.files?.length > 1 ? "Adjuntar archivos" : "Adjuntar"}
+                    </button>
+                    <p className="text-xs text-stone-400">
+                      Podés elegir varios (PDF, imágenes, Word, etc.). Máx. 20 MB c/u.
+                    </p>
+                  </form>
                 }
-                dePorVida={tratamientoForm.de_por_vida}
-                onDePorVidaChange={(de_por_vida) =>
-                  setTratamientoForm((v) => ({
-                    ...v,
-                    de_por_vida,
-                    fecha_fin: de_por_vida ? "" : v.fecha_fin,
-                  }))
-                }
-                fechaFin={tratamientoForm.fecha_fin}
-                onFechaFinChange={(fecha_fin) =>
-                  setTratamientoForm((v) => ({ ...v, fecha_fin }))
-                }
-                fechaFinLabel="Fecha de finalización"
               />
-              <button type="submit" className={primaryBtnClass} disabled={busyFicha}>
-                Guardar tratamiento
-              </button>
-            </form>
-          }
-        />
+            </div>
+          ) : null}
+        </div>
       </div>
     </div>
   );

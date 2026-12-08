@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import PushEnableControl from "@/components/chapitas/PushEnableControl";
 import { ClinicaLogoMark } from "@/components/clinica/ui";
@@ -19,12 +19,16 @@ import {
   IconUsers,
 } from "@/components/clinica/v3/icons";
 import "@/components/clinica/v3/clinica-v3.css";
+import {
+  PanelBackBar,
+  PanelBackButton,
+  PanelNavProvider,
+} from "@/components/shared/PanelNavContext";
 import { useClinicAuth } from "@/context/ClinicAuthContext";
 import { useBindPanelView, usePanelView } from "@/context/PanelViewContext";
 import {
   listarCitasPendientes,
   listarNotificacionesClinica,
-  listarPacientes,
   marcarTodasNotificacionesLeidas,
 } from "@/lib/chapitas/clinicaOps";
 import {
@@ -132,17 +136,54 @@ export default function ClinicaPanelV3() {
   const [pendientes, setPendientes] = useState(0);
   const [notifs, setNotifs] = useState([]);
   const [alertDismissed, setAlertDismissed] = useState(false);
-  const [mascotasCount, setMascotasCount] = useState(0);
   const [mascotasClienteFiltro, setMascotasClienteFiltro] = useState(null);
   const [mascotasPacienteFocusId, setMascotasPacienteFocusId] = useState(null);
+  /** Remonta la sección al re-clickear la misma pestaña / volver al inicio. */
+  const [tabInstanceKey, setTabInstanceKey] = useState(0);
 
-  function selectTab(next) {
+  function clearTabDrilldowns() {
+    setMascotasClienteFiltro(null);
+    setMascotasPacienteFocusId(null);
+    setHistorialFocusId(null);
+    setAgendaFocusPendientes(false);
+  }
+
+  function selectTab(next, opts = {}) {
     const mapped = TAB_ALIASES[next] || next;
-    setTab(mapped);
-    setMenuOpen(false);
-    if (mapped !== "mascotas") {
+    if (!NAV_IDS.has(mapped)) return;
+    const sameTab = mapped === tab;
+
+    if (opts.mascotaFocusId) {
+      setMascotasClienteFiltro(null);
+      setHistorialFocusId(null);
+      setAgendaFocusPendientes(false);
+      setMascotasPacienteFocusId(String(opts.mascotaFocusId));
+    } else if (opts.clienteFiltro) {
+      setMascotasPacienteFocusId(null);
+      setHistorialFocusId(null);
+      setAgendaFocusPendientes(false);
+      setMascotasClienteFiltro(opts.clienteFiltro);
+    } else if (opts.historialFocusId) {
       setMascotasClienteFiltro(null);
       setMascotasPacienteFocusId(null);
+      setAgendaFocusPendientes(false);
+      setHistorialFocusId(opts.historialFocusId);
+    } else if (opts.focusPendientes) {
+      setMascotasClienteFiltro(null);
+      setMascotasPacienteFocusId(null);
+      setHistorialFocusId(null);
+      setAgendaFocusPendientes(true);
+    } else {
+      clearTabDrilldowns();
+    }
+
+    setMenuOpen(false);
+    if (sameTab) {
+      // Re-click / drill-down en la misma pestaña → remonta la sección.
+      setTabInstanceKey((k) => k + 1);
+    } else {
+      setTab(mapped);
+      setTabInstanceKey(0);
     }
     try {
       window.sessionStorage.setItem(TAB_STORAGE_KEY, mapped);
@@ -151,14 +192,29 @@ export default function ClinicaPanelV3() {
     }
   }
 
+  function goBack() {
+    // Fallback si no hay vista anidada registrada: remonta al inicio de la pestaña.
+    clearTabDrilldowns();
+    setTabInstanceKey((k) => k + 1);
+  }
+
+  const panelNavValue = useMemo(
+    () => ({
+      goBack,
+      tab,
+      selectTab,
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [tab],
+  );
+
   // Al pasar a shell de escritorio (preferencia o viewport), cerrar el drawer.
   useEffect(() => {
     if (useDesktopShell) setMenuOpen(false);
   }, [useDesktopShell]);
 
   function goCitas({ focusPendientes = false } = {}) {
-    setAgendaFocusPendientes(focusPendientes);
-    selectTab("citas");
+    selectTab("citas", { focusPendientes });
     requestAnimationFrame(() => {
       document.getElementById("clinica-v3-agenda")?.scrollIntoView({
         behavior: "smooth",
@@ -168,15 +224,12 @@ export default function ClinicaPanelV3() {
   }
 
   function goHistorial(consultaId) {
-    setHistorialFocusId(consultaId || null);
-    selectTab("historiales");
+    selectTab("historiales", { historialFocusId: consultaId || null });
   }
 
   function goPaciente(pacienteId) {
     if (!pacienteId) return;
-    setMascotasClienteFiltro(null);
-    setMascotasPacienteFocusId(String(pacienteId));
-    selectTab("mascotas");
+    selectTab("mascotas", { mascotaFocusId: String(pacienteId) });
   }
 
   function onNavigateFromDashboard(next) {
@@ -198,15 +251,13 @@ export default function ClinicaPanelV3() {
     let cancelled = false;
     async function loadAlerts() {
       try {
-        const [citas, rows, pacientes] = await Promise.all([
+        const [citas, rows] = await Promise.all([
           listarCitasPendientes(clinica.id, { soloHorarioVigente: true }),
           listarNotificacionesClinica(clinica.id, { soloNoLeidas: true }),
-          listarPacientes(clinica.id),
         ]);
         if (cancelled) return;
         setPendientes(citas.length);
         setNotifs(rows);
-        setMascotasCount(pacientes.length);
         if (rows.length > 0) setAlertDismissed(false);
       } catch {
         if (!cancelled) {
@@ -399,22 +450,6 @@ export default function ClinicaPanelV3() {
         </nav>
 
         <div className="space-y-3 border-t border-slate-100 px-5 py-4">
-          <div>
-            <div className="mb-1.5 flex items-center justify-between text-[11px] text-slate-500">
-              <span>Mascotas</span>
-              <span className="tabular-nums">
-                {mascotasCount} / {Math.max(1000, mascotasCount)}
-              </span>
-            </div>
-            <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
-              <div
-                className="h-full rounded-full bg-[#f37021]"
-                style={{
-                  width: `${Math.min(100, (mascotasCount / Math.max(1000, mascotasCount)) * 100)}%`,
-                }}
-              />
-            </div>
-          </div>
           <PushEnableControl audience="clinica" audienceId={clinica.id} />
           <button
             type="button"
@@ -433,24 +468,34 @@ export default function ClinicaPanelV3() {
 
   const panelContent = (
     <>
+      {!useMobileShell ? <PanelBackBar /> : null}
       {alertsBanner}
 
       {tab === "dashboard" ? (
-        <DashboardSectionV3 clinicaId={clinica.id} onNavigate={onNavigateFromDashboard} />
+        <DashboardSectionV3
+          key={`dashboard-${tabInstanceKey}`}
+          clinicaId={clinica.id}
+          onNavigate={onNavigateFromDashboard}
+        />
       ) : null}
 
       {tab === "tutores" ? (
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+        <div
+          key={`tutores-${tabInstanceKey}`}
+          className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
+        >
           <TutoresDirectorySection
             clinicaId={clinica.id}
             clinicaNombre={clinica.nombre}
             compactHeader
+            onOpenPaciente={goPaciente}
           />
         </div>
       ) : null}
 
       {tab === "mascotas" ? (
         <MascotasSectionV3
+          key={`mascotas-${tabInstanceKey}`}
           clinicaId={clinica.id}
           clinicaNombre={clinica.nombre}
           onIrClientes={() => selectTab("clientes")}
@@ -464,6 +509,7 @@ export default function ClinicaPanelV3() {
 
       {tab === "citas" ? (
         <div
+          key={`citas-${tabInstanceKey}`}
           id="clinica-v3-agenda"
           className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
         >
@@ -480,6 +526,7 @@ export default function ClinicaPanelV3() {
 
       {tab === "historiales" ? (
         <HistorialesSectionV3
+          key={`historiales-${tabInstanceKey}`}
           clinicaId={clinica.id}
           focusConsultaId={historialFocusId}
           onFocusConsultaConsumed={() => setHistorialFocusId(null)}
@@ -488,84 +535,90 @@ export default function ClinicaPanelV3() {
 
       {tab === "clientes" ? (
         <ClientesSectionV3
+          key={`clientes-${tabInstanceKey}`}
           clinicaId={clinica.id}
           clinicaNombre={clinica.nombre}
           onVerMascotasCliente={({ clienteId, nombre }) => {
-            setMascotasClienteFiltro({ clienteId, nombre });
-            selectTab("mascotas");
+            selectTab("mascotas", { clienteFiltro: { clienteId, nombre } });
           }}
         />
       ) : null}
 
-      {tab === "pagos" ? <PagosSectionV3 clinicaId={clinica.id} /> : null}
+      {tab === "pagos" ? (
+        <PagosSectionV3 key={`pagos-${tabInstanceKey}`} clinicaId={clinica.id} />
+      ) : null}
 
-      {tab === "inventario" ? <InventarioSectionV3 clinicaId={clinica.id} /> : null}
+      {tab === "inventario" ? (
+        <InventarioSectionV3 key={`inventario-${tabInstanceKey}`} clinicaId={clinica.id} />
+      ) : null}
 
       {tab === "config" ? (
-        <ConfigSection clinica={clinica} onSaved={refreshClinica} compactHeader />
+        <ConfigSection
+          key={`config-${tabInstanceKey}`}
+          clinica={clinica}
+          onSaved={refreshClinica}
+          compactHeader
+        />
       ) : null}
     </>
   );
 
-  if (useMobileShell) {
-    return (
-      <div className="clinica-v3 min-h-screen bg-[#f8fafc] text-slate-900" data-tab={tab}>
-        {menuOpen ? (
-          <div className="fixed inset-0 z-40">
-            <button
-              type="button"
-              className="absolute inset-0 bg-slate-900/30"
-              aria-label="Cerrar menú"
-              onClick={() => setMenuOpen(false)}
-            />
-            <div className="absolute inset-y-0 left-0 z-10 shadow-xl">
-              {renderSidebar({ mobile: true })}
-            </div>
+  const shell = useMobileShell ? (
+    <div className="clinica-v3 min-h-screen bg-[#f8fafc] text-slate-900" data-tab={tab}>
+      {menuOpen ? (
+        <div className="fixed inset-0 z-40">
+          <button
+            type="button"
+            className="absolute inset-0 bg-slate-900/30"
+            aria-label="Cerrar menú"
+            onClick={() => setMenuOpen(false)}
+          />
+          <div className="absolute inset-y-0 left-0 z-10 shadow-xl">
+            {renderSidebar({ mobile: true })}
           </div>
-        ) : null}
+        </div>
+      ) : null}
 
-        <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/90 px-4 py-3 backdrop-blur">
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700"
-              aria-label="Abrir menú"
-              onClick={() => setMenuOpen(true)}
+      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/90 px-4 py-3 backdrop-blur">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700"
+            aria-label="Abrir menú"
+            onClick={() => setMenuOpen(true)}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              className="h-5 w-5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
             >
-              <svg
-                viewBox="0 0 24 24"
-                className="h-5 w-5"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-              >
-                <path d="M4 7h16M4 12h16M4 17h16" />
-              </svg>
-            </button>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-semibold text-slate-900">{clinica.nombre}</p>
-              <p className="truncate text-xs text-slate-500">
-                {NAV.find((n) => n.id === tab)?.label || "Panel"}
-              </p>
-            </div>
-            <button
-              type="button"
-              title="Configuración"
-              aria-label="Ir a configuración"
-              onClick={() => selectTab("config")}
-              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:border-[#f37021]/40 hover:bg-[#fff4eb] hover:text-[#f37021]"
-            >
-              <IconSettings className="h-5 w-5" />
-            </button>
+              <path d="M4 7h16M4 12h16M4 17h16" />
+            </svg>
+          </button>
+          <PanelBackButton />
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-semibold text-slate-900">{clinica.nombre}</p>
+            <p className="truncate text-xs text-slate-500">
+              {NAV.find((n) => n.id === tab)?.label || "Panel"}
+            </p>
           </div>
-        </header>
+          <button
+            type="button"
+            title="Configuración"
+            aria-label="Ir a configuración"
+            onClick={() => selectTab("config")}
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:border-[#f37021]/40 hover:bg-[#fff4eb] hover:text-[#f37021]"
+          >
+            <IconSettings className="h-5 w-5" />
+          </button>
+        </div>
+      </header>
 
-        <main className="px-4 py-5 sm:px-6">{panelContent}</main>
-      </div>
-    );
-  }
-
-  return (
+      <main className="px-4 py-5 sm:px-6">{panelContent}</main>
+    </div>
+  ) : (
     <div className="clinica-v3 min-h-screen bg-[#f8fafc] text-slate-900" data-tab={tab}>
       <div className="fixed inset-y-0 left-0 z-30">{renderSidebar()}</div>
       <div className="pl-[260px]">
@@ -575,4 +628,6 @@ export default function ClinicaPanelV3() {
       </div>
     </div>
   );
+
+  return <PanelNavProvider value={panelNavValue}>{shell}</PanelNavProvider>;
 }

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-import { razasParaEspecie } from "@/lib/chapitas/razas";
+import { RAZA_OTRA, esRazaOtra, razasParaEspecie } from "@/lib/chapitas/razas";
 import { confirmGuardar } from "@/lib/confirmAction";
 
 export const ESPECIES_MASCOTA = ["Perro", "Gato"];
@@ -80,6 +80,12 @@ export default function MascotaRegistroFields({
   const razas = razasParaEspecie(especieActual);
   const razaActual = form.raza || "";
   const razaFueraDeLista = Boolean(razaActual) && !razas.includes(razaActual);
+  const razaSelectValue = esRazaOtra(razaActual)
+    ? RAZA_OTRA
+    : razaFueraDeLista
+      ? RAZA_OTRA
+      : razaActual;
+  const mostrarRazaLibre = razaSelectValue === RAZA_OTRA;
   const tieneClinicaRef = Boolean(String(form.clinica_ref_nombre || "").trim());
   const clinicasValidas = Array.isArray(clinicas)
     ? clinicas.filter((c) => c?.id && String(c.nombre || "").trim())
@@ -233,20 +239,27 @@ export default function MascotaRegistroFields({
           </label>
           <select
             id={`${fotoInputId}-raza`}
-            value={razaActual}
+            value={razaSelectValue}
             onChange={(e) => set("raza", e.target.value)}
             className={fieldClass}
           >
             <option value="">Seleccionar…</option>
-            {razaFueraDeLista ? (
-              <option value={razaActual}>{razaActual}</option>
-            ) : null}
             {razas.map((raza) => (
               <option key={raza} value={raza}>
                 {raza}
               </option>
             ))}
           </select>
+          {mostrarRazaLibre ? (
+            <input
+              id={`${fotoInputId}-raza-otra`}
+              className={`${fieldClass} mt-2`}
+              value={esRazaOtra(razaActual) ? "" : razaActual}
+              onChange={(e) => set("raza", e.target.value.trim() ? e.target.value : RAZA_OTRA)}
+              placeholder="Escribí la raza"
+              aria-label="Especificar otra raza"
+            />
+          ) : null}
         </div>
       </div>
 

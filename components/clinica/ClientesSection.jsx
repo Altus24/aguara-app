@@ -6,6 +6,7 @@ import CitaForm from "@/components/clinica/CitaForm";
 import { ConsultaForm } from "@/components/clinica/HistoriasSection";
 import { FichaPaciente } from "@/components/clinica/PacientesSection";
 import useClinicaCabeceraOptions from "@/components/clinica/useClinicaCabeceraOptions";
+import { IconArrowLeft } from "@/components/shared/BackButton";
 import ReadField from "@/components/shared/ReadField";
 import {
   cardClass,
@@ -713,7 +714,7 @@ export function FichaCliente({
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <button type="button" className={secondaryBtnClass} onClick={onBack}>
-          ← Volver
+          <IconArrowLeft className="h-4 w-4" /> Volver
         </button>
         <div className="flex flex-wrap gap-2">
           <button
