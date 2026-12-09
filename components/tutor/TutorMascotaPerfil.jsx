@@ -12,6 +12,7 @@ import {
   actualizarDatosBasicosMascota,
   actualizarFotoMascota,
   cargarPerfilClinicoMascota,
+  listarConsultasPerfilMascota,
   marcarMascotaPerdida,
 } from "@/lib/chapitas/mascotaPerfil";
 import {
@@ -46,9 +47,17 @@ import MedicacionExtrasFields, {
   normalizeHorarios,
 } from "@/components/mascotas/MedicacionExtrasFields";
 import AntirrabicaComprobanteSection from "@/components/mascotas/AntirrabicaComprobanteSection";
+import CarnetVacunacionSection, {
+  TIPO_CARNET_VACUNACION,
+} from "@/components/mascotas/CarnetVacunacionSection";
 import DesparasitacionesCatalogoList from "@/components/mascotas/DesparasitacionesCatalogoList";
 import VacunasCatalogoList from "@/components/mascotas/VacunasCatalogoList";
 import { esVacunaAntirrabica } from "@/lib/chapitas/vacunas";
+import {
+  actualizarVacuna,
+  crearArchivosDesdeFiles,
+  eliminarArchivo,
+} from "@/lib/chapitas/clinicaOps";
 import {
   diasHastaFecha,
   enVentanaRecordatorio,
@@ -203,6 +212,18 @@ export default function TutorMascotaPerfil({
       setClinicaRefNombre(data.clinica_ref_nombre || "");
       setClinicaRefDireccion(data.clinica_ref_direccion || "");
       setClinicaRefTelefono(data.clinica_ref_telefono || "");
+      // HC en segundo plano (no bloquea el primer paint).
+      if (data.pacienteIds?.length) {
+        void listarConsultasPerfilMascota(data.pacienteIds)
+          .then((consultas) => {
+            setPerfil((prev) =>
+              prev && prev.chapitaId === data.chapitaId
+                ? { ...prev, consultas }
+                : prev,
+            );
+          })
+          .catch(() => {});
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo cargar el perfil.");
       setPerfil(null);
@@ -555,7 +576,7 @@ export default function TutorMascotaPerfil({
     setEditing(false);
   }
 
-  if (authLoading || loading) {
+  if (authLoading || (loading && !perfil)) {
     return (
       <section className="mx-auto max-w-3xl px-4 py-16 text-center text-sm text-stone-500">
         Cargando…
@@ -1638,39 +1659,106 @@ function VacunasPerfilSection({ tutor, perfil, chapitaId, onChanged, embedded = 
           if (!best) return v;
           return new Date(v.fecha || 0) > new Date(best.fecha || 0) ? v : best;
         }, null);
-        const puedeEditar =
-          ultimaAntirrabica &&
-          ultimaAntirrabica.origen === "tutor" &&
-          Boolean(tutor?.id);
+        const actorTutor =
+          String(tutor?.nombre_completo || tutor?.nombre || "").trim() || "Tutor";
         return (
           <AntirrabicaComprobanteSection
             imagenUrl={ultimaAntirrabica?.imagen_url || null}
             busy={busy}
-            disabled={!ultimaAntirrabica || !puedeEditar}
+            disabled={!ultimaAntirrabica}
             disabledHint={
               !ultimaAntirrabica
                 ? "Registrá primero la fecha de la antirrábica."
-                : !puedeEditar
-                  ? "El comprobante de la clínica lo gestiona la clínica."
-                  : ""
+                : ""
             }
+            modificadoEn={ultimaAntirrabica?.imagen_modificado_en || null}
+            modificadoPor={ultimaAntirrabica?.imagen_modificado_por || null}
             onSaveUrls={async (imagen_url) => {
-              if (!tutor?.id || !ultimaAntirrabica || !puedeEditar) {
+              if (!ultimaAntirrabica) {
                 throw new Error("Registrá primero la fecha de la antirrábica.");
               }
               setBusy(true);
               try {
-                await actualizarVacunaTutor(tutor.id, ultimaAntirrabica.id, {
-                  nombre: ultimaAntirrabica.nombre,
-                  fecha: ultimaAntirrabica.fecha,
-                  proxima_fecha: ultimaAntirrabica.proxima_fecha,
-                  imagen_url,
-                });
+                if (ultimaAntirrabica.origen === "clinica") {
+                  await actualizarVacuna(ultimaAntirrabica.id, {
+                    nombre: ultimaAntirrabica.nombre,
+                    fecha: ultimaAntirrabica.fecha,
+                    proxima_fecha: ultimaAntirrabica.proxima_fecha,
+                    lote: ultimaAntirrabica.lote || null,
+                    notas: ultimaAntirrabica.notas || null,
+                    veterinario_id: ultimaAntirrabica.veterinario_id || null,
+                    imagen_url,
+                    imagen_modificado_por: actorTutor,
+                  });
+                } else {
+                  if (!tutor?.id) {
+                    throw new Error("Sesión de tutor no disponible.");
+                  }
+                  await actualizarVacunaTutor(tutor.id, ultimaAntirrabica.id, {
+                    nombre: ultimaAntirrabica.nombre,
+                    fecha: ultimaAntirrabica.fecha,
+                    proxima_fecha: ultimaAntirrabica.proxima_fecha,
+                    imagen_url,
+                    imagen_modificado_por: actorTutor,
+                  });
+                }
                 await onChanged();
               } finally {
                 setBusy(false);
               }
             }}
+          />
+        );
+      })()}
+      {(() => {
+        const destino = perfil.pacienteArchivo;
+        const puedeCarnet = Boolean(destino?.clinica_id && destino?.paciente_id);
+        const carnets = (perfil.archivos || []).filter(
+          (a) => a.tipo === TIPO_CARNET_VACUNACION,
+        );
+        const actorTutor =
+          String(tutor?.nombre_completo || tutor?.nombre || "").trim() || "Tutor";
+        return (
+          <CarnetVacunacionSection
+            items={carnets}
+            busy={busy}
+            disabled={!puedeCarnet}
+            disabledHint={
+              puedeCarnet
+                ? ""
+                : "Cuando la mascota esté en una clínica Aguará, podés cargar el carnet acá."
+            }
+            onUpload={
+              puedeCarnet
+                ? async (files) => {
+                    setBusy(true);
+                    try {
+                      await crearArchivosDesdeFiles(destino.clinica_id, {
+                        paciente_id: destino.paciente_id,
+                        tipo: TIPO_CARNET_VACUNACION,
+                        files,
+                        creado_por: actorTutor,
+                      });
+                      await onChanged();
+                    } finally {
+                      setBusy(false);
+                    }
+                  }
+                : undefined
+            }
+            onDelete={
+              puedeCarnet
+                ? async (item) => {
+                    setBusy(true);
+                    try {
+                      await eliminarArchivo(item.id);
+                      await onChanged();
+                    } finally {
+                      setBusy(false);
+                    }
+                  }
+                : undefined
+            }
           />
         );
       })()}

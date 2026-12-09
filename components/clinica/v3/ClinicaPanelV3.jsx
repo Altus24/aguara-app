@@ -24,6 +24,7 @@ import {
   PanelBackButton,
   PanelNavProvider,
 } from "@/components/shared/PanelNavContext";
+import NotifBellDropdown from "@/components/shared/v3/NotifBellDropdown";
 import { ClinicAccessProvider } from "@/context/ClinicAccessContext";
 import { useClinicAuth } from "@/context/ClinicAuthContext";
 import { useBindPanelView, usePanelView } from "@/context/PanelViewContext";
@@ -468,11 +469,11 @@ export default function ClinicaPanelV3() {
               className="rounded-xl border-slate-200"
             />
           ) : (
-            <span className="grid h-10 w-10 place-items-center rounded-xl bg-[#fff4eb] text-[#f37021]">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#fff4eb] text-[#f37021]">
               <IconPaw className="h-5 w-5" />
             </span>
           )}
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-semibold text-slate-900">
               {clinica.nombre || "Aguará Clínica"}
             </p>
@@ -484,6 +485,22 @@ export default function ClinicaPanelV3() {
                   : "Sistema de Gestión · v3"}
             </p>
           </div>
+          {acceso.canViewOps ? (
+            <NotifBellDropdown
+              audience="clinica"
+              audienceId={clinica.id}
+              align={mobile ? "right" : "right"}
+              onNavigate={(n) => {
+                if (
+                  n?.tipo === "cita_pendiente" ||
+                  n?.tipo === "cita_cancelada_tutor" ||
+                  n?.cita_id
+                ) {
+                  goCitas({ focusPendientes: true });
+                }
+              }}
+            />
+          ) : null}
         </div>
 
         <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4" aria-label="Navegación v3">
@@ -714,6 +731,21 @@ export default function ClinicaPanelV3() {
                 "Panel"}
             </p>
           </div>
+          {acceso.canViewOps ? (
+            <NotifBellDropdown
+              audience="clinica"
+              audienceId={clinica.id}
+              onNavigate={(n) => {
+                if (
+                  n?.tipo === "cita_pendiente" ||
+                  n?.tipo === "cita_cancelada_tutor" ||
+                  n?.cita_id
+                ) {
+                  goCitas({ focusPendientes: true });
+                }
+              }}
+            />
+          ) : null}
           <button
             type="button"
             title="Configuración"

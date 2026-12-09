@@ -7,27 +7,45 @@ import { ConsultaForm } from "@/components/clinica/HistoriasSection";
 import { FichaPaciente } from "@/components/clinica/PacientesSection";
 import useClinicaCabeceraOptions from "@/components/clinica/useClinicaCabeceraOptions";
 import { IconArrowLeft } from "@/components/shared/BackButton";
-import ReadField from "@/components/shared/ReadField";
+import {
+  IconCalendar,
+  IconCalendarPlus,
+  IconCard,
+  IconCheck,
+  IconClock,
+  IconEdit,
+  IconFilePlus,
+  IconMail,
+  IconMapPin,
+  IconMoreVertical,
+  IconPaw,
+  IconPhone,
+  IconPlus,
+  IconX,
+} from "@/components/clinica/v3/icons";
+import { V3Modal } from "@/components/clinica/v3/ui";
 import {
   cardClass,
   Field,
   fieldClass,
   formatDate,
-  formatDateTime,
   primaryBtnClass,
   secondaryBtnClass,
 } from "@/components/clinica/ui";
+import { calcEdad } from "@/lib/chapitas/tutorPortal";
 import MascotaRegistroFields, {
   EMPTY_PET_FORM,
   especieParaGuardar,
   validateMascotaRegistroForm,
 } from "@/components/mascotas/MascotaRegistroFields";
+import { formatIdentificadorPublico } from "@/lib/chapitas/chapitaId";
 import {
   asociarMascotaExistenteACliente,
   buscarMascotaPorIdentificador,
   crearCliente,
   crearPaciente,
   crearPago,
+  listarCitasRango,
   listarClientes,
   listarConsultasRecientesPorPacientes,
   listarPacientes,
@@ -38,6 +56,7 @@ import {
   money,
   obtenerCliente,
   proponerOActualizarDatosTutor,
+  solicitarCompartirPerfilTutor,
 } from "@/lib/chapitas/clinicaOps";
 import { listarServiciosActivos } from "@/lib/chapitas/clinicas";
 import {
@@ -573,13 +592,20 @@ function NuevaMascotaEnClienteForm({
   onCreated,
   onCancel,
 }) {
+  /** 'elegir' | 'crear' | 'existente' */
+  const [paso, setPaso] = useState("elegir");
   const [petForm, setPetForm] = useState(() => ({ ...EMPTY_PET_FORM }));
   const [chapitaCodigo, setChapitaCodigo] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
   const [foto, setFoto] = useState(null);
   const [preview, setPreview] = useState(null);
   const previewRef = useRef(null);
+  const [buscarCodigo, setBuscarCodigo] = useState("");
+  const [buscando, setBuscando] = useState(false);
+  const [encontrada, setEncontrada] = useState(null);
+  const [busquedaMsg, setBusquedaMsg] = useState("");
 
   const clinicasCabecera = useClinicaCabeceraOptions(clinicaId);
 
@@ -614,6 +640,91 @@ function NuevaMascotaEnClienteForm({
     previewRef.current = url;
     setFoto(file);
     setPreview(url);
+  }
+
+  async function handleBuscarExistente(event) {
+    event.preventDefault();
+    const codigo = String(buscarCodigo || "").trim();
+    setError("");
+    setMessage("");
+    setEncontrada(null);
+    setBusquedaMsg("");
+    if (!codigo) {
+      setBusquedaMsg("Ingresá el N° de sistema o el código del QR.");
+      return;
+    }
+    setBuscando(true);
+    try {
+      const row = await buscarMascotaPorIdentificador(codigo);
+      if (!row) {
+        setBusquedaMsg(
+          "No encontramos esa mascota en Aguará. Revisá el código o creala como nueva.",
+        );
+        return;
+      }
+      setEncontrada(row);
+    } catch (err) {
+      setBusquedaMsg(err instanceof Error ? err.message : "No se pudo buscar.");
+    } finally {
+      setBuscando(false);
+    }
+  }
+
+  async function handleAsociarExistente() {
+    if (!encontrada?.id) return;
+    const nombre = encontrada.nombre_mascota || "la mascota";
+    const confirmLabel = clienteNombre
+      ? `asociar “${nombre}” a “${clienteNombre}”`
+      : `asociar “${nombre}” a este cliente`;
+    if (!(await confirmGuardar(confirmLabel))) return;
+    setSaving(true);
+    setError("");
+    setMessage("");
+    try {
+      await asociarMascotaExistenteACliente(clinicaId, clienteId, {
+        codigo: encontrada.id,
+      });
+      await onCreated(nombre);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo asociar la mascota.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handlePedirAcceso() {
+    if (!encontrada?.id || !encontrada?.tutor_id) {
+      setError("Esa mascota no tiene tutor Aguará para pedir acceso.");
+      return;
+    }
+    if (
+      !(await confirmGuardar(
+        `pedir acceso a “${encontrada.nombre_mascota || "la mascota"}” en Red Aguará`,
+      ))
+    ) {
+      return;
+    }
+    setSaving(true);
+    setError("");
+    setMessage("");
+    try {
+      await solicitarCompartirPerfilTutor({
+        clinicaId,
+        clinicaNombre,
+        tutorId: encontrada.tutor_id,
+        mascotaId: encontrada.id,
+        mascotaNombre: encontrada.nombre_mascota,
+      });
+      setMessage(
+        `Solicitud enviada. Cuando el tutor acepte, vas a poder ver a ${
+          encontrada.nombre_mascota || "la mascota"
+        }.`,
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo pedir acceso.");
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function handleSubmit(event) {
@@ -662,6 +773,165 @@ function NuevaMascotaEnClienteForm({
     }
   }
 
+  if (paso === "elegir") {
+    return (
+      <div className="space-y-4">
+        <p className="text-sm font-medium text-aguara-ink">Agregar mascota</p>
+        <p className="text-sm text-stone-600">
+          ¿La mascota ya está registrada en el sistema Aguará?
+        </p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <button
+            type="button"
+            className="rounded-xl border border-aguara-orange/30 bg-[#fff4eb] p-4 text-left transition hover:bg-[#ffe8d6]"
+            onClick={() => {
+              setError("");
+              setMessage("");
+              setPaso("existente");
+            }}
+          >
+            <p className="text-sm font-semibold text-aguara-ink">Sí, ya existe</p>
+            <p className="mt-1 text-xs text-stone-600">
+              Buscá por N° de sistema o QR: asociar o pedir acceso en Red Aguará.
+            </p>
+          </button>
+          <button
+            type="button"
+            className="rounded-xl border border-stone-200 bg-white p-4 text-left transition hover:border-aguara-orange/30 hover:bg-aguara-cream/40"
+            onClick={() => {
+              setError("");
+              setMessage("");
+              setPaso("crear");
+            }}
+          >
+            <p className="text-sm font-semibold text-aguara-ink">No, es nueva</p>
+            <p className="mt-1 text-xs text-stone-600">
+              Creá la ficha acá y asociála a este cliente.
+            </p>
+          </button>
+        </div>
+        {onCancel ? (
+          <button type="button" className={secondaryBtnClass} onClick={onCancel}>
+            Cancelar
+          </button>
+        ) : null}
+      </div>
+    );
+  }
+
+  if (paso === "existente") {
+    return (
+      <div className="space-y-4">
+        <p className="text-sm font-medium text-aguara-ink">Mascota en Red Aguará</p>
+        <p className="text-sm text-stone-500">
+          Ingresá el N° de sistema (AG-…) o el código del identificador QR.
+        </p>
+        <form onSubmit={handleBuscarExistente} className="flex flex-col gap-3 sm:flex-row">
+          <input
+            className={`${fieldClass} flex-1`}
+            placeholder="Ej: AG-000123 o T2-015"
+            value={buscarCodigo}
+            onChange={(e) => setBuscarCodigo(e.target.value)}
+            disabled={buscando || saving}
+          />
+          <button type="submit" className={secondaryBtnClass} disabled={buscando || saving}>
+            {buscando ? "Buscando…" : "Buscar"}
+          </button>
+        </form>
+        {busquedaMsg ? <p className="text-sm text-amber-800">{busquedaMsg}</p> : null}
+        {encontrada ? (
+          <div className="rounded-xl border border-stone-200 bg-stone-50 p-3">
+            <div className="flex items-center gap-3">
+              {encontrada.foto_url ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={encontrada.foto_url}
+                  alt=""
+                  className="size-12 rounded-lg object-cover"
+                />
+              ) : (
+                <span className="grid size-12 place-items-center rounded-lg bg-aguara-cream text-lg font-semibold text-aguara-orange">
+                  {encontrada.nombre_mascota?.charAt(0)?.toUpperCase() || "·"}
+                </span>
+              )}
+              <div className="min-w-0">
+                <p className="font-medium text-aguara-ink">
+                  {encontrada.nombre_mascota || "Mascota"}
+                </p>
+                <p className="truncate text-sm text-stone-600">
+                  {encontrada.especie || "—"}
+                  {encontrada.raza ? ` · ${encontrada.raza}` : ""}
+                </p>
+                <p className="truncate text-xs text-stone-500">
+                  {encontrada.nro_sistema
+                    ? encontrada.nro_sistema
+                    : formatIdentificadorPublico(encontrada.id) || encontrada.id}
+                </p>
+              </div>
+            </div>
+            <p className="mt-2 text-sm text-stone-600">
+              {encontrada.tutor_id
+                ? "Está en Red Aguará. Podés asociarla a este cliente o pedir acceso al tutor."
+                : "Está en Aguará. Podés asociarla a este cliente."}
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                className={primaryBtnClass}
+                disabled={saving}
+                onClick={() => void handleAsociarExistente()}
+              >
+                {saving ? "Guardando…" : "Asociar a este cliente"}
+              </button>
+              {encontrada.tutor_id ? (
+                <button
+                  type="button"
+                  className={secondaryBtnClass}
+                  disabled={saving}
+                  onClick={() => void handlePedirAcceso()}
+                >
+                  Pedir acceso
+                </button>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
+        {error ? (
+          <p className="text-sm text-red-700" role="alert">
+            {error}
+          </p>
+        ) : null}
+        {message ? <p className="text-sm text-emerald-700">{message}</p> : null}
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            className={secondaryBtnClass}
+            disabled={saving || buscando}
+            onClick={() => {
+              setPaso("elegir");
+              setEncontrada(null);
+              setBusquedaMsg("");
+              setError("");
+              setMessage("");
+            }}
+          >
+            Volver
+          </button>
+          {onCancel ? (
+            <button
+              type="button"
+              className={secondaryBtnClass}
+              onClick={onCancel}
+              disabled={saving}
+            >
+              Cancelar
+            </button>
+          ) : null}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <p className="text-sm font-medium text-aguara-ink">Nueva mascota</p>
@@ -691,6 +961,17 @@ function NuevaMascotaEnClienteForm({
       <div className="flex flex-wrap gap-2">
         <button type="submit" disabled={saving} className={primaryBtnClass}>
           {saving ? "Guardando…" : "Guardar mascota"}
+        </button>
+        <button
+          type="button"
+          className={secondaryBtnClass}
+          disabled={saving}
+          onClick={() => {
+            setPaso("elegir");
+            setError("");
+          }}
+        >
+          Volver
         </button>
         {onCancel ? (
           <button type="button" className={secondaryBtnClass} onClick={onCancel} disabled={saving}>
@@ -904,6 +1185,7 @@ export function FichaCliente({
   const [mascotas, setMascotas] = useState([]);
   const [pagos, setPagos] = useState([]);
   const [visitas, setVisitas] = useState([]);
+  const [proximaCita, setProximaCita] = useState(null);
   const [pendientes, setPendientes] = useState([]);
   const [vets, setVets] = useState([]);
   const [servicios, setServicios] = useState([]);
@@ -914,6 +1196,7 @@ export function FichaCliente({
   const [showCitaForm, setShowCitaForm] = useState(false);
   const [showConsultaForm, setShowConsultaForm] = useState(false);
   const [showMascotaForm, setShowMascotaForm] = useState(false);
+  const [showMenu, setShowMenu] = useState(false);
   const [perfilMascotaId, setPerfilMascotaId] = useState(null);
   const [form, setForm] = useState({
     nombre_completo: "",
@@ -936,13 +1219,17 @@ export function FichaCliente({
     setLoading(true);
     setError("");
     try {
-      const [c, m, p, sols, vetsRows, serviciosRows] = await Promise.all([
+      const ahora = new Date();
+      const hasta = new Date(ahora);
+      hasta.setDate(hasta.getDate() + 90);
+      const [c, m, p, sols, vetsRows, serviciosRows, citasRango] = await Promise.all([
         obtenerCliente(clienteId),
         listarPacientesDeCliente(clienteId),
         listarPagos(clinicaId, { clienteId }),
         listarSolicitudesPerfilClinica(clinicaId, { soloPendientes: true }),
         listarVeterinarios(clinicaId),
         listarServiciosActivos(clinicaId),
+        listarCitasRango(clinicaId, ahora.toISOString(), hasta.toISOString()),
       ]);
       setCliente(c);
       setMascotas(m);
@@ -958,11 +1245,17 @@ export function FichaCliente({
         direccion: c.direccion || "",
         dni: c.dni || "",
       });
+      const proxima = (citasRango || []).find(
+        (cita) =>
+          cita.cliente_id === clienteId &&
+          !["cancelada", "lista_espera", "no_asistio"].includes(String(cita.estado || "")),
+      );
+      setProximaCita(proxima || null);
       setVisitas(
         await listarConsultasRecientesPorPacientes(
           clinicaId,
           (m || []).map((mascota) => mascota.id),
-          { limit: 10 },
+          { limit: 8 },
         ),
       );
     } catch (err) {
@@ -1044,49 +1337,83 @@ export function FichaCliente({
     return error ? <p className="text-sm text-red-700">{error}</p> : null;
   }
 
-  return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <button type="button" className={secondaryBtnClass} onClick={onBack}>
-          <IconArrowLeft className="h-4 w-4" /> Volver
-        </button>
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            className={secondaryBtnClass}
-            onClick={() => {
-              setShowConsultaForm(false);
-              setShowMascotaForm(false);
-              setShowCitaForm((v) => !v);
-              setMessage("");
-              setError("");
-            }}
-          >
-            {showCitaForm ? "Cerrar turno" : "Nuevo turno"}
-          </button>
-          <button
-            type="button"
-            className={primaryBtnClass}
-            onClick={() => {
-              setShowCitaForm(false);
-              setShowMascotaForm(false);
-              setShowConsultaForm((v) => !v);
-              setMessage("");
-              setError("");
-            }}
-          >
-            {showConsultaForm ? "Cerrar consulta" : "Nueva consulta"}
-          </button>
-        </div>
-      </div>
+  const iniciales = String(cliente.nombre_completo || "")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p.charAt(0).toUpperCase())
+    .join("") || "·";
 
-      <div className={cardClass}>
+  const mascotasActivas = mascotas.filter((m) => m.fallecido !== true && m.activo !== false);
+  const ultimaVisita = visitas[0] || null;
+  const timelineDots = ["bg-sky-500", "bg-violet-500", "bg-[#f37021]"];
+
+  function etiquetaEspecie(especie) {
+    const e = String(especie || "").toLowerCase();
+    if (e.includes("canin") || e.includes("perro")) return "Perro";
+    if (e.includes("felin") || e.includes("gato")) return "Gato";
+    return especie || "Mascota";
+  }
+
+  function formatEdad(fechaNacimiento) {
+    const edadRaw = calcEdad(fechaNacimiento);
+    if (!edadRaw) return null;
+    return edadRaw
+      .replace(/(\d+)a/g, "$1 años")
+      .replace(/(\d+)m/g, "$1 meses")
+      .replace("<1 meses", "menos de 1 mes");
+  }
+
+  function formatFechaCorta(value) {
+    if (!value) return "—";
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return formatDate(value) || "—";
+    return d
+      .toLocaleDateString("es-AR", { day: "numeric", month: "short", year: "numeric" })
+      .replace(/\./g, "");
+  }
+
+  function textoRelativoPasado(value) {
+    if (!value) return null;
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return null;
+    const days = Math.max(0, Math.round((Date.now() - d.getTime()) / 86400000));
+    if (days === 0) return "hoy";
+    if (days === 1) return "hace 1 día";
+    if (days < 30) return `hace ${days} días`;
+    const months = Math.round(days / 30);
+    return months <= 1 ? "hace 1 mes" : `hace ${months} meses`;
+  }
+
+  function textoRelativoFuturo(value) {
+    if (!value) return null;
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return null;
+    const days = Math.max(0, Math.round((d.getTime() - Date.now()) / 86400000));
+    if (days === 0) return "hoy";
+    if (days === 1) return "en 1 día";
+    return `en ${days} días`;
+  }
+
+  return (
+    <div className="space-y-2.5">
+      <button
+        type="button"
+        onClick={onBack}
+        className="inline-flex items-center gap-1 text-sm font-medium text-[#f37021] transition hover:text-[#d95f16]"
+      >
+        <IconArrowLeft className="h-3.5 w-3.5" />
+        Volver a tutores
+      </button>
+
+      <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
         {editing ? (
-          <form onSubmit={handleSavePerfil} className="space-y-4">
-            <div className="flex flex-wrap items-start justify-between gap-3">
+          <form onSubmit={handleSavePerfil} className="space-y-3 border-b border-slate-100 p-3.5 sm:p-4">
+            <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
-                <h2 className="text-xl font-semibold text-aguara-ink">Editar datos del cliente</h2>
-                <p className="mt-1 text-sm text-stone-500">
+                <h2 className="text-base font-semibold text-slate-900">Editar tutor</h2>
+                <p className="mt-0.5 text-xs text-slate-500">
                   {cliente.tutor_id
                     ? "Si el tutor tiene cuenta Aguará, deberá aceptar el cambio antes de que se aplique a su perfil."
                     : "Los cambios se aplican solo en esta clínica."}
@@ -1101,7 +1428,7 @@ export function FichaCliente({
                 Cancelar
               </button>
             </div>
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-2.5 sm:grid-cols-2">
               <Field label="Nombre y apellido" id="edit-nom">
                 <input
                   id="edit-nom"
@@ -1166,270 +1493,536 @@ export function FichaCliente({
             </button>
           </form>
         ) : (
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <h2 className="text-2xl font-semibold text-aguara-ink">{cliente.nombre_completo}</h2>
-                <p className="mt-1 text-sm text-stone-500">
-                  Datos guardados. Tocá Editar para modificarlos.
-                </p>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-3.5 py-3 sm:px-4">
+            <div className="flex min-w-0 flex-1 items-center gap-3">
+              <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-[#f37021] text-sm font-semibold text-white">
+                {iniciales}
+              </span>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[#fff4eb] px-1.5 py-0.5 text-[10px] font-semibold text-[#f37021]">
+                    <IconCheck className="h-3 w-3" />
+                    Tutor
+                  </span>
+                  {cliente.tutor_id ? (
+                    <span className="text-[10px] font-medium text-emerald-600">Cuenta Aguará</span>
+                  ) : null}
+                </div>
+                <h2 className="truncate text-lg font-semibold tracking-tight text-slate-900 sm:text-xl">
+                  {cliente.nombre_completo}
+                </h2>
+                <div className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-slate-500">
+                  {cliente.email ? (
+                    <span className="inline-flex min-w-0 items-center gap-1">
+                      <IconMail className="h-3 w-3 shrink-0 text-slate-400" />
+                      <span className="truncate">{cliente.email}</span>
+                    </span>
+                  ) : null}
+                  {cliente.telefono ? (
+                    <span className="inline-flex items-center gap-1">
+                      <IconPhone className="h-3 w-3 shrink-0 text-slate-400" />
+                      {cliente.telefono}
+                    </span>
+                  ) : null}
+                  <span className="inline-flex items-center gap-1">
+                    <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                      DNI
+                    </span>
+                    {cliente.dni || "—"}
+                  </span>
+                  <span className="inline-flex min-w-0 items-center gap-1">
+                    <IconMapPin className="h-3 w-3 shrink-0 text-slate-400" />
+                    <span className="truncate">{cliente.direccion || "—"}</span>
+                  </span>
+                  {cliente.telefono_secundario ? (
+                    <span className="inline-flex items-center gap-1 text-slate-400">
+                      <IconPhone className="h-3 w-3 shrink-0" />
+                      Alt. {cliente.telefono_secundario}
+                    </span>
+                  ) : null}
+                </div>
               </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              {cliente.email ? (
+                <a
+                  href={`mailto:${cliente.email}`}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50"
+                >
+                  <IconMail className="h-3.5 w-3.5" />
+                  Mensaje
+                </a>
+              ) : null}
               <button
                 type="button"
-                className={secondaryBtnClass}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#f37021] px-2.5 text-xs font-medium text-white transition hover:bg-[#d95f16]"
                 onClick={() => {
-                  setEditing(true);
+                  setShowConsultaForm(false);
+                  setShowMascotaForm(false);
+                  setShowMenu(false);
+                  setShowCitaForm((v) => !v);
                   setMessage("");
                   setError("");
                 }}
               >
-                Editar
+                {showCitaForm ? <IconX className="h-3.5 w-3.5" /> : <IconCalendarPlus className="h-3.5 w-3.5" />}
+                {showCitaForm ? "Cerrar" : "Nueva cita"}
               </button>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <ReadField label="Nombre y apellido" value={cliente.nombre_completo} />
-              <ReadField label="Email" value={cliente.email} />
-              <ReadField label="Teléfono" value={cliente.telefono} />
-              <ReadField label="Tel. secundario" value={cliente.telefono_secundario} />
-              <ReadField label="DNI" value={cliente.dni} />
-              <ReadField label="Dirección" value={cliente.direccion} className="sm:col-span-2" />
-            </div>
-
-            {cliente.tutor_id ? (
-              <p className="text-xs font-medium text-emerald-700">
-                Vinculado a cuenta tutor Aguará
-              </p>
-            ) : (
-              <p className="text-xs text-stone-500">
-                Sin cuenta tutor: los cambios se aplican solo en la clínica.
-              </p>
-            )}
-          </div>
-        )}
-
-        {pendientes.length > 0 ? (
-          <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
-            Hay {pendientes.length} cambio{pendientes.length === 1 ? "" : "s"} esperando aceptación
-            del tutor.
-          </p>
-        ) : null}
-
-        {error ? (
-          <p className="mt-3 text-sm text-red-700" role="alert">
-            {error}
-          </p>
-        ) : null}
-        {message ? <p className="mt-3 text-sm text-emerald-700">{message}</p> : null}
-      </div>
-
-      {showCitaForm ? (
-        <CitaForm
-          clinicaId={clinicaId}
-          pacientes={mascotas}
-          clientes={[cliente]}
-          vets={vets}
-          servicios={servicios}
-          omitirPendiente
-          initial={{
-            cliente_id: clienteId,
-            estado: "confirmada",
-          }}
-          defaultDay={new Date()}
-          onCancel={() => setShowCitaForm(false)}
-          onPacientesChange={setMascotas}
-          onSaved={async () => {
-            setShowCitaForm(false);
-            setMessage("Turno creado y confirmado.");
-            await load();
-          }}
-        />
-      ) : null}
-
-      {showConsultaForm ? (
-        <ConsultaForm
-          clinicaId={clinicaId}
-          pacientes={mascotas}
-          clientes={[cliente]}
-          vets={vets}
-          initial={{
-            cliente_id: clienteId,
-          }}
-          onCancel={() => setShowConsultaForm(false)}
-          onPacientesChange={setMascotas}
-          onSaved={async () => {
-            setShowConsultaForm(false);
-            setMessage("Consulta / historia clínica creada.");
-            await load();
-          }}
-        />
-      ) : null}
-
-      <div className="grid gap-5 lg:grid-cols-2">
-        <div className={cardClass}>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="font-semibold text-aguara-ink">Mascotas asociadas</h3>
-            <button
-              type="button"
-              className={secondaryBtnClass}
-              onClick={() => {
-                setShowCitaForm(false);
-                setShowConsultaForm(false);
-                setShowMascotaForm((v) => !v);
-                setMessage("");
-                setError("");
-              }}
-            >
-              {showMascotaForm ? "Cerrar" : "Agregar mascota"}
-            </button>
-          </div>
-          {mascotas.length === 0 ? (
-            <p className="mt-3 text-sm text-stone-500">Sin mascotas.</p>
-          ) : (
-            <ul className="mt-3 divide-y divide-stone-100">
-              {mascotas.map((m) => (
-                <li key={m.id} className="flex items-center justify-between gap-3 py-2 text-sm">
-                  <div>
-                    <strong>{m.nombre}</strong> · {m.especie}
-                    {m.raza ? ` · ${m.raza}` : ""}
+              <div className="relative">
+                <button
+                  type="button"
+                  className="grid h-8 w-8 place-items-center rounded-lg border border-slate-200 text-slate-500 transition hover:bg-slate-50"
+                  aria-label="Más acciones"
+                  onClick={() => setShowMenu((v) => !v)}
+                >
+                  <IconMoreVertical className="h-4 w-4" />
+                </button>
+                {showMenu ? (
+                  <div className="absolute right-0 z-10 mt-1 w-44 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-lg">
+                    <button
+                      type="button"
+                      className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50"
+                      onClick={() => {
+                        setShowMenu(false);
+                        setEditing(true);
+                        setMessage("");
+                        setError("");
+                      }}
+                    >
+                      <IconEdit className="h-3.5 w-3.5 text-slate-400" />
+                      Editar tutor
+                    </button>
+                    <button
+                      type="button"
+                      className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50"
+                      onClick={() => {
+                        setShowMenu(false);
+                        setShowCitaForm(false);
+                        setShowMascotaForm(false);
+                        setShowConsultaForm((v) => !v);
+                        setMessage("");
+                        setError("");
+                      }}
+                    >
+                      <IconFilePlus className="h-3.5 w-3.5 text-slate-400" />
+                      Nueva consulta
+                    </button>
+                    <button
+                      type="button"
+                      className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50"
+                      onClick={() => {
+                        setShowMenu(false);
+                        setShowCitaForm(false);
+                        setShowConsultaForm(false);
+                        setShowMascotaForm((v) => !v);
+                        setMessage("");
+                        setError("");
+                      }}
+                    >
+                      <IconPlus className="h-3.5 w-3.5 text-slate-400" />
+                      Agregar mascota
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    className="shrink-0 text-sm font-medium text-aguara-orange hover:underline"
-                    onClick={() => {
-                      setShowMascotaForm(false);
-                      setShowCitaForm(false);
-                      setShowConsultaForm(false);
-                      setPerfilMascotaId(m.id);
-                    }}
-                  >
-                    Ver perfil
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          {showMascotaForm ? (
-            <div className="mt-4 border-t border-stone-100 pt-4">
-              <NuevaMascotaEnClienteForm
-                clinicaId={clinicaId}
-                clinicaNombre={clinicaNombre}
-                clienteId={clienteId}
-                clienteNombre={cliente.nombre_completo}
-                onCancel={() => setShowMascotaForm(false)}
-                onCreated={async (mascotaNombre) => {
-                  setShowMascotaForm(false);
-                  setMessage(
-                    mascotaNombre
-                      ? `Mascota “${mascotaNombre}” agregada al cliente.`
-                      : "Mascota agregada al cliente.",
-                  );
-                  await load();
-                }}
-              />
+                ) : null}
+              </div>
             </div>
-          ) : null}
+          </div>
+        )}
+
+        {(pendientes.length > 0 || error || message) && (
+          <div className="space-y-1.5 border-b border-slate-100 px-3.5 py-2 sm:px-4">
+            {pendientes.length > 0 ? (
+              <p className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-950">
+                Hay {pendientes.length} cambio{pendientes.length === 1 ? "" : "s"} esperando aceptación
+                del tutor.
+              </p>
+            ) : null}
+            {error ? (
+              <p className="text-xs text-red-700" role="alert">
+                {error}
+              </p>
+            ) : null}
+            {message ? <p className="text-xs text-emerald-700">{message}</p> : null}
+          </div>
+        )}
+
+        {showCitaForm ? (
+          <div className="border-b border-slate-100 p-3.5 sm:p-4">
+            <CitaForm
+              clinicaId={clinicaId}
+              pacientes={mascotas}
+              clientes={[cliente]}
+              vets={vets}
+              servicios={servicios}
+              omitirPendiente
+              initial={{
+                cliente_id: clienteId,
+                estado: "confirmada",
+              }}
+              defaultDay={new Date()}
+              onCancel={() => setShowCitaForm(false)}
+              onPacientesChange={setMascotas}
+              onSaved={async () => {
+                setShowCitaForm(false);
+                setMessage("Turno creado y confirmado.");
+                await load();
+              }}
+            />
+          </div>
+        ) : null}
+
+        {showConsultaForm ? (
+          <div className="border-b border-slate-100 p-3.5 sm:p-4">
+            <ConsultaForm
+              clinicaId={clinicaId}
+              pacientes={mascotas}
+              clientes={[cliente]}
+              vets={vets}
+              initial={{
+                cliente_id: clienteId,
+              }}
+              onCancel={() => setShowConsultaForm(false)}
+              onPacientesChange={setMascotas}
+              onSaved={async () => {
+                setShowConsultaForm(false);
+                setMessage("Consulta / historia clínica creada.");
+                await load();
+              }}
+            />
+          </div>
+        ) : null}
+
+        <div className="space-y-3 p-3.5 sm:p-4">
+          <section>
+            <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400">
+              Datos clave
+            </p>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <div className="rounded-lg border border-slate-100 bg-slate-50/80 p-2.5">
+                <div className="flex items-center gap-2">
+                  <span className="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-emerald-100 text-emerald-600">
+                    <IconPaw className="h-3.5 w-3.5" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-medium text-slate-500">Mascotas</p>
+                    <p className="text-sm font-semibold text-slate-900">
+                      {mascotasActivas.length}{" "}
+                      <span className="text-xs font-medium text-slate-500">activas</span>
+                    </p>
+                  </div>
+                </div>
+              </div>
+              <div className="rounded-lg border border-slate-100 bg-slate-50/80 p-2.5">
+                <div className="flex items-center gap-2">
+                  <span className="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-sky-100 text-sky-600">
+                    <IconCalendar className="h-3.5 w-3.5" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-medium text-slate-500">Última visita</p>
+                    <p className="truncate text-sm font-semibold text-slate-900">
+                      {ultimaVisita ? formatFechaCorta(ultimaVisita.fecha) : "—"}
+                    </p>
+                    {ultimaVisita ? (
+                      <p className="text-[10px] font-medium text-emerald-600">
+                        {textoRelativoPasado(ultimaVisita.fecha)}
+                      </p>
+                    ) : null}
+                  </div>
+                </div>
+              </div>
+              <div className="rounded-lg border border-slate-100 bg-slate-50/80 p-2.5">
+                <div className="flex items-center gap-2">
+                  <span className="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-orange-100 text-[#f37021]">
+                    <IconCalendarPlus className="h-3.5 w-3.5" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-medium text-slate-500">Próxima cita</p>
+                    <p className="truncate text-sm font-semibold text-slate-900">
+                      {proximaCita ? formatFechaCorta(proximaCita.inicio) : "—"}
+                    </p>
+                    <p className="text-[10px] text-slate-500">
+                      {proximaCita ? textoRelativoFuturo(proximaCita.inicio) : "Sin agenda"}
+                    </p>
+                  </div>
+                </div>
+              </div>
+              <div className="rounded-lg border border-slate-100 bg-slate-50/80 p-2.5">
+                <div className="flex items-center gap-2">
+                  <span className="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-violet-100 text-violet-600">
+                    <IconCard className="h-3.5 w-3.5" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-medium text-slate-500">Saldo pendiente</p>
+                    <p className="text-sm font-semibold text-slate-900">{money(0)}</p>
+                    <p className="inline-flex items-center gap-1 text-[10px] font-medium text-emerald-600">
+                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                      al día
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <div className="grid gap-3 md:grid-cols-3">
+            <section className="rounded-xl border border-slate-200/80 p-3">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <p className="inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400">
+                  <IconPaw className="h-3.5 w-3.5" />
+                  Mascotas
+                </p>
+                <button
+                  type="button"
+                  className="grid h-7 w-7 place-items-center rounded-md text-slate-400 transition hover:bg-[#fff4eb] hover:text-[#f37021]"
+                  aria-label="Agregar mascota"
+                  onClick={() => {
+                    setShowCitaForm(false);
+                    setShowConsultaForm(false);
+                    setShowMascotaForm(true);
+                    setShowMenu(false);
+                  }}
+                >
+                  <IconPlus className="h-4 w-4" />
+                </button>
+              </div>
+              {mascotas.length === 0 ? (
+                <p className="text-xs text-slate-400">Sin mascotas.</p>
+              ) : (
+                <ul className="space-y-2">
+                  {mascotas.slice(0, 5).map((m) => {
+                    const edad = formatEdad(m.fecha_nacimiento);
+                    const activa = m.fallecido !== true && m.activo !== false;
+                    return (
+                      <li key={m.id} className="flex items-center gap-2">
+                        {m.foto_url ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={m.foto_url}
+                            alt=""
+                            className="size-8 shrink-0 rounded-full object-cover"
+                          />
+                        ) : (
+                          <span className="grid size-8 shrink-0 place-items-center rounded-full bg-[#fff4eb] text-[11px] font-semibold text-[#f37021]">
+                            {m.nombre?.charAt(0)?.toUpperCase() || "·"}
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          className="min-w-0 flex-1 text-left"
+                          onClick={() => {
+                            setShowMascotaForm(false);
+                            setShowCitaForm(false);
+                            setShowConsultaForm(false);
+                            setPerfilMascotaId(m.id);
+                          }}
+                        >
+                          <p className="truncate text-sm font-semibold text-slate-900">{m.nombre}</p>
+                          <p className="truncate text-[11px] text-slate-500">
+                            {[m.raza || etiquetaEspecie(m.especie), edad]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </p>
+                        </button>
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-medium ${
+                            activa
+                              ? "bg-emerald-50 text-emerald-700"
+                              : "bg-slate-100 text-slate-500"
+                          }`}
+                        >
+                          <span
+                            className={`h-1.5 w-1.5 rounded-full ${
+                              activa ? "bg-emerald-500" : "bg-slate-400"
+                            }`}
+                          />
+                          {activa ? "Activo" : "Inactivo"}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
+
+            <section className="rounded-xl border border-slate-200/80 p-3">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <p className="inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400">
+                  <IconClock className="h-3.5 w-3.5" />
+                  Historial reciente
+                </p>
+              </div>
+              {visitas.length === 0 ? (
+                <p className="text-xs text-slate-400">Sin visitas.</p>
+              ) : (
+                <ul className="relative space-y-2.5 before:absolute before:bottom-1 before:left-[4px] before:top-1 before:w-px before:bg-slate-200">
+                  {visitas.slice(0, 5).map((v, idx) => {
+                    const vetNombre = v.clinica_veterinarios?.nombre || null;
+                    return (
+                      <li key={v.id} className="relative flex gap-2.5">
+                        <span
+                          className={`relative z-[1] mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ring-2 ring-white ${timelineDots[idx % timelineDots.length]}`}
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[10px] font-medium text-slate-400">
+                            {formatFechaCorta(v.fecha)}
+                          </p>
+                          <p className="text-sm font-medium leading-snug text-slate-800">
+                            {v.motivo || "Consulta"}
+                          </p>
+                          <p className="truncate text-[11px] text-slate-500">
+                            {[v.clinica_pacientes?.nombre, vetNombre].filter(Boolean).join(" · ")}
+                          </p>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
+
+            <section className="rounded-xl border border-slate-200/80 p-3">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400">
+                  Notas del equipo
+                </p>
+                <button
+                  type="button"
+                  className="grid h-6 w-6 place-items-center rounded-md text-sky-600 transition hover:bg-sky-50"
+                  aria-label="Editar notas"
+                  onClick={() => {
+                    setEditing(true);
+                    setShowMenu(false);
+                    setMessage("");
+                    setError("");
+                  }}
+                >
+                  <IconEdit className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              <div className="rounded-lg border border-slate-100 bg-slate-50/60 px-3 py-2.5">
+                {cliente.notas ? (
+                  <p className="text-sm italic leading-snug text-slate-600">{cliente.notas}</p>
+                ) : (
+                  <p className="text-sm italic text-slate-400">Sin notas del equipo.</p>
+                )}
+              </div>
+            </section>
+          </div>
         </div>
 
-        <div className={cardClass}>
-          <h3 className="font-semibold text-aguara-ink">Historial de visitas</h3>
-          {visitas.length === 0 ? (
-            <p className="mt-3 text-sm text-stone-500">Sin visitas registradas.</p>
+        <V3Modal
+          open={showMascotaForm}
+          title="Agregar mascota"
+          size="lg"
+          onClose={() => setShowMascotaForm(false)}
+        >
+          <NuevaMascotaEnClienteForm
+            clinicaId={clinicaId}
+            clinicaNombre={clinicaNombre}
+            clienteId={clienteId}
+            clienteNombre={cliente.nombre_completo}
+            onCancel={() => setShowMascotaForm(false)}
+            onCreated={async (mascotaNombre) => {
+              setShowMascotaForm(false);
+              setMessage(
+                mascotaNombre
+                  ? `Mascota “${mascotaNombre}” agregada al cliente.`
+                  : "Mascota agregada al cliente.",
+              );
+              await load();
+            }}
+          />
+        </V3Modal>
+
+        <div className="border-t border-slate-100 p-3.5 sm:p-4">
+          <h3 className="text-sm font-semibold text-slate-900">Pagos (vista rápida)</h3>
+          <form
+            className="mt-2 grid gap-2 sm:grid-cols-4"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!(await confirmGuardar("el pago"))) return;
+              setSavingPago(true);
+              try {
+                await crearPago(clinicaId, {
+                  cliente_id: clienteId,
+                  paciente_id: pagoForm.paciente_id || null,
+                  monto: pagoForm.monto,
+                  concepto: pagoForm.concepto,
+                  metodo: pagoForm.metodo,
+                });
+                setPagoForm({
+                  monto: "",
+                  concepto: "Consulta",
+                  metodo: "efectivo",
+                  paciente_id: "",
+                });
+                await load();
+              } catch (err) {
+                setError(err instanceof Error ? err.message : "No se pudo registrar el pago.");
+              } finally {
+                setSavingPago(false);
+              }
+            }}
+          >
+            <input
+              required
+              type="number"
+              min="0"
+              step="0.01"
+              placeholder="Monto"
+              className={fieldClass}
+              value={pagoForm.monto}
+              onChange={(e) => setPagoForm((f) => ({ ...f, monto: e.target.value }))}
+            />
+            <input
+              placeholder="Concepto"
+              className={fieldClass}
+              value={pagoForm.concepto}
+              onChange={(e) => setPagoForm((f) => ({ ...f, concepto: e.target.value }))}
+            />
+            <select
+              className={fieldClass}
+              value={pagoForm.metodo}
+              onChange={(e) => setPagoForm((f) => ({ ...f, metodo: e.target.value }))}
+            >
+              <option value="efectivo">Efectivo</option>
+              <option value="transferencia">Transferencia</option>
+              <option value="tarjeta">Tarjeta</option>
+              <option value="otro">Otro</option>
+            </select>
+            <button type="submit" disabled={savingPago} className={primaryBtnClass}>
+              {savingPago ? "…" : "Cobrar"}
+            </button>
+            <select
+              className={`${fieldClass} sm:col-span-4`}
+              value={pagoForm.paciente_id}
+              onChange={(e) => setPagoForm((f) => ({ ...f, paciente_id: e.target.value }))}
+            >
+              <option value="">Mascota (opcional)</option>
+              {mascotas.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.nombre}
+                </option>
+              ))}
+            </select>
+          </form>
+
+          {pagos.length === 0 ? (
+            <p className="mt-2 text-xs text-stone-500">Sin pagos.</p>
           ) : (
-            <ul className="mt-3 space-y-2 text-sm">
-              {visitas.map((v) => (
-                <li key={v.id}>
-                  {formatDateTime(v.fecha)} · {v.clinica_pacientes?.nombre} ·{" "}
-                  {v.motivo || "Consulta"}
+            <ul className="mt-2 divide-y divide-stone-100">
+              {pagos.map((p) => (
+                <li key={p.id} className="flex items-center justify-between gap-3 py-1.5 text-xs">
+                  <span>
+                    {formatDate(p.fecha)} · {p.concepto} · {p.metodo}
+                  </span>
+                  <strong>{money(p.monto)}</strong>
                 </li>
               ))}
             </ul>
           )}
         </div>
-      </div>
-
-      <div className={cardClass}>
-        <h3 className="font-semibold text-aguara-ink">Pagos (vista rápida)</h3>
-        <form
-          className="mt-4 grid gap-3 sm:grid-cols-4"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            if (!(await confirmGuardar("el pago"))) return;
-            setSavingPago(true);
-            try {
-              await crearPago(clinicaId, {
-                cliente_id: clienteId,
-                paciente_id: pagoForm.paciente_id || null,
-                monto: pagoForm.monto,
-                concepto: pagoForm.concepto,
-                metodo: pagoForm.metodo,
-              });
-              setPagoForm({ monto: "", concepto: "Consulta", metodo: "efectivo", paciente_id: "" });
-              await load();
-            } catch (err) {
-              setError(err instanceof Error ? err.message : "No se pudo registrar el pago.");
-            } finally {
-              setSavingPago(false);
-            }
-          }}
-        >
-          <input
-            required
-            type="number"
-            min="0"
-            step="0.01"
-            placeholder="Monto"
-            className={fieldClass}
-            value={pagoForm.monto}
-            onChange={(e) => setPagoForm((f) => ({ ...f, monto: e.target.value }))}
-          />
-          <input
-            placeholder="Concepto"
-            className={fieldClass}
-            value={pagoForm.concepto}
-            onChange={(e) => setPagoForm((f) => ({ ...f, concepto: e.target.value }))}
-          />
-          <select
-            className={fieldClass}
-            value={pagoForm.metodo}
-            onChange={(e) => setPagoForm((f) => ({ ...f, metodo: e.target.value }))}
-          >
-            <option value="efectivo">Efectivo</option>
-            <option value="transferencia">Transferencia</option>
-            <option value="tarjeta">Tarjeta</option>
-            <option value="otro">Otro</option>
-          </select>
-          <button type="submit" disabled={savingPago} className={primaryBtnClass}>
-            {savingPago ? "…" : "Cobrar"}
-          </button>
-          <select
-            className={`${fieldClass} sm:col-span-4`}
-            value={pagoForm.paciente_id}
-            onChange={(e) => setPagoForm((f) => ({ ...f, paciente_id: e.target.value }))}
-          >
-            <option value="">Mascota (opcional)</option>
-            {mascotas.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.nombre}
-              </option>
-            ))}
-          </select>
-        </form>
-
-        {pagos.length === 0 ? (
-          <p className="mt-4 text-sm text-stone-500">Sin pagos.</p>
-        ) : (
-          <ul className="mt-4 divide-y divide-stone-100">
-            {pagos.map((p) => (
-              <li key={p.id} className="flex items-center justify-between gap-3 py-2 text-sm">
-                <span>
-                  {formatDate(p.fecha)} · {p.concepto} · {p.metodo}
-                </span>
-                <strong>{money(p.monto)}</strong>
-              </li>
-            ))}
-          </ul>
-        )}
       </div>
     </div>
   );

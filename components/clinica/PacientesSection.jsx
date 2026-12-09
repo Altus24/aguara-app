@@ -103,6 +103,9 @@ import { RAZA_OTRA, esRazaOtra, razasParaEspecie } from "@/lib/chapitas/razas";
 import { crearTratamiento } from "@/lib/chapitas/mascotaPerfil";
 import { supabase } from "@/lib/chapitas/supabaseClient";
 import { verificarTutorAntesDeCrear } from "@/lib/chapitas/verificarTutorAlta";
+import { useClinicAuth } from "@/context/ClinicAuthContext";
+import { loadCached } from "@/lib/chapitas/clinicaCatalogCache";
+import { actualizarVacunaTutor } from "@/lib/chapitas/tutorPortal";
 import { confirmEliminar, confirmGuardar } from "@/lib/confirmAction";
 
 const MAX_PHOTO_BYTES = 4 * 1024 * 1024;
@@ -693,6 +696,8 @@ export function FichaPaciente({
   /** false si la pestaña padre está oculta (keep-alive): no registrar “Volver”. */
   panelActive = true,
 }) {
+  const { clinica } = useClinicAuth();
+  const actorClinica = String(clinica?.nombre || "").trim() || "Clínica";
   const [paciente, setPaciente] = useState(null);
   const [consultas, setConsultas] = useState([]);
   const [vacunas, setVacunas] = useState([]);
@@ -774,28 +779,28 @@ export function FichaPaciente({
     });
   }
 
-  async function reloadFicha() {
-    // Oleada 1: paciente + datos que no dependen del alcance HC.
-    const [p, rec, trat, vetsRows, serviciosRows, clientesRows] = await Promise.all([
-      obtenerPaciente(pacienteId),
-      listarRecordatoriosPaciente(pacienteId),
-      listarTratamientosPaciente(pacienteId),
-      listarVeterinarios(clinicaId),
-      listarServiciosActivos(clinicaId),
-      listarClientes(clinicaId),
-    ]);
-    // Un solo resolve de alcance (antes cada *Completas repetía relatedIds + permiso).
-    const { scopeIds } = await resolverAlcanceHcPaciente(p, clinicaId);
-    const [c, v, d, a] = await Promise.all([
-      listarConsultasPacienteCompletas(p, { clinicaId, scopeIds }),
-      listarVacunasPacienteCompletas(p, { clinicaId, scopeIds }),
-      listarDesparasitacionesPacienteCompletas(p, { clinicaId, scopeIds }),
-      listarArchivosPacienteCompletas(p, { clinicaId, scopeIds }),
-    ]);
+  async function reloadFicha({ waitSecondary = true } = {}) {
+    // 1) Paciente primero → permite pintar la ficha sin esperar HC completa.
+    const p = await obtenerPaciente(pacienteId);
     setPaciente(p);
     setEditForm(formFromPaciente(p));
     setNotasInternas(p?.notas_internas || "");
-    setConsultas(c);
+
+    const { scopeIds } = await resolverAlcanceHcPaciente(p, clinicaId);
+
+    // 2) Datos de la pestaña Vacunas + catálogos (cacheados 60s).
+    const [rec, trat, vetsRows, serviciosRows, clientesRows, v, d, a] =
+      await Promise.all([
+        listarRecordatoriosPaciente(pacienteId),
+        listarTratamientosPaciente(pacienteId),
+        loadCached(clinicaId, "vets", () => listarVeterinarios(clinicaId)),
+        loadCached(clinicaId, "servicios", () => listarServiciosActivos(clinicaId)),
+        loadCached(clinicaId, "clientes", () => listarClientes(clinicaId)),
+        listarVacunasPacienteCompletas(p, { clinicaId, scopeIds }),
+        listarDesparasitacionesPacienteCompletas(p, { clinicaId, scopeIds }),
+        listarArchivosPacienteCompletas(p, { clinicaId, scopeIds }),
+      ]);
+
     setVacunas(v);
     setDesparas(d);
     setArchivos(a);
@@ -808,6 +813,17 @@ export function FichaPaciente({
     syncSeleccion(a, setArchivoSel);
     syncSeleccion(rec, setRecordatorioSel);
     syncSeleccion(trat, setTratamientoSel);
+
+    // 3) Consultas HC (payloads grandes) en segundo plano salvo mutaciones.
+    const secondary = listarConsultasPacienteCompletas(p, {
+      clinicaId,
+      scopeIds,
+    }).then((c) => {
+      setConsultas(c);
+      return c;
+    });
+    if (waitSecondary) await secondary;
+    else void secondary;
   }
 
   function cancelEditPerfil() {
@@ -969,8 +985,10 @@ export function FichaPaciente({
     async function load() {
       setLoading(true);
       setError("");
+      setConsultas([]);
       try {
-        await reloadFicha();
+        // No bloquear el primer paint con el historial de consultas (firmas/PDF pesados).
+        await reloadFicha({ waitSecondary: false });
       } catch (err) {
         if (!cancelled) setError(err instanceof Error ? err.message : "Error al cargar ficha.");
       } finally {
@@ -997,8 +1015,10 @@ export function FichaPaciente({
     { chromeBack: false },
   );
 
-  if (loading) return <p className="text-sm text-stone-500">Cargando ficha…</p>;
-  if (error) return <p className="text-sm text-red-700">{error}</p>;
+  if (loading && !paciente) {
+    return <p className="text-sm text-stone-500">Cargando ficha…</p>;
+  }
+  if (error && !paciente) return <p className="text-sm text-red-700">{error}</p>;
   if (!paciente) return null;
 
   const tutor = paciente.clinica_clientes || null;
@@ -1836,37 +1856,55 @@ export function FichaPaciente({
                     if (!best) return v;
                     return new Date(v.fecha || 0) > new Date(best.fecha || 0) ? v : best;
                   }, null);
-                  const puedeEditar =
-                    ultimaAntirrabica && ultimaAntirrabica.origen !== "tutor";
                   return (
                     <AntirrabicaComprobanteSection
                       imagenUrl={ultimaAntirrabica?.imagen_url || null}
                       busy={busyFicha}
-                      disabled={!ultimaAntirrabica || !puedeEditar}
+                      disabled={!ultimaAntirrabica}
                       disabledHint={
                         !ultimaAntirrabica
                           ? "Registrá primero la fecha de la antirrábica."
-                          : !puedeEditar
-                            ? "El comprobante del tutor se gestiona desde el portal del tutor."
-                            : ""
+                          : ""
                       }
+                      modificadoEn={ultimaAntirrabica?.imagen_modificado_en || null}
+                      modificadoPor={ultimaAntirrabica?.imagen_modificado_por || null}
                       onSaveUrls={async (imagen_url) => {
-                        if (!ultimaAntirrabica || !puedeEditar) {
+                        if (!ultimaAntirrabica) {
                           throw new Error("Registrá primero la fecha de la antirrábica.");
                         }
                         setBusyFicha(true);
                         setFichaMsg("");
                         setFichaErr("");
                         try {
-                          await actualizarVacuna(ultimaAntirrabica.id, {
-                            nombre: ultimaAntirrabica.nombre,
-                            fecha: ultimaAntirrabica.fecha,
-                            proxima_fecha: ultimaAntirrabica.proxima_fecha,
-                            lote: ultimaAntirrabica.lote || null,
-                            notas: ultimaAntirrabica.notas || null,
-                            veterinario_id: ultimaAntirrabica.veterinario_id || null,
-                            imagen_url,
-                          });
+                          if (ultimaAntirrabica.origen === "tutor") {
+                            if (!ultimaAntirrabica.tutor_id) {
+                              throw new Error("No se pudo identificar al tutor de la vacuna.");
+                            }
+                            await actualizarVacunaTutor(
+                              ultimaAntirrabica.tutor_id,
+                              ultimaAntirrabica.id,
+                              {
+                                nombre: ultimaAntirrabica.nombre,
+                                fecha: ultimaAntirrabica.fecha,
+                                proxima_fecha: ultimaAntirrabica.proxima_fecha,
+                                lote: ultimaAntirrabica.lote || null,
+                                notas: ultimaAntirrabica.notas || null,
+                                imagen_url,
+                                imagen_modificado_por: actorClinica,
+                              },
+                            );
+                          } else {
+                            await actualizarVacuna(ultimaAntirrabica.id, {
+                              nombre: ultimaAntirrabica.nombre,
+                              fecha: ultimaAntirrabica.fecha,
+                              proxima_fecha: ultimaAntirrabica.proxima_fecha,
+                              lote: ultimaAntirrabica.lote || null,
+                              notas: ultimaAntirrabica.notas || null,
+                              veterinario_id: ultimaAntirrabica.veterinario_id || null,
+                              imagen_url,
+                              imagen_modificado_por: actorClinica,
+                            });
+                          }
                           setFichaMsg("Comprobante antirrábica actualizado.");
                           await reloadFicha();
                         } finally {
@@ -1888,6 +1926,7 @@ export function FichaPaciente({
                         paciente_id: paciente.id,
                         tipo: TIPO_CARNET_VACUNACION,
                         files,
+                        creado_por: actorClinica,
                       });
                       setFichaMsg("Carnet de vacunación guardado.");
                       await reloadFicha();

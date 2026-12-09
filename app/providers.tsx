@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { Suspense } from "react";
 
 import ConfirmHost from "@/components/ConfirmHost";
 import PwaProvider from "@/components/pwa/PwaProvider";
@@ -18,7 +19,9 @@ export function Providers({ children }: { children: ReactNode }) {
           <PanelViewProvider>
             {children}
             <ConfirmHost />
-            <StandaloneHomeRedirect />
+            <Suspense fallback={null}>
+              <StandaloneHomeRedirect />
+            </Suspense>
             <PwaProvider />
           </PanelViewProvider>
         </ClinicAuthProvider>

@@ -25,14 +25,17 @@ import {
   tutorTieneDireccion,
 } from "@/lib/chapitas/tutorPerfilPrefs";
 import {
+  aceptarAccesoMascotaTutor,
   aceptarCambioPerfilTutor,
   aceptarCompartirPerfilTutor,
   actualizarTutor,
   listarClinicas,
   listarMascotasTutorCompletas,
+  listarSolicitudesAccesoMascotaTutor,
   listarSolicitudesCompartirTutor,
   listarSolicitudesPerfilTutor,
   obtenerTutor,
+  rechazarAccesoMascotaTutor,
   rechazarCambioPerfilTutor,
   rechazarCompartirPerfilTutor,
 } from "@/lib/chapitas/tutorPortal";
@@ -73,6 +76,7 @@ export default function PerfilSection({ tutor, onSolicitudesChange, compactHeade
   const [tieneChapita, setTieneChapita] = useState(true);
   const [solicitudes, setSolicitudes] = useState([]);
   const [compartir, setCompartir] = useState([]);
+  const [accesosMascota, setAccesosMascota] = useState([]);
   const [mascotas, setMascotas] = useState([]);
   const [mascotaElegida, setMascotaElegida] = useState({});
   const [form, setForm] = useState(() => emptyTutorPerfilForm(tutor));
@@ -86,13 +90,15 @@ export default function PerfilSection({ tutor, onSolicitudesChange, compactHeade
   const preferViewAfterSaveRef = useRef(false);
 
   async function loadSolicitudes() {
-    const [rows, shares] = await Promise.all([
+    const [rows, shares, accesos] = await Promise.all([
       listarSolicitudesPerfilTutor(tutor.id, { soloPendientes: true }),
       listarSolicitudesCompartirTutor(tutor.id, { soloPendientes: true }),
+      listarSolicitudesAccesoMascotaTutor(tutor.id, { soloPendientes: true }),
     ]);
     setSolicitudes(rows);
     setCompartir(shares);
-    onSolicitudesChange?.(rows.length + shares.length);
+    setAccesosMascota(accesos);
+    onSolicitudesChange?.(rows.length + shares.length + accesos.length);
   }
 
   useEffect(() => {
@@ -100,12 +106,13 @@ export default function PerfilSection({ tutor, onSolicitudesChange, compactHeade
     preferViewAfterSaveRef.current = false;
     async function load() {
       try {
-        const [profile, clinics, pets, sols, shares] = await Promise.all([
+        const [profile, clinics, pets, sols, shares, accesos] = await Promise.all([
           obtenerTutor(tutor.id),
           listarClinicas(),
           listarMascotasTutorCompletas(tutor.id, tutor.email),
           listarSolicitudesPerfilTutor(tutor.id, { soloPendientes: true }),
           listarSolicitudesCompartirTutor(tutor.id, { soloPendientes: true }),
+          listarSolicitudesAccesoMascotaTutor(tutor.id, { soloPendientes: true }),
         ]);
         if (cancelled) return;
         setClinicas(clinics);
@@ -113,6 +120,8 @@ export default function PerfilSection({ tutor, onSolicitudesChange, compactHeade
         setTieneChapita(pets.mascotas.some((m) => m.chapita_id));
         setSolicitudes(sols);
         setCompartir(shares);
+        setAccesosMascota(accesos);
+        onSolicitudesChange?.(sols.length + shares.length + accesos.length);
         setMascotaElegida((prev) => {
           const next = { ...prev };
           for (const sol of shares) {
@@ -242,6 +251,88 @@ export default function PerfilSection({ tutor, onSolicitudesChange, compactHeade
             Completá calle, localidad y, si podés, un link de Maps. Sirve para turnos a domicilio y
             para ubicar a tu mascota si se pierde.
           </p>
+        </div>
+      ) : null}
+
+      {accesosMascota.length > 0 ? (
+        <div className="space-y-3">
+          <h3 className="text-sm font-semibold text-aguara-ink">
+            Pedidos de acceso a tus mascotas
+          </h3>
+          {accesosMascota.map((sol) => {
+            const solicitante =
+              sol.tutores?.nombre_completo || sol.tutores?.email || "Un tutor";
+            const pet = sol.mascotas?.nombre_mascota || "una mascota";
+            return (
+              <div
+                key={sol.id}
+                className="rounded-2xl border border-sky-200 bg-sky-50 p-4"
+              >
+                <p className="text-sm font-semibold text-sky-950">
+                  {solicitante} pide acceso a {pet}
+                </p>
+                <p className="mt-1 text-sm text-sky-900/80">
+                  Si aceptás, podrá verla en su cuenta de tutor (Red Aguará).
+                </p>
+                {sol.mensaje ? (
+                  <p className="mt-2 text-sm text-sky-900">{sol.mensaje}</p>
+                ) : null}
+                <div className="mt-4 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    className={primaryBtnClass}
+                    disabled={Boolean(resolvingId)}
+                    onClick={async () => {
+                      setResolvingId(sol.id);
+                      setError("");
+                      try {
+                        await aceptarAccesoMascotaTutor(tutor.id, sol.id);
+                        setMessage(`Autorizaste el acceso a ${pet}.`);
+                        await loadSolicitudes();
+                      } catch (err) {
+                        setError(
+                          err instanceof Error ? err.message : "No se pudo aceptar.",
+                        );
+                      } finally {
+                        setResolvingId("");
+                      }
+                    }}
+                  >
+                    {resolvingId === sol.id ? "…" : "Aceptar acceso"}
+                  </button>
+                  <button
+                    type="button"
+                    className={secondaryBtnClass}
+                    disabled={Boolean(resolvingId)}
+                    onClick={async () => {
+                      if (
+                        !(await confirmAccion(
+                          `¿Rechazar el pedido de acceso a ${pet}?`,
+                        ))
+                      ) {
+                        return;
+                      }
+                      setResolvingId(sol.id);
+                      setError("");
+                      try {
+                        await rechazarAccesoMascotaTutor(tutor.id, sol.id);
+                        setMessage("Pedido de acceso rechazado.");
+                        await loadSolicitudes();
+                      } catch (err) {
+                        setError(
+                          err instanceof Error ? err.message : "No se pudo rechazar.",
+                        );
+                      } finally {
+                        setResolvingId("");
+                      }
+                    }}
+                  >
+                    Rechazar
+                  </button>
+                </div>
+              </div>
+            );
+          })}
         </div>
       ) : null}
 

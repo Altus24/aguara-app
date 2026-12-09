@@ -20,6 +20,7 @@ import {
   PanelBackButton,
   PanelNavProvider,
 } from "@/components/shared/PanelNavContext";
+import NotifBellDropdown from "@/components/shared/v3/NotifBellDropdown";
 import EscaneoMapa from "@/components/tutor/EscaneoMapa";
 import DashboardSectionV3 from "@/components/tutor/v3/DashboardSectionV3";
 import { useBindPanelView, usePanelView } from "@/context/PanelViewContext";
@@ -511,15 +512,41 @@ export default function TutorPanelV3() {
         }`}
       >
         <div className="flex items-center gap-3 border-b border-slate-100 px-5 py-5">
-          <span className="grid h-10 w-10 place-items-center rounded-xl bg-[#fff4eb] text-[#f37021]">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#fff4eb] text-[#f37021]">
             <IconPaw className="h-5 w-5" />
           </span>
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-semibold text-slate-900">
               {tutor.nombre_completo || "Tutor"}
             </p>
             <p className="text-[11px] text-slate-400">Portal tutores · v3</p>
           </div>
+          <NotifBellDropdown
+            audience="tutor"
+            audienceId={tutor.id}
+            onNavigate={(n) => {
+              if (
+                n?.tipo === "cita_confirmada" ||
+                n?.tipo === "cita_cancelada" ||
+                n?.tipo === "cita_reprogramada" ||
+                n?.cita_id
+              ) {
+                selectTab("agenda");
+                return;
+              }
+              if (n?.tipo === "qr_escaneo") {
+                selectTab("mascotas");
+                return;
+              }
+              if (
+                n?.tipo === "compartir_perfil" ||
+                n?.tipo === "perfil_cambio" ||
+                n?.tipo === "mascota_acceso"
+              ) {
+                selectTab("perfil");
+              }
+            }}
+          />
         </div>
 
         <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4" aria-label="Navegación tutor v3">
@@ -686,6 +713,32 @@ export default function TutorPanelV3() {
               {NAV.find((n) => n.id === tab)?.label || "Panel"}
             </p>
           </div>
+          <NotifBellDropdown
+            audience="tutor"
+            audienceId={tutor.id}
+            onNavigate={(n) => {
+              if (
+                n?.tipo === "cita_confirmada" ||
+                n?.tipo === "cita_cancelada" ||
+                n?.tipo === "cita_reprogramada" ||
+                n?.cita_id
+              ) {
+                selectTab("agenda");
+                return;
+              }
+              if (n?.tipo === "qr_escaneo") {
+                selectTab("mascotas");
+                return;
+              }
+              if (
+                n?.tipo === "compartir_perfil" ||
+                n?.tipo === "perfil_cambio" ||
+                n?.tipo === "mascota_acceso"
+              ) {
+                selectTab("perfil");
+              }
+            }}
+          />
           <button
             type="button"
             title="Perfil"
