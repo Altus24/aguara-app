@@ -2,11 +2,8 @@
 
 import { formatDate, formatTime } from "@/components/clinica/ui";
 import { V3Avatar, V3Badge } from "@/components/clinica/v3/ui";
-import {
-  archivosConsultaPorTipo,
-  IconDescargar,
-  IconVer,
-} from "@/components/hc/ConsultaHistorialUi";
+import { IconDownload, IconEye } from "@/components/clinica/v3/icons";
+import { archivosConsultaPorTipo } from "@/components/hc/ConsultaHistorialUi";
 import { estadoConsultaUi } from "@/lib/chapitas/clinicaOps";
 
 function especieRaza(paciente) {
@@ -88,7 +85,7 @@ function AccionesConsulta({ consulta, archivos, onOpen, onDownload }) {
           target="_blank"
           rel="noreferrer"
           download={archivo.nombre || "receta.jpg"}
-          className={`${accionIconClass} text-xs font-semibold`}
+          className={`${accionIconClass} text-[11px] font-normal tracking-wide`}
           aria-label={
             recetas.length > 1
               ? `Ver o descargar receta ${idx + 1}`
@@ -106,7 +103,7 @@ function AccionesConsulta({ consulta, archivos, onOpen, onDownload }) {
           target="_blank"
           rel="noreferrer"
           download={archivo.nombre || "pedido-estudio.jpg"}
-          className={`${accionIconClass} text-xs font-semibold`}
+          className={`${accionIconClass} text-[11px] font-normal tracking-wide`}
           aria-label={
             estudios.length > 1
               ? `Ver o descargar pedido de estudio ${idx + 1}`
@@ -129,7 +126,7 @@ function AccionesConsulta({ consulta, archivos, onOpen, onDownload }) {
           aria-label="Descargar consulta"
           title="Descargar consulta"
         >
-          <IconDescargar className="h-5 w-5" />
+          <IconDownload />
         </button>
       ) : null}
       <button
@@ -139,7 +136,7 @@ function AccionesConsulta({ consulta, archivos, onOpen, onDownload }) {
         aria-label="Ver historia clínica"
         title="Ver historia clínica"
       >
-        <IconVer className="h-5 w-5" />
+        <IconEye />
       </button>
     </div>
   );

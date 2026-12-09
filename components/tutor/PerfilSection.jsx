@@ -21,6 +21,8 @@ import {
   componerDireccion,
   emptyTutorPerfilForm,
   pedirPermisoNotificacionesMobile,
+  tutorPerfilBasicoCompleto,
+  tutorTieneDireccion,
 } from "@/lib/chapitas/tutorPerfilPrefs";
 import {
   aceptarCambioPerfilTutor,
@@ -55,9 +57,8 @@ function toggleInList(list, id) {
 }
 
 function tutorPerfilCompleto(tutor) {
-  return Boolean(
-    String(tutor?.nombre_completo || "").trim() && String(tutor?.telefono || "").trim(),
-  );
+  // Incluye dirección: el alta (clínica / landing) suele dejarla vacía.
+  return tutorPerfilBasicoCompleto(tutor);
 }
 
 function labelsFromOpts(ids, opts) {
@@ -233,6 +234,16 @@ export default function PerfilSection({ tutor, onSolicitudesChange, compactHeade
           </p>
         </div>
       )}
+
+      {!tutorTieneDireccion(tutor) ? (
+        <div className="rounded-xl border border-orange-200 bg-orange-50 px-4 py-3 text-sm text-orange-950">
+          <p className="font-semibold">Falta tu dirección</p>
+          <p className="mt-1 text-orange-900/80">
+            Completá calle, localidad y, si podés, un link de Maps. Sirve para turnos a domicilio y
+            para ubicar a tu mascota si se pierde.
+          </p>
+        </div>
+      ) : null}
 
       {compartir.length > 0 ? (
         <div className="space-y-3">

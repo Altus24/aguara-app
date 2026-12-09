@@ -1,6 +1,6 @@
 /* Aguará PWA — shell + Web Push. */
 const CACHE = "aguara-shell-v5";
-const PRECACHE = ["/", "/icons/icon-192x192.png", "/icons/icon-512x512.png"];
+const PRECACHE = ["/login", "/icons/icon-192x192.png", "/icons/icon-512x512.png"];
 const DEFAULT_ICON = "/icons/icon-192x192.png";
 
 self.addEventListener("install", (event) => {
@@ -37,7 +37,7 @@ self.addEventListener("fetch", (event) => {
   if (request.mode === "navigate") {
     event.respondWith(
       fetch(request).catch(() =>
-        caches.match("/").then((cached) => cached || Response.error()),
+        caches.match("/login").then((cached) => cached || Response.error()),
       ),
     );
     return;
@@ -67,7 +67,7 @@ self.addEventListener("push", (event) => {
   let data = {
     title: "Aguará",
     body: "",
-    url: "/",
+    url: "/login",
     tag: "aguara",
   };
   try {
@@ -76,7 +76,7 @@ self.addEventListener("push", (event) => {
       data = {
         title: parsed.title || data.title,
         body: parsed.body || "",
-        url: parsed.url || "/",
+        url: parsed.url || "/login",
         tag: parsed.tag || "aguara",
       };
     }
@@ -104,7 +104,7 @@ self.addEventListener("push", (event) => {
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const targetUrl = event.notification?.data?.url || "/";
+  const targetUrl = event.notification?.data?.url || "/login";
   event.waitUntil(
     (async () => {
       const allClients = await self.clients.matchAll({

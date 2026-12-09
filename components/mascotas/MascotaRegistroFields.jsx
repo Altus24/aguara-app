@@ -621,7 +621,7 @@ export default function MascotaRegistroFields({
           htmlFor={`${fotoInputId}-datos_adicionales`}
           className="mb-1 block text-sm font-medium text-gray-700"
         >
-          Datos adicionales
+          Otros datos
         </label>
         <textarea
           id={`${fotoInputId}-datos_adicionales`}

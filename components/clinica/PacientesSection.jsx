@@ -62,10 +62,13 @@ import {
   IconColor,
   IconEdad,
   IconEnfermedad,
+  IconEspecie,
   IconNotas,
   IconPencil,
   IconPeso,
   IconQr,
+  IconRaza,
+  IconSexo,
   IconSistema,
   IconTemperamento,
   IconTutor,
@@ -99,6 +102,7 @@ import { listarServiciosActivos } from "@/lib/chapitas/clinicas";
 import { RAZA_OTRA, esRazaOtra, razasParaEspecie } from "@/lib/chapitas/razas";
 import { crearTratamiento } from "@/lib/chapitas/mascotaPerfil";
 import { supabase } from "@/lib/chapitas/supabaseClient";
+import { verificarTutorAntesDeCrear } from "@/lib/chapitas/verificarTutorAlta";
 import { confirmEliminar, confirmGuardar } from "@/lib/confirmAction";
 
 const MAX_PHOTO_BYTES = 4 * 1024 * 1024;
@@ -181,10 +185,10 @@ function formatEdadDetalle(fechaNacimiento) {
   const años = Math.floor(meses / 12);
   const mesesRest = meses % 12;
   const parts = [];
-  if (años > 0) parts.push(`${años} año${años === 1 ? "" : "s"}`);
-  if (mesesRest > 0) parts.push(`${mesesRest} mes${mesesRest === 1 ? "" : "es"}`);
-  if (parts.length === 0) parts.push("< 1 mes");
-  return parts.join(", ");
+  if (años > 0) parts.push(`${años}a`);
+  if (mesesRest > 0) parts.push(`${mesesRest}m`);
+  if (parts.length === 0) parts.push("<1m");
+  return parts.join(" ");
 }
 
 function whatsappHrefFromPhone(telefono) {
@@ -216,6 +220,7 @@ function formFromPaciente(p) {
     chip: p?.chip || "",
     enfermedad: p?.enfermedad || "",
     alergias: p?.alergias || "",
+    notas: p?.notas || "",
     chapita_codigo: formatIdentificadorPublico(p?.chapita_codigo) || "",
     fallecido: Boolean(p?.fallecido),
   };
@@ -367,6 +372,7 @@ export function NuevoPacienteForm({
     nuevo_cliente_telefono: "",
     nuevo_cliente_telefono_secundario: "",
     nuevo_cliente_direccion: "",
+    nuevo_cliente_dni: "",
     ...emptyPetFormConCabecera(clinicaId),
   }));
   const [saving, setSaving] = useState(false);
@@ -437,29 +443,44 @@ export function NuevoPacienteForm({
 
   async function handleSubmit(event) {
     event.preventDefault();
+    setError("");
     const invalid = validateMascotaRegistroForm(form);
     if (invalid) {
       setError(invalid);
       return;
     }
+    if (modoTutor === "nuevo") {
+      if (!form.nuevo_cliente_nombre.trim() || !form.nuevo_cliente_telefono.trim()) {
+        setError("Completá nombre y teléfono del tutor.");
+        return;
+      }
+      if (!form.nuevo_cliente_email.trim()) {
+        setError("El email del tutor es obligatorio para que figure en Tutores Aguará.");
+        return;
+      }
+      if (
+        !(await verificarTutorAntesDeCrear(clinicaId, {
+          email: form.nuevo_cliente_email,
+          telefono: form.nuevo_cliente_telefono,
+          telefono_secundario: form.nuevo_cliente_telefono_secundario,
+          dni: form.nuevo_cliente_dni,
+        }))
+      ) {
+        return;
+      }
+    }
     if (!(await confirmGuardar("el nuevo paciente"))) return;
     setSaving(true);
-    setError("");
     try {
       let clienteId = form.cliente_id;
       if (modoTutor === "nuevo") {
-        if (!form.nuevo_cliente_nombre.trim() || !form.nuevo_cliente_telefono.trim()) {
-          throw new Error("Completá nombre y teléfono del tutor.");
-        }
-        if (!form.nuevo_cliente_email.trim()) {
-          throw new Error("El email del tutor es obligatorio para que figure en Tutores Aguará.");
-        }
         const cliente = await crearCliente(clinicaId, {
           nombre_completo: form.nuevo_cliente_nombre,
           email: form.nuevo_cliente_email,
           telefono: form.nuevo_cliente_telefono,
           telefono_secundario: form.nuevo_cliente_telefono_secundario,
           direccion: form.nuevo_cliente_direccion,
+          dni: form.nuevo_cliente_dni,
         });
         clienteId = cliente.id;
         await onClientCreated?.();
@@ -518,6 +539,7 @@ export function NuevoPacienteForm({
                   nuevo_cliente_telefono: "",
                   nuevo_cliente_telefono_secundario: "",
                   nuevo_cliente_direccion: "",
+                  nuevo_cliente_dni: "",
                 }));
               }}
             />
@@ -605,6 +627,18 @@ export function NuevoPacienteForm({
                       ...f,
                       nuevo_cliente_telefono_secundario: e.target.value,
                     }))
+                  }
+                />
+              </Field>
+              <Field label="DNI" id="np-dni">
+                <input
+                  id="np-dni"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  className={fieldClass}
+                  value={form.nuevo_cliente_dni}
+                  onChange={(e) =>
+                    setForm((f) => ({ ...f, nuevo_cliente_dni: e.target.value }))
                   }
                 />
               </Field>
@@ -810,16 +844,21 @@ export function FichaPaciente({
         chip: editForm.chip,
         enfermedad: editForm.enfermedad,
         alergias: editForm.alergias,
+        notas: editForm.notas,
         chapita_codigo: editForm.chapita_codigo,
       });
       let finalPaciente = updated;
       if (Boolean(editForm.fallecido) !== Boolean(updated.fallecido)) {
         finalPaciente = await marcarPacienteFallecido(paciente.id, Boolean(editForm.fallecido));
       }
-      setPaciente((prev) => ({ ...prev, ...finalPaciente }));
-      setEditForm(formFromPaciente({ ...paciente, ...finalPaciente }));
       setEditing(false);
       setFichaMsg("Datos de la mascota actualizados.");
+      try {
+        await reloadFicha();
+      } catch {
+        setPaciente((prev) => ({ ...prev, ...finalPaciente }));
+        setEditForm(formFromPaciente({ ...paciente, ...finalPaciente }));
+      }
     } catch (err) {
       setFichaErr(err instanceof Error ? err.message : "No se pudo guardar el perfil.");
     } finally {
@@ -945,14 +984,18 @@ export function FichaPaciente({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clinicaId, pacienteId]);
 
-  usePanelNestedView(panelActive, () => {
-    if (selectedConsultaId) {
-      setSelectedConsultaId(null);
+  usePanelNestedView(
+    panelActive,
+    () => {
+      if (selectedConsultaId) {
+        setSelectedConsultaId(null);
+        return true;
+      }
+      onBack?.();
       return true;
-    }
-    onBack?.();
-    return true;
-  });
+    },
+    { chromeBack: false },
+  );
 
   if (loading) return <p className="text-sm text-stone-500">Cargando ficha…</p>;
   if (error) return <p className="text-sm text-red-700">{error}</p>;
@@ -1225,6 +1268,15 @@ export function FichaPaciente({
                   onChange={(e) => setEditForm((f) => ({ ...f, alergias: e.target.value }))}
                 />
               </Field>
+              <Field label="Otros datos" id="edit-pac-otros" className="sm:col-span-2">
+                <textarea
+                  id="edit-pac-otros"
+                  rows={3}
+                  className={fieldClass}
+                  value={editForm.notas}
+                  onChange={(e) => setEditForm((f) => ({ ...f, notas: e.target.value }))}
+                />
+              </Field>
             </div>
 
             <label className="flex items-start gap-3 rounded-xl border border-stone-200 bg-stone-50/80 px-3 py-3 text-sm">
@@ -1299,51 +1351,69 @@ export function FichaPaciente({
                       <IconPencil className="h-4 w-4" />
                     </button>
                   </div>
-                  <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
-                    <ReadField label="Edad" value={edadDetalle} icon={<IconEdad />}>
-                      {edadDetalle ? (
-                        <p className="mt-0.5 text-sm text-aguara-ink">
-                          {edadDetalle}
-                          {paciente.fecha_nacimiento ? (
-                            <span className="ml-1.5 text-[11px] font-normal text-stone-500">
-                              {formatDate(paciente.fecha_nacimiento)}
-                            </span>
-                          ) : null}
-                        </p>
-                      ) : null}
-                    </ReadField>
+                  <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2 xl:grid-cols-3">
+                    <ReadField
+                      label="Especie"
+                      value={paciente.especie}
+                      icon={<IconEspecie />}
+                    />
+                    <ReadField label="Raza" value={paciente.raza} icon={<IconRaza />} />
+                    <ReadField label="Color" value={paciente.color} icon={<IconColor />} />
+                    <ReadField label="Sexo" value={paciente.sexo} icon={<IconSexo />} />
                     <ReadField
                       label="Castrado"
                       value={castradoLabel(paciente.castrado)}
                       icon={<IconCastrado />}
                     />
-                    <ReadField label="Color" value={paciente.color} icon={<IconColor />} />
+                    <ReadField
+                      label="Edad"
+                      value={edadDetalle || paciente.fecha_nacimiento || null}
+                      icon={<IconEdad />}
+                    >
+                      {edadDetalle || paciente.fecha_nacimiento ? (
+                        <div className="flex flex-col gap-0.5">
+                          {edadDetalle ? (
+                            <span className="text-sm tabular-nums text-aguara-ink">
+                              {edadDetalle}
+                            </span>
+                          ) : null}
+                          {paciente.fecha_nacimiento ? (
+                            <span className="text-[11px] tabular-nums text-stone-500">
+                              {formatDate(paciente.fecha_nacimiento)}
+                            </span>
+                          ) : null}
+                        </div>
+                      ) : null}
+                    </ReadField>
+                    <ReadField
+                      label="Peso"
+                      value={
+                        paciente.peso != null && paciente.peso !== ""
+                          ? `${paciente.peso} kg`
+                          : null
+                      }
+                      icon={<IconPeso />}
+                    />
                     <ReadField
                       label="Temperamento"
                       value={paciente.temperamento}
                       icon={<IconTemperamento />}
                     />
-                    {paciente.peso != null && paciente.peso !== "" ? (
-                      <ReadField
-                        label="Peso"
-                        value={`${paciente.peso} kg`}
-                        icon={<IconPeso />}
-                      />
-                    ) : null}
-                    {paciente.enfermedad ? (
-                      <ReadField
-                        label="Enfermedad"
-                        value={paciente.enfermedad}
-                        icon={<IconEnfermedad />}
-                      />
-                    ) : null}
-                    {paciente.alergias ? (
-                      <ReadField
-                        label="Alergias"
-                        value={paciente.alergias}
-                        icon={<IconAlergias />}
-                      />
-                    ) : null}
+                    <ReadField
+                      label="Enfermedad"
+                      value={paciente.enfermedad}
+                      icon={<IconEnfermedad />}
+                    />
+                    <ReadField
+                      label="Alergias"
+                      value={paciente.alergias}
+                      icon={<IconAlergias />}
+                    />
+                    <ReadField
+                      label="Otros datos"
+                      value={paciente.notas}
+                      icon={<IconNotas />}
+                    />
                   </div>
                 </section>
 

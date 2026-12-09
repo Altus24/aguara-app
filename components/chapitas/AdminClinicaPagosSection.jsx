@@ -12,6 +12,7 @@ import {
   listarPagosClinicasAdmin,
   registrarPagoClinica,
 } from "@/lib/chapitas/clinicaPagos";
+import { listarClinicasAdminOpciones } from "@/lib/chapitas/clinicas";
 import { confirmGuardar } from "@/lib/confirmAction";
 import { formatDate, formatDateTime } from "@/lib/dateFormat";
 
@@ -24,8 +25,9 @@ const emptyForm = {
   nota: "",
 };
 
-export default function AdminClinicaPagosSection({ clinicas = [], onClinicaUpdated }) {
+export default function AdminClinicaPagosSection({ onClinicaUpdated }) {
   const [pagos, setPagos] = useState([]);
+  const [clinicas, setClinicas] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
@@ -50,8 +52,12 @@ export default function AdminClinicaPagosSection({ clinicas = [], onClinicaUpdat
     setLoading(true);
     setError("");
     try {
-      const rows = await listarPagosClinicasAdmin({ limit: 150 });
+      const [rows, clinicasRows] = await Promise.all([
+        listarPagosClinicasAdmin({ limit: 150 }),
+        listarClinicasAdminOpciones(),
+      ]);
       setPagos(rows);
+      setClinicas(clinicasRows);
     } catch (err) {
       setPagos([]);
       setError(err instanceof Error ? err.message : "No se pudieron cargar los pagos.");
@@ -82,6 +88,11 @@ export default function AdminClinicaPagosSection({ clinicas = [], onClinicaUpdat
         pagado_en: form.pagado_en || undefined,
         nota: form.nota,
       });
+      if (result.clinica?.id) {
+        setClinicas((prev) =>
+          prev.map((c) => (c.id === result.clinica.id ? { ...c, ...result.clinica } : c)),
+        );
+      }
       onClinicaUpdated?.(result.clinica);
       setForm(emptyForm);
       setMessage(
@@ -117,6 +128,11 @@ export default function AdminClinicaPagosSection({ clinicas = [], onClinicaUpdat
           ? null
           : accesoForm.acceso_hasta || undefined,
       });
+      if (updated?.id) {
+        setClinicas((prev) =>
+          prev.map((c) => (c.id === updated.id ? { ...c, ...updated } : c)),
+        );
+      }
       onClinicaUpdated?.(updated);
       setMessage(
         accesoForm.ilimitado

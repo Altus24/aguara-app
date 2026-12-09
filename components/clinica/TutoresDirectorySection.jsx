@@ -96,16 +96,25 @@ export default function TutoresDirectorySection({
   }
 
   async function verPerfilMascota(tutor, mascotaPreferida = null) {
-    const autorizadaId = tutor.mascota_autorizada_id || tutor.compartir?.mascota_id || null;
+    const yaLocal =
+      mascotaPreferida?.ya_en_clinica ||
+      mascotaPreferida?.paciente_id ||
+      mascotaPreferida?.acceso_autorizado;
+    const autorizadaId =
+      (yaLocal && mascotaPreferida?.id) ||
+      tutor.mascota_autorizada_id ||
+      tutor.compartir?.mascota_id ||
+      null;
     if (!autorizadaId) {
       setError("No hay una mascota autorizada. Pedí acceso por su identificador.");
       return;
     }
     const mascota =
-      (tutor.mascotas || []).find((m) => String(m.id) === String(autorizadaId)) ||
-      (mascotaPreferida && String(mascotaPreferida.id) === String(autorizadaId)
+      (mascotaPreferida &&
+      (yaLocal || String(mascotaPreferida.id) === String(autorizadaId))
         ? mascotaPreferida
-        : null);
+        : null) ||
+      (tutor.mascotas || []).find((m) => String(m.id) === String(autorizadaId));
     if (!mascota) {
       setError(
         `El acceso autorizado es solo para ${autorizadaId}. Esta búsqueda es de otra mascota.`,
@@ -157,8 +166,9 @@ export default function TutoresDirectorySection({
             <h2 className="text-lg font-semibold text-aguara-ink">Red Aguará</h2>
           )}
           <p className={`text-sm text-stone-500 ${compactHeader ? "" : "mt-1"}`}>
-            Buscá por N° de sistema, identificador QR o número de chip. El acceso se pide por
-            mascota: si el tutor acepta, la clínica solo ve esa mascota.
+            Buscá por N° de sistema, identificador QR o número de chip. Si la mascota ya es
+            paciente de esta clínica (o te eligió como cabecera), podés ver el perfil sin pedir
+            acceso.
           </p>
         </div>
 
@@ -211,20 +221,24 @@ export default function TutoresDirectorySection({
                     const mascotaId = mascotaIdValido(m);
                     const busyPedir = busyKey === `${t.id}:${mascotaId || ""}`;
                     const busyVer = busyKey.startsWith(`${t.id}:ver:`);
-                    // Solo la mascota del permiso (nunca “todo el tutor”).
+                    const yaEnClinica = Boolean(m?.ya_en_clinica || m?.paciente_id);
+                    // Paciente local / cabecera, o permiso de compartir aceptado.
                     const esAutorizada = Boolean(
                       m?.acceso_autorizado ||
+                        yaEnClinica ||
                         (estado === "aceptada" &&
                           autorizadaId &&
                           mascotaId &&
                           String(autorizadaId) === String(mascotaId)),
                     );
                     const autorizadaOtra =
+                      !yaEnClinica &&
                       estado === "aceptada" &&
                       autorizadaId &&
                       mascotaId &&
                       String(autorizadaId) !== String(mascotaId);
                     const pendienteEsta =
+                      !yaEnClinica &&
                       estado === "pendiente" &&
                       t.compartir?.mascota_id &&
                       mascotaId &&
@@ -250,7 +264,13 @@ export default function TutoresDirectorySection({
                               {m?.nombre ? ` · ${m.nombre}` : ""}
                             </p>
                           ) : null}
-                          {esAutorizada ? (
+                          {yaEnClinica ? (
+                            <p className="mt-1 text-xs text-emerald-700">
+                              {m?.clinica_cabecera
+                                ? "Clínica de cabecera · ya podés ver el perfil"
+                                : "Ya es paciente de esta clínica"}
+                            </p>
+                          ) : esAutorizada ? (
                             <p className="mt-1 text-xs text-emerald-700">
                               Acceso autorizado a esta mascota
                             </p>

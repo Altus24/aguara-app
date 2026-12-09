@@ -4,24 +4,38 @@ import { useEffect, useState } from "react";
 
 import { cardClass, formatDate, secondaryBtnClass } from "@/components/tutor/ui";
 import { confirmAccion } from "@/lib/confirmAction";
-import { listarPermisosHcTutor, revocarCompartirHcTutor } from "@/lib/chapitas/tutorPortal";
+import {
+  listarClinicasCabeceraTutor,
+  listarPermisosHcTutor,
+  quitarClinicaCabeceraTutor,
+  revocarCompartirHcTutor,
+} from "@/lib/chapitas/tutorPortal";
 
 export default function PermisosSection({ tutor }) {
   const [permisos, setPermisos] = useState([]);
+  const [cabeceras, setCabeceras] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [revokingId, setRevokingId] = useState("");
   const [expandido, setExpandido] = useState(false);
+  const [expandidoCabecera, setExpandidoCabecera] = useState(false);
 
   const permisosVisibles = expandido ? permisos : permisos.slice(0, 1);
   const permisosOcultos = Math.max(0, permisos.length - 1);
+  const cabecerasVisibles = expandidoCabecera ? cabeceras : cabeceras.slice(0, 3);
+  const cabecerasOcultas = Math.max(0, cabeceras.length - 3);
 
   async function reload() {
     setLoading(true);
     setError("");
     try {
-      setPermisos(await listarPermisosHcTutor(tutor.id));
+      const [perms, cabs] = await Promise.all([
+        listarPermisosHcTutor(tutor.id),
+        listarClinicasCabeceraTutor(tutor.id).catch(() => []),
+      ]);
+      setPermisos(perms);
+      setCabeceras(cabs);
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudieron cargar los permisos.");
     } finally {
@@ -35,8 +49,14 @@ export default function PermisosSection({ tutor }) {
       setLoading(true);
       setError("");
       try {
-        const perms = await listarPermisosHcTutor(tutor.id);
-        if (!cancelled) setPermisos(perms);
+        const [perms, cabs] = await Promise.all([
+          listarPermisosHcTutor(tutor.id),
+          listarClinicasCabeceraTutor(tutor.id).catch(() => []),
+        ]);
+        if (!cancelled) {
+          setPermisos(perms);
+          setCabeceras(cabs);
+        }
       } catch (err) {
         if (!cancelled) {
           setError(err instanceof Error ? err.message : "No se pudieron cargar los permisos.");
@@ -76,12 +96,36 @@ export default function PermisosSection({ tutor }) {
     }
   }
 
+  async function handleQuitarCabecera(item) {
+    const clinicaLabel = item.clinicas?.nombre || "esta clínica";
+    const mascotaLabel = item.mascota_nombre || "la mascota";
+    if (
+      !(await confirmAccion(
+        `¿Quitar a ${clinicaLabel} como clínica de cabecera de ${mascotaLabel}? Si no hay otro permiso de historial, dejará de verla en su gestión.`,
+      ))
+    ) {
+      return;
+    }
+    setRevokingId(item.id);
+    setError("");
+    setMessage("");
+    try {
+      await quitarClinicaCabeceraTutor(tutor.id, item.mascota_id);
+      setMessage(`Se quitó la clínica de cabecera de ${mascotaLabel}.`);
+      await reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo quitar la clínica de cabecera.");
+    } finally {
+      setRevokingId("");
+    }
+  }
+
   return (
     <div className="space-y-5">
       <div>
         <h2 className="text-lg font-semibold text-aguara-ink">Permisos</h2>
         <p className="text-sm text-stone-500">
-          Clínicas autorizadas a ver tu historia clínica completa
+          Clínicas de cabecera de tus mascotas y clínicas con acceso al historial completo
         </p>
       </div>
 
@@ -93,17 +137,75 @@ export default function PermisosSection({ tutor }) {
       {message ? <p className="text-sm text-emerald-700">{message}</p> : null}
 
       <div className={cardClass}>
+        <h3 className="font-semibold text-aguara-ink">Clínicas de cabecera</h3>
+        <p className="mt-1 text-sm text-stone-500">
+          Las elegiste desde el perfil de cada mascota. Esa clínica puede ver y gestionar la
+          mascota; no es lo mismo que autorizar el historial completo a otra clínica.
+        </p>
+        {loading ? (
+          <p className="mt-3 text-sm text-stone-500">Cargando…</p>
+        ) : cabeceras.length === 0 ? (
+          <p className="mt-3 text-sm text-stone-500">
+            Ninguna mascota tiene clínica de cabecera. Podés asignarla desde el perfil de la
+            mascota.
+          </p>
+        ) : (
+          <div className="mt-3">
+            <ul className="divide-y divide-stone-100">
+              {cabecerasVisibles.map((c) => (
+                <li
+                  key={c.id}
+                  className="flex flex-wrap items-start justify-between gap-3 py-3"
+                >
+                  <div>
+                    <p className="font-medium text-aguara-ink">
+                      {c.clinicas?.nombre || "Clínica"}
+                      {c.clinicas?.ciudad ? ` · ${c.clinicas.ciudad}` : ""}
+                    </p>
+                    <p className="text-sm text-stone-500">
+                      Clínica de cabecera de {c.mascota_nombre || "mascota"}
+                      {c.nro_sistema ? ` · ${c.nro_sistema}` : ""}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className={secondaryBtnClass}
+                    disabled={Boolean(revokingId)}
+                    onClick={() => handleQuitarCabecera(c)}
+                  >
+                    {revokingId === c.id ? "…" : "Quitar cabecera"}
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {cabecerasOcultas > 0 ? (
+              <button
+                type="button"
+                className="mt-2 text-sm font-medium text-aguara-orange hover:underline"
+                onClick={() => setExpandidoCabecera((v) => !v)}
+              >
+                {expandidoCabecera
+                  ? "Ver menos"
+                  : `Ver más (${cabecerasOcultas})`}
+              </button>
+            ) : null}
+          </div>
+        )}
+      </div>
+
+      <div className={cardClass}>
         <h3 className="font-semibold text-aguara-ink">Permisos para compartir historial</h3>
         <p className="mt-1 text-sm text-stone-500">
-          Clínicas que autorizaste a ver tu historia clínica completa. Podés quitar el permiso
-          cuando quieras: no se borra lo que esa clínica registró.
+          Clínicas que autorizaste a ver tu historia clínica completa (por solicitud en Red
+          Aguará o al pedir un turno). Podés quitar el permiso cuando quieras: no se borra lo que
+          esa clínica registró.
         </p>
         {loading ? (
           <p className="mt-3 text-sm text-stone-500">Cargando permisos…</p>
         ) : permisos.length === 0 ? (
           <p className="mt-3 text-sm text-stone-500">
-            Ninguna clínica tiene permiso activo. Cuando aceptes una solicitud (en Perfil), aparece
-            acá.
+            Ninguna clínica tiene permiso de historial activo. Cuando aceptes una solicitud (en
+            Perfil) o autorices al pedir un turno, aparece acá.
           </p>
         ) : (
           <div className="mt-3">
@@ -120,7 +222,7 @@ export default function PermisosSection({ tutor }) {
                     </p>
                     <p className="text-sm text-stone-500">
                       {p.mascota_nombre
-                        ? `Mascota autorizada: ${p.mascota_nombre}`
+                        ? `Historial autorizado: ${p.mascota_nombre}`
                         : "Perfil / historial autorizado"}
                       {p.resuelto_en
                         ? ` · desde ${formatDate(String(p.resuelto_en).slice(0, 10))}`

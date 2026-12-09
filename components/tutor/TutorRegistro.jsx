@@ -121,7 +121,8 @@ export default function TutorRegistro({ embedded = false }) {
         mascota: petForm,
         foto,
       });
-      router.replace("/tutor");
+      // Perfil abre en edición si falta dirección (calle / barrio / Maps).
+      router.replace("/tutor?tab=perfil");
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo registrar.");
     } finally {
@@ -251,7 +252,11 @@ export default function TutorRegistro({ embedded = false }) {
               value={tutorForm.direccion}
               onChange={updateTutor("direccion")}
               className={fieldClass}
+              placeholder="Ej. barrio o referencia"
             />
+            <p className="mt-1.5 text-xs text-stone-500">
+              Después, en tu perfil, podés completar calle, localidad y link de Maps.
+            </p>
           </div>
         </div>
 

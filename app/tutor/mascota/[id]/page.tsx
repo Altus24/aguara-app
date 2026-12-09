@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
-import { Suspense } from "react";
+import { redirect } from "next/navigation";
 
-import TutorMascotaPerfil from "@/components/tutor/TutorMascotaPerfil";
 import { NOINDEX_ROBOTS } from "@/lib/seo";
 
 export const metadata: Metadata = {
@@ -11,18 +10,13 @@ export const metadata: Metadata = {
 
 export const instant = false;
 
-export default function TutorMascotaPage() {
-  return (
-    <main className="clinica-v3 tutor-v3 min-h-screen bg-[#f8fafc] text-slate-900">
-      <Suspense
-        fallback={
-          <div className="mx-auto max-w-3xl px-4 py-16 text-center text-sm text-stone-500">
-            Cargando…
-          </div>
-        }
-      >
-        <TutorMascotaPerfil />
-      </Suspense>
-    </main>
-  );
+type PageProps = {
+  params: Promise<{ id: string }> | { id: string };
+};
+
+/** Rutas viejas /tutor/mascota/:id → panel con menú lateral. */
+export default async function TutorMascotaPage({ params }: PageProps) {
+  const resolved = await Promise.resolve(params);
+  const id = encodeURIComponent(resolved.id || "");
+  redirect(`/tutor?tab=mascotas&mascota=${id}`);
 }

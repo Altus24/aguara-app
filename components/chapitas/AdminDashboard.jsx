@@ -51,6 +51,7 @@ import { useAuth } from '@/context/AuthContext';
 import {
   actualizarClinica,
   aprobarClinica,
+  buscarClinicasAdmin,
   crearClinica,
   eliminarClinica,
   rechazarClinica,
@@ -59,6 +60,13 @@ import {
   CLINICA_ESTADO_PENDIENTE,
   etiquetaEstadoRegistro,
 } from '@/lib/chapitas/clinicaRegistro';
+import {
+  actualizarTutor,
+  buscarTutoresAdmin,
+  crearTutor,
+  eliminarTutor,
+} from '@/lib/chapitas/tutores';
+import { verificarTutorAntesDeCrear } from '@/lib/chapitas/verificarTutorAlta';
 import {
   ciudadesDeProvincia,
   provinciaPorDefecto,
@@ -84,6 +92,15 @@ const EMPTY_CLINICA_FORM = {
   descripcion: '',
 };
 
+const EMPTY_TUTOR_FORM = {
+  nombre_completo: '',
+  email: '',
+  telefono: '',
+  telefono_secundario: '',
+  direccion: '',
+  dni: '',
+};
+
 export default function AdminDashboard() {
   const { signOut } = useAuth();
   const [mascotas, setMascotas] = useState([]);
@@ -100,18 +117,33 @@ export default function AdminDashboard() {
   const [searchQuery, setSearchQuery] = useState('');
   const [tab, setTab] = useState('chapitas');
   const [registryQuery, setRegistryQuery] = useState('');
+  const [registrySearched, setRegistrySearched] = useState(false);
+  const [registrySearching, setRegistrySearching] = useState(false);
+  const [registryPendientes, setRegistryPendientes] = useState(false);
 
   function selectAdminTab(next) {
     setTab(next);
     setRegistryQuery('');
+    setRegistrySearched(false);
+    setRegistryPendientes(false);
+    setClinicas([]);
+    setTutores([]);
     setShowClinicaForm(false);
     setEditingClinicaId(null);
+    setShowTutorForm(false);
+    setEditingTutorId(null);
     setEditingMascota(null);
+    if (next === 'clinicas') void loadUltimasClinicas();
+    if (next === 'tutores') void loadUltimosTutores();
   }
   const [clinicaForm, setClinicaForm] = useState(EMPTY_CLINICA_FORM);
   const [editingClinicaId, setEditingClinicaId] = useState(null);
   const [showClinicaForm, setShowClinicaForm] = useState(false);
   const [savingClinica, setSavingClinica] = useState(false);
+  const [tutorForm, setTutorForm] = useState(EMPTY_TUTOR_FORM);
+  const [editingTutorId, setEditingTutorId] = useState(null);
+  const [showTutorForm, setShowTutorForm] = useState(false);
+  const [savingTutor, setSavingTutor] = useState(false);
   const [qrEstilo, setQrEstilo] = useState(() => loadQrEstilo());
   const [qrPlantillas, setQrPlantillas] = useState([]);
   const [tiradaConfigs, setTiradaConfigs] = useState({});
@@ -161,29 +193,18 @@ export default function AdminDashboard() {
         'nro_sistema',
       ].join(', ');
 
-      const [mascotasRes, chapitasRes, inventarioRes, clinicasRes, tutoresRes] =
-        await Promise.all([
-          supabase
-            .from('mascotas')
-            .select(MASCOTA_ADMIN_SELECT)
-            .order('creado_en', { ascending: false }),
-          supabase.from('chapitas').select('id'),
-          supabase
-            .from('chapita_inventario')
-            .select('tirada_actual, max_id_numerico')
-            .eq('id', 1)
-            .maybeSingle(),
-          supabase
-            .from('clinicas')
-            .select(
-              'id, nombre, email, telefono, direccion, ciudad, provincia, descripcion, maps_url, logo_url, permite_citas_tutor, creado_en, estado_registro, solicitado_en, aprobado_en, director_tecnico_id, sin_local_comercial, zonas_cobertura, acceso_hasta',
-            )
-            .order('creado_en', { ascending: false }),
-          supabase
-            .from('tutores')
-            .select('id, nombre_completo, email, telefono, telefono_secundario, creado_en')
-            .order('creado_en', { ascending: false }),
-        ]);
+      const [mascotasRes, chapitasRes, inventarioRes] = await Promise.all([
+        supabase
+          .from('mascotas')
+          .select(MASCOTA_ADMIN_SELECT)
+          .order('creado_en', { ascending: false }),
+        supabase.from('chapitas').select('id'),
+        supabase
+          .from('chapita_inventario')
+          .select('tirada_actual, max_id_numerico')
+          .eq('id', 1)
+          .maybeSingle(),
+      ]);
 
       if (mascotasRes.error || chapitasRes.error) {
         setMessage(
@@ -212,62 +233,6 @@ export default function AdminDashboard() {
         } else {
           setTiradaActual(0);
         }
-      }
-
-      if (clinicasRes.error) {
-        if (/acceso_hasta|schema cache|does not exist/i.test(clinicasRes.error.message || '')) {
-          const sinAcceso = await supabase
-            .from('clinicas')
-            .select(
-              'id, nombre, email, telefono, direccion, ciudad, provincia, descripcion, maps_url, logo_url, permite_citas_tutor, creado_en, estado_registro, solicitado_en, aprobado_en, director_tecnico_id, sin_local_comercial, zonas_cobertura',
-            )
-            .order('creado_en', { ascending: false });
-          if (!sinAcceso.error) {
-            setClinicas(sinAcceso.data || []);
-          } else if (
-            /estado_registro|director_tecnico|schema cache|does not exist/i.test(
-              sinAcceso.error.message || '',
-            )
-          ) {
-            const legacyClinicas = await supabase
-              .from('clinicas')
-              .select('id, nombre, email, telefono, direccion, ciudad, provincia, creado_en')
-              .order('creado_en', { ascending: false });
-            setClinicas(
-              (legacyClinicas.data || []).map((c) => ({
-                ...c,
-                estado_registro: 'aprobada',
-              })),
-            );
-          } else {
-            setClinicas([]);
-          }
-        } else if (
-          /estado_registro|director_tecnico|schema cache|does not exist/i.test(
-            clinicasRes.error.message || '',
-          )
-        ) {
-          const legacyClinicas = await supabase
-            .from('clinicas')
-            .select('id, nombre, email, telefono, direccion, ciudad, provincia, creado_en')
-            .order('creado_en', { ascending: false });
-          setClinicas(
-            (legacyClinicas.data || []).map((c) => ({
-              ...c,
-              estado_registro: 'aprobada',
-            })),
-          );
-        } else {
-          setClinicas([]);
-        }
-      } else {
-        setClinicas(clinicasRes.data || []);
-      }
-
-      if (tutoresRes.error) {
-        setTutores([]);
-      } else {
-        setTutores(tutoresRes.data || []);
       }
     } catch (err) {
       setMessage(err instanceof Error ? err.message : 'Error al cargar datos.');
@@ -311,10 +276,20 @@ export default function AdminDashboard() {
     0
   );
 
-  const mascotasActivadas = mascotas.filter((m) => {
-    const parsed = parseChapitaTirada(m.id);
-    return parsed && !parsed.web;
-  });
+  const mascotasActivadas = useMemo(() => {
+    return mascotas
+      .filter((m) => {
+        const parsed = parseChapitaTirada(m.id);
+        return parsed && !parsed.web;
+      })
+      .slice()
+      .sort((a, b) => String(b.creado_en || '').localeCompare(String(a.creado_en || '')));
+  }, [mascotas]);
+
+  const mascotasActivadasVista = useMemo(
+    () => mascotasActivadas.slice(0, 5),
+    [mascotasActivadas],
+  );
 
   const tiradaStats = useMemo(() => {
     return Array.from({ length: tiradaActual }, (_, index) => {
@@ -350,41 +325,111 @@ export default function AdminDashboard() {
     return counts;
   }, [mascotas]);
 
-  const registryQ = registryQuery.trim().toLowerCase();
   const clinicasFiltradas = useMemo(() => {
-    const sorted = [...clinicas].sort((a, b) => {
+    return [...clinicas].sort((a, b) => {
       const ap = (a.estado_registro || '') === CLINICA_ESTADO_PENDIENTE ? 0 : 1;
       const bp = (b.estado_registro || '') === CLINICA_ESTADO_PENDIENTE ? 0 : 1;
       if (ap !== bp) return ap - bp;
       return String(b.creado_en || '').localeCompare(String(a.creado_en || ''));
     });
-    if (!registryQ) return sorted;
-    return sorted.filter(      (c) =>
-        c.nombre?.toLowerCase().includes(registryQ) ||
-        c.email?.toLowerCase().includes(registryQ) ||
-        c.telefono?.includes(registryQuery.trim()) ||
-        c.ciudad?.toLowerCase().includes(registryQ),
-    );
-  }, [clinicas, registryQ, registryQuery]);
+  }, [clinicas]);
 
-  const tutoresFiltrados = useMemo(() => {
-    if (!registryQ) return tutores;
-    return tutores.filter(
-      (t) =>
-        t.nombre_completo?.toLowerCase().includes(registryQ) ||
-        t.email?.toLowerCase().includes(registryQ) ||
-        t.telefono?.includes(registryQuery.trim()),
-    );
-  }, [tutores, registryQ, registryQuery]);
+  const tutoresFiltrados = tutores;
 
   const TABS = [
     { id: 'chapitas', label: 'Identificadores' },
     { id: 'qr', label: 'Personalizar QR' },
     { id: 'compra', label: 'Compra online' },
-    { id: 'clinicas', label: `Clínicas (${clinicas.length})` },
+    { id: 'clinicas', label: 'Clínicas' },
     { id: 'pagos', label: 'Pagos clínicas' },
-    { id: 'tutores', label: `Tutores (${tutores.length})` },
+    { id: 'tutores', label: 'Tutores' },
   ];
+
+  async function loadUltimasClinicas() {
+    setRegistrySearching(true);
+    setMessage('');
+    try {
+      const rows = await buscarClinicasAdmin('', { recientesOnly: true, limit: 5 });
+      setClinicas(rows);
+      setRegistrySearched(false);
+      setRegistryPendientes(false);
+    } catch (err) {
+      setClinicas([]);
+      setMessage(err instanceof Error ? err.message : 'No se pudieron cargar clínicas.');
+    } finally {
+      setRegistrySearching(false);
+    }
+  }
+
+  async function loadUltimosTutores() {
+    setRegistrySearching(true);
+    setMessage('');
+    try {
+      const rows = await buscarTutoresAdmin('', { recientesOnly: true, limit: 5 });
+      setTutores(rows);
+      setRegistrySearched(false);
+    } catch (err) {
+      setTutores([]);
+      setMessage(err instanceof Error ? err.message : 'No se pudieron cargar tutores.');
+    } finally {
+      setRegistrySearching(false);
+    }
+  }
+
+  async function runBuscarClinicas({ pendientesOnly = false } = {}) {
+    const q = registryQuery.trim();
+    if (!pendientesOnly && q.length < 2) {
+      await loadUltimasClinicas();
+      return;
+    }
+    setRegistrySearching(true);
+    setMessage('');
+    setSuccessMessage('');
+    try {
+      const rows = await buscarClinicasAdmin(q, { pendientesOnly, limit: 5 });
+      setClinicas(rows);
+      setRegistrySearched(true);
+      setRegistryPendientes(pendientesOnly);
+      if (rows.length === 0) {
+        setMessage(
+          pendientesOnly
+            ? 'No hay clínicas pendientes de aprobación.'
+            : `Ninguna clínica coincide con “${q}”.`,
+        );
+      }
+    } catch (err) {
+      setClinicas([]);
+      setRegistrySearched(true);
+      setMessage(err instanceof Error ? err.message : 'No se pudieron buscar clínicas.');
+    } finally {
+      setRegistrySearching(false);
+    }
+  }
+
+  async function runBuscarTutores() {
+    const q = registryQuery.trim();
+    if (q.length < 2) {
+      await loadUltimosTutores();
+      return;
+    }
+    setRegistrySearching(true);
+    setMessage('');
+    setSuccessMessage('');
+    try {
+      const rows = await buscarTutoresAdmin(q, { limit: 5 });
+      setTutores(rows);
+      setRegistrySearched(true);
+      if (rows.length === 0) {
+        setMessage(`Ningún tutor coincide con “${q}”.`);
+      }
+    } catch (err) {
+      setTutores([]);
+      setRegistrySearched(true);
+      setMessage(err instanceof Error ? err.message : 'No se pudieron buscar tutores.');
+    } finally {
+      setRegistrySearching(false);
+    }
+  }
 
   function openNuevaClinica() {
     setEditingClinicaId(null);
@@ -408,6 +453,114 @@ export default function AdminDashboard() {
     setShowClinicaForm(true);
     setMessage('');
     setSuccessMessage('');
+  }
+
+  function openNuevoTutor() {
+    setEditingTutorId(null);
+    setTutorForm(EMPTY_TUTOR_FORM);
+    setShowTutorForm(true);
+    setMessage('');
+    setSuccessMessage('');
+  }
+
+  function openEditarTutor(tutor) {
+    setEditingTutorId(tutor.id);
+    setTutorForm({
+      nombre_completo: tutor.nombre_completo || '',
+      email: tutor.email || '',
+      telefono: tutor.telefono || '',
+      telefono_secundario: tutor.telefono_secundario || '',
+      direccion: tutor.direccion || '',
+      dni: tutor.dni || '',
+    });
+    setShowTutorForm(true);
+    setMessage('');
+    setSuccessMessage('');
+  }
+
+  async function handleSaveTutor(event) {
+    event.preventDefault();
+    const detalle = editingTutorId
+      ? `los cambios del tutor “${tutorForm.nombre_completo.trim()}”`
+      : `el tutor “${tutorForm.nombre_completo.trim()}”`;
+    if (!(await confirmGuardar(detalle))) return;
+
+    if (!editingTutorId) {
+      if (
+        !(await verificarTutorAntesDeCrear(null, {
+          email: tutorForm.email,
+          telefono: tutorForm.telefono,
+          telefono_secundario: tutorForm.telefono_secundario,
+          dni: tutorForm.dni,
+        }))
+      ) {
+        return;
+      }
+    }
+
+    setSavingTutor(true);
+    setMessage('');
+    setSuccessMessage('');
+    try {
+      if (editingTutorId) {
+        const updated = await actualizarTutor(editingTutorId, {
+          nombre_completo: tutorForm.nombre_completo,
+          email: tutorForm.email,
+          telefono: tutorForm.telefono,
+          telefono_secundario: tutorForm.telefono_secundario,
+          direccion: tutorForm.direccion,
+          dni: tutorForm.dni,
+        });
+        setTutores((prev) =>
+          prev.map((item) => (item.id === updated.id ? { ...item, ...updated } : item)),
+        );
+        setSuccessMessage(`Tutor “${updated.nombre_completo}” actualizado.`);
+      } else {
+        const created = await crearTutor({
+          nombreCompleto: tutorForm.nombre_completo,
+          email: tutorForm.email,
+          telefono: tutorForm.telefono,
+          telefonoSecundario: tutorForm.telefono_secundario,
+          direccion: tutorForm.direccion,
+          dni: tutorForm.dni,
+        });
+        setTutores((prev) => [created, ...prev]);
+        setRegistrySearched(true);
+        setSuccessMessage(`Tutor “${created.nombre_completo}” creado.`);
+      }
+      setShowTutorForm(false);
+      setEditingTutorId(null);
+      setTutorForm(EMPTY_TUTOR_FORM);
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : 'No se pudo guardar el tutor.');
+    } finally {
+      setSavingTutor(false);
+    }
+  }
+
+  async function handleDeleteTutor(tutor) {
+    if (
+      !(await confirmEliminar(
+        `el tutor “${tutor.nombre_completo}” (también se borran sus clientes en clínicas, mascotas Aguará y datos del portal)`,
+      ))
+    ) {
+      return;
+    }
+    setMessage('');
+    setSuccessMessage('');
+    try {
+      await eliminarTutor(tutor.id, { email: tutor.email });
+      setTutores((prev) => prev.filter((item) => item.id !== tutor.id));
+      if (editingTutorId === tutor.id) {
+        setShowTutorForm(false);
+        setEditingTutorId(null);
+      }
+      setSuccessMessage(
+        `Tutor “${tutor.nombre_completo}” eliminado también de las clínicas.`,
+      );
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : 'No se pudo eliminar el tutor.');
+    }
   }
 
   async function handleSaveClinica(event) {
@@ -435,6 +588,7 @@ export default function AdminDashboard() {
       } else {
         const created = await crearClinica(clinicaForm);
         setClinicas((prev) => [created, ...prev]);
+        setRegistrySearched(true);
         setSuccessMessage(`Clínica “${created.nombre}” creada.`);
       }
       setShowClinicaForm(false);
@@ -812,7 +966,6 @@ export default function AdminDashboard() {
 
           {tab === 'pagos' ? (
             <AdminClinicaPagosSection
-              clinicas={clinicas}
               onClinicaUpdated={(updated) => {
                 if (!updated?.id) return;
                 setClinicas((prev) =>
@@ -826,19 +979,42 @@ export default function AdminDashboard() {
             <div className="mb-10 space-y-4">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
                 <div>
-                  <h2 className="text-xl font-semibold text-blue-700">Clínicas registradas</h2>
+                  <h2 className="text-xl font-semibold text-blue-700">Clínicas</h2>
                   <p className="text-sm text-gray-600">
-                    {clinicas.length} clínica{clinicas.length === 1 ? '' : 's'} en total
+                    Últimas 5 creadas. Buscá por nombre, email, teléfono o ciudad para encontrar otras.
                   </p>
                 </div>
                 <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
-                  <input
-                    type="search"
-                    value={registryQuery}
-                    onChange={(e) => setRegistryQuery(e.target.value)}
-                    placeholder="Buscar por nombre, email, ciudad…"
-                    className="w-full max-w-md rounded-md border border-gray-300 bg-white px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                  />
+                  <form
+                    className="flex w-full max-w-xl flex-col gap-2 sm:flex-row sm:items-center"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void runBuscarClinicas();
+                    }}
+                  >
+                    <input
+                      type="search"
+                      value={registryQuery}
+                      onChange={(e) => setRegistryQuery(e.target.value)}
+                      placeholder="Nombre, email, teléfono o ciudad…"
+                      className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                    />
+                    <button
+                      type="submit"
+                      disabled={registrySearching}
+                      className="rounded-md border border-blue-200 bg-white px-4 py-2 text-sm font-semibold text-blue-800 hover:bg-blue-50 disabled:opacity-60"
+                    >
+                      {registrySearching ? 'Buscando…' : 'Buscar'}
+                    </button>
+                  </form>
+                  <button
+                    type="button"
+                    disabled={registrySearching}
+                    onClick={() => void runBuscarClinicas({ pendientesOnly: true })}
+                    className="rounded-md border border-amber-300 bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-60"
+                  >
+                    Pendientes
+                  </button>
                   <button
                     type="button"
                     onClick={openNuevaClinica}
@@ -1092,9 +1268,13 @@ export default function AdminDashboard() {
                     {clinicasFiltradas.length === 0 && (
                       <tr>
                         <td colSpan={7} className="p-4 text-center text-gray-500">
-                          {clinicas.length === 0
-                            ? 'Todavía no hay clínicas. Usá “Nueva clínica” para crear una.'
-                            : 'Ninguna clínica coincide con la búsqueda.'}
+                          {registrySearching
+                            ? 'Cargando…'
+                            : !registrySearched
+                              ? 'Todavía no hay clínicas recientes.'
+                              : registryPendientes
+                                ? 'No hay clínicas pendientes.'
+                                : 'Ninguna clínica coincide con la búsqueda.'}
                         </td>
                       </tr>
                     )}
@@ -1105,22 +1285,144 @@ export default function AdminDashboard() {
           ) : null}
 
           {tab === 'tutores' ? (
-            <div className="mb-10">
-              <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div className="mb-10 space-y-4">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
                 <div>
-                  <h2 className="text-xl font-semibold text-blue-700">Tutores registrados</h2>
+                  <h2 className="text-xl font-semibold text-blue-700">Tutores</h2>
                   <p className="text-sm text-gray-600">
-                    {tutores.length} tutor{tutores.length === 1 ? '' : 'es'} en total
+                    Últimos 5 creados. Buscá por nombre, email, teléfono o DNI para encontrar otros.
                   </p>
                 </div>
-                <input
-                  type="search"
-                  value={registryQuery}
-                  onChange={(e) => setRegistryQuery(e.target.value)}
-                  placeholder="Buscar por nombre, email, teléfono…"
-                  className="w-full max-w-md rounded-md border border-gray-300 bg-white px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                />
+                <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+                  <form
+                    className="flex w-full max-w-xl flex-col gap-2 sm:flex-row sm:items-center"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void runBuscarTutores();
+                    }}
+                  >
+                    <input
+                      type="search"
+                      value={registryQuery}
+                      onChange={(e) => setRegistryQuery(e.target.value)}
+                      placeholder="Nombre, email, teléfono o DNI…"
+                      className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                    />
+                    <button
+                      type="submit"
+                      disabled={registrySearching}
+                      className="rounded-md border border-blue-200 bg-white px-4 py-2 text-sm font-semibold text-blue-800 hover:bg-blue-50 disabled:opacity-60"
+                    >
+                      {registrySearching ? 'Buscando…' : 'Buscar'}
+                    </button>
+                  </form>
+                  <button
+                    type="button"
+                    onClick={openNuevoTutor}
+                    className="rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
+                  >
+                    Nuevo tutor
+                  </button>
+                </div>
               </div>
+
+              {showTutorForm ? (
+                <form
+                  onSubmit={handleSaveTutor}
+                  className="space-y-3 rounded-lg bg-white p-5 shadow-md"
+                >
+                  <h3 className="font-semibold text-blue-800">
+                    {editingTutorId ? 'Editar tutor' : 'Agregar tutor'}
+                  </h3>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <label className="block text-sm">
+                      <span className="mb-1 block font-medium text-gray-700">Nombre y apellido</span>
+                      <input
+                        required
+                        minLength={2}
+                        value={tutorForm.nombre_completo}
+                        onChange={(e) =>
+                          setTutorForm((f) => ({ ...f, nombre_completo: e.target.value }))
+                        }
+                        className="w-full rounded-md border border-gray-300 px-3 py-2"
+                      />
+                    </label>
+                    <label className="block text-sm">
+                      <span className="mb-1 block font-medium text-gray-700">Email</span>
+                      <input
+                        required
+                        type="email"
+                        value={tutorForm.email}
+                        onChange={(e) => setTutorForm((f) => ({ ...f, email: e.target.value }))}
+                        className="w-full rounded-md border border-gray-300 px-3 py-2"
+                      />
+                    </label>
+                    <label className="block text-sm">
+                      <span className="mb-1 block font-medium text-gray-700">Teléfono</span>
+                      <input
+                        required
+                        minLength={6}
+                        value={tutorForm.telefono}
+                        onChange={(e) => setTutorForm((f) => ({ ...f, telefono: e.target.value }))}
+                        className="w-full rounded-md border border-gray-300 px-3 py-2"
+                      />
+                    </label>
+                    <label className="block text-sm">
+                      <span className="mb-1 block font-medium text-gray-700">Tel. secundario</span>
+                      <input
+                        value={tutorForm.telefono_secundario}
+                        onChange={(e) =>
+                          setTutorForm((f) => ({ ...f, telefono_secundario: e.target.value }))
+                        }
+                        className="w-full rounded-md border border-gray-300 px-3 py-2"
+                      />
+                    </label>
+                    <label className="block text-sm">
+                      <span className="mb-1 block font-medium text-gray-700">DNI</span>
+                      <input
+                        value={tutorForm.dni}
+                        onChange={(e) => setTutorForm((f) => ({ ...f, dni: e.target.value }))}
+                        className="w-full rounded-md border border-gray-300 px-3 py-2"
+                      />
+                    </label>
+                    <label className="block text-sm sm:col-span-2">
+                      <span className="mb-1 block font-medium text-gray-700">Dirección</span>
+                      <input
+                        value={tutorForm.direccion}
+                        onChange={(e) => setTutorForm((f) => ({ ...f, direccion: e.target.value }))}
+                        className="w-full rounded-md border border-gray-300 px-3 py-2"
+                      />
+                    </label>
+                  </div>
+                  <p className="text-xs text-gray-500">
+                    La contraseña del portal tutor es el mismo email.
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="submit"
+                      disabled={savingTutor}
+                      className="rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
+                    >
+                      {savingTutor
+                        ? 'Guardando…'
+                        : editingTutorId
+                          ? 'Guardar cambios'
+                          : 'Crear tutor'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowTutorForm(false);
+                        setEditingTutorId(null);
+                      }}
+                      className="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm text-gray-700"
+                    >
+                      Cancelar
+                    </button>
+                  </div>
+                </form>
+              ) : null}
+
               <div className="overflow-x-auto rounded-lg bg-white shadow-md">
                 <table className="min-w-full text-sm">
                   <thead className="bg-blue-50 text-left">
@@ -1128,8 +1430,10 @@ export default function AdminDashboard() {
                       <th className="p-3">Nombre</th>
                       <th className="p-3">Email</th>
                       <th className="p-3">Teléfono</th>
+                      <th className="p-3">DNI</th>
                       <th className="p-3">Mascotas</th>
                       <th className="p-3">Alta</th>
+                      <th className="p-3">Acciones</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1145,20 +1449,37 @@ export default function AdminDashboard() {
                             </span>
                           ) : null}
                         </td>
+                        <td className="p-3">{t.dni || '—'}</td>
                         <td className="p-3">{mascotasPorTutor.get(t.id) || 0}</td>
                         <td className="p-3 whitespace-nowrap">
-                          {t.creado_en
-                            ? formatDateTime(t.creado_en)
-                            : '—'}
+                          {t.creado_en ? formatDateTime(t.creado_en) : '—'}
+                        </td>
+                        <td className="p-3 space-x-2 whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => openEditarTutor(t)}
+                            className="text-blue-600 underline"
+                          >
+                            Editar
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteTutor(t)}
+                            className="text-red-600 underline"
+                          >
+                            Eliminar
+                          </button>
                         </td>
                       </tr>
                     ))}
                     {tutoresFiltrados.length === 0 && (
                       <tr>
-                        <td colSpan={5} className="p-4 text-center text-gray-500">
-                          {tutores.length === 0
-                            ? 'Todavía no hay tutores registrados.'
-                            : 'Ningún tutor coincide con la búsqueda.'}
+                        <td colSpan={7} className="p-4 text-center text-gray-500">
+                          {registrySearching
+                            ? 'Cargando…'
+                            : !registrySearched
+                              ? 'Todavía no hay tutores recientes.'
+                              : 'Ningún tutor coincide con la búsqueda.'}
                         </td>
                       </tr>
                     )}
@@ -1464,9 +1785,14 @@ export default function AdminDashboard() {
           </div>
 
           <div className="mb-10">
-            <h2 className="text-xl font-semibold text-blue-700 mb-4">
-              Identificadores activados ({mascotasActivadas.length})
+            <h2 className="text-xl font-semibold text-blue-700 mb-1">
+              Últimos identificadores activados
             </h2>
+            <p className="mb-4 text-sm text-gray-600">
+              Mostrando los 5 más recientes
+              {mascotasActivadas.length > 5 ? ` de ${mascotasActivadas.length} activados` : ''}.
+              Usá la búsqueda de arriba para encontrar otros.
+            </p>
             <div className="overflow-x-auto rounded-lg bg-white shadow-md">
               <table className="min-w-full text-sm">
                 <thead className="bg-blue-50 text-left">
@@ -1482,7 +1808,7 @@ export default function AdminDashboard() {
                   </tr>
                 </thead>
                 <tbody>
-                  {mascotasActivadas.map((m) => {
+                  {mascotasActivadasVista.map((m) => {
                     const parsed = parseChapitaTirada(m.id);
                     const tiradaLabel = parsed && !parsed.web ? `T${parsed.tirada}` : 'Web';
                     return (
@@ -1535,9 +1861,9 @@ export default function AdminDashboard() {
                       </tr>
                     );
                   })}
-                  {mascotasActivadas.length === 0 && (
+                  {mascotasActivadasVista.length === 0 && (
                     <tr>
-                      <td colSpan={7} className="p-4 text-center text-gray-500">
+                      <td colSpan={8} className="p-4 text-center text-gray-500">
                         Todavía no se activó ningún identificador.
                       </td>
                     </tr>

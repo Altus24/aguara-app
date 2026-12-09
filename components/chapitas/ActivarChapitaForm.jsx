@@ -11,6 +11,7 @@ import { confirmGuardar } from '@/lib/confirmAction';
 import { supabase, getCanonicalInsertChapitaId } from '@/lib/chapitas/supabaseClient';
 import { generateChapitaQrSvg } from '@/lib/chapitas/chapitaQr';
 import { listarClinicas } from '@/lib/chapitas/tutorPortal';
+import { verificarTutorAntesDeCrear } from '@/lib/chapitas/verificarTutorAlta';
 import {
   buscarTutorPorContacto,
   crearTutor,
@@ -194,7 +195,7 @@ function ActivarChapitaForm({ chapitaId, onActivated }) {
     }
   };
 
-  const goToPetStep = () => {
+  const goToPetStep = async () => {
     setError('');
     if (tutorMode === 'existente') {
       if (!tutorSeleccionado) {
@@ -205,6 +206,15 @@ function ActivarChapitaForm({ chapitaId, onActivated }) {
       return;
     }
     if (!validateTutorNuevo()) return;
+    if (
+      !(await verificarTutorAntesDeCrear(null, {
+        email: tutorForm.email_tutor,
+        telefono: tutorForm.telefono_contacto,
+        telefono_secundario: tutorForm.telefono_secundario,
+      }))
+    ) {
+      return;
+    }
     setStep(2);
   };
 
@@ -226,6 +236,17 @@ function ActivarChapitaForm({ chapitaId, onActivated }) {
       let tutor = tutorSeleccionado;
       if (tutorMode === 'nuevo' || !tutor) {
         if (!validateTutorNuevo()) {
+          setSubmitting(false);
+          setStep(1);
+          return;
+        }
+        if (
+          !(await verificarTutorAntesDeCrear(null, {
+            email: tutorForm.email_tutor,
+            telefono: tutorForm.telefono_contacto,
+            telefono_secundario: tutorForm.telefono_secundario,
+          }))
+        ) {
           setSubmitting(false);
           setStep(1);
           return;

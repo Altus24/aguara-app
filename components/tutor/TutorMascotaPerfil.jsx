@@ -18,7 +18,7 @@ import {
   chapitaDisponibleParaActivar,
   vincularChapitaAMascotaDigital,
 } from "@/lib/chapitas/mascotasTutor";
-import BackButton from "@/components/shared/BackButton";
+import BackButton, { IconArrowLeft } from "@/components/shared/BackButton";
 import EscaneosMascotaSection from "@/components/tutor/EscaneosMascotaSection";
 import {
   actualizarDesparasitacionTutor,
@@ -65,10 +65,12 @@ import {
   IconCastrado,
   IconChip,
   IconClinica,
+  IconColor,
   IconEdad,
   IconEnfermedad,
   IconEspecie,
   IconId,
+  IconAlergias,
   IconMedicacion,
   IconNotas,
   IconPencil,
@@ -88,11 +90,18 @@ import {
   secondaryBtnClass,
 } from "@/components/tutor/ui";
 
-export default function TutorMascotaPerfil() {
+export default function TutorMascotaPerfil({
+  chapitaId: chapitaIdProp,
+  onBack = null,
+  onChapitaIdChange = null,
+  embedded = false,
+} = {}) {
   const params = useParams();
   const router = useRouter();
-  const chapitaId = Array.isArray(params.id) ? params.id[0] : params.id;
+  const paramsId = Array.isArray(params?.id) ? params.id[0] : params?.id;
+  const chapitaId = chapitaIdProp || paramsId;
   const { tutor, isAuthenticated, authLoading } = useTutorAuth();
+  const hideLocalBack = embedded && typeof onBack === "function";
 
   const [perfil, setPerfil] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -102,6 +111,7 @@ export default function TutorMascotaPerfil() {
   const [especie, setEspecie] = useState("Canino");
   const [especieDetalle, setEspecieDetalle] = useState("");
   const [raza, setRaza] = useState("");
+  const [color, setColor] = useState("");
   const [sexo, setSexo] = useState("");
   const [nroChip, setNroChip] = useState("");
   const [fechaNacimiento, setFechaNacimiento] = useState("");
@@ -110,6 +120,7 @@ export default function TutorMascotaPerfil() {
   const [fallecido, setFallecido] = useState(false);
   const [temperamento, setTemperamento] = useState("");
   const [enfermedad, setEnfermedad] = useState("");
+  const [alergias, setAlergias] = useState("");
   const [medicacion, setMedicacion] = useState("");
   const [datosAdicionales, setDatosAdicionales] = useState("");
   const [clinicaCabeceraId, setClinicaCabeceraId] = useState("");
@@ -119,6 +130,8 @@ export default function TutorMascotaPerfil() {
   const [clinicaRefMsg, setClinicaRefMsg] = useState("");
   const [savingClinicaRef, setSavingClinicaRef] = useState(false);
   const [showClinicaRefModal, setShowClinicaRefModal] = useState(false);
+  /** Select del modal de cabecera: id | "" | CLINICA_AGREGAR_VALUE */
+  const [draftCabeceraSelect, setDraftCabeceraSelect] = useState("");
   const [draftRef, setDraftRef] = useState({
     nombre: "",
     direccion: "",
@@ -174,6 +187,7 @@ export default function TutorMascotaPerfil() {
       setEspecie(especieSelectValue(data.especie || "Canino"));
       setEspecieDetalle(especieDetalleFromValue(data.especie));
       setRaza(data.raza || "");
+      setColor(data.color || "");
       setSexo(data.sexo || "");
       setNroChip(data.nro_chip || "");
       setFechaNacimiento(data.fecha_nacimiento || "");
@@ -182,6 +196,7 @@ export default function TutorMascotaPerfil() {
       setFallecido(Boolean(data.fallecido));
       setTemperamento(data.temperamento || "");
       setEnfermedad(data.enfermedad || "");
+      setAlergias(data.alergias || "");
       setMedicacion(data.medicacion || "");
       setDatosAdicionales(data.datos_adicionales || "");
       setClinicaCabeceraId(data.clinica_cabecera_id || "");
@@ -236,6 +251,7 @@ export default function TutorMascotaPerfil() {
         nombre_mascota: nombre,
         especie: composeEspecie(especieSelectValue(especie), especieDetalle),
         raza,
+        color,
         sexo,
         nro_chip: nroChip,
         fecha_nacimiento: fechaNacimiento,
@@ -243,6 +259,7 @@ export default function TutorMascotaPerfil() {
         castrado,
         temperamento,
         enfermedad,
+        alergias,
         medicacion,
         datos_adicionales: datosAdicionales,
         clinica_cabecera_id: clinicaCabeceraId || null,
@@ -261,6 +278,16 @@ export default function TutorMascotaPerfil() {
   }
 
   function openClinicaRefModal() {
+    const cabeceraValida = clinicas.some(
+      (c) => String(c.id) === String(clinicaCabeceraId || ""),
+    );
+    setDraftCabeceraSelect(
+      cabeceraValida
+        ? clinicaCabeceraId
+        : clinicaRefNombre.trim()
+          ? CLINICA_AGREGAR_VALUE
+          : "",
+    );
     setDraftRef({
       nombre: clinicaRefNombre,
       direccion: clinicaRefDireccion,
@@ -286,28 +313,74 @@ export default function TutorMascotaPerfil() {
     }
   }
 
+  function handleDraftCabeceraSelectChange(value) {
+    setDraftCabeceraSelect(value);
+    setClinicaRefMsg("");
+    if (value !== CLINICA_AGREGAR_VALUE) {
+      setDraftRef({ nombre: "", direccion: "", telefono: "" });
+    }
+  }
+
   async function handleGuardarClinicaRef() {
-    const nombreClinica = draftRef.nombre.trim();
-    if (!nombreClinica) {
-      setClinicaRefMsg("Indicá al menos el nombre de la clínica.");
+    const seleccion = draftCabeceraSelect;
+
+    if (seleccion === CLINICA_AGREGAR_VALUE) {
+      const nombreClinica = draftRef.nombre.trim();
+      if (!nombreClinica) {
+        setClinicaRefMsg("Indicá al menos el nombre de la clínica.");
+        return;
+      }
+      if (!(await confirmGuardar(`la clínica de referencia “${nombreClinica}”`))) return;
+      setSavingClinicaRef(true);
+      setError("");
+      setClinicaRefMsg("");
+      try {
+        await actualizarClinicaReferenciaMascota(chapitaId, {
+          clinica_cabecera_id: null,
+          clinica_ref_nombre: nombreClinica,
+          clinica_ref_direccion: draftRef.direccion.trim(),
+          clinica_ref_telefono: draftRef.telefono.trim(),
+        });
+        setClinicaCabeceraId("");
+        setClinicaRefNombre(nombreClinica);
+        setClinicaRefDireccion(draftRef.direccion.trim());
+        setClinicaRefTelefono(draftRef.telefono.trim());
+        setClinicaRefMsg("Clínica de referencia guardada.");
+        setShowClinicaRefModal(false);
+        setEditing(false);
+        await reload();
+      } catch (err) {
+        setClinicaRefMsg(
+          err instanceof Error ? err.message : "No se pudo guardar la clínica.",
+        );
+      } finally {
+        setSavingClinicaRef(false);
+      }
       return;
     }
-    if (!(await confirmGuardar(`la clínica de referencia “${nombreClinica}”`))) return;
+
+    const clinicaElegida = clinicas.find((c) => String(c.id) === String(seleccion));
+    const etiqueta = clinicaElegida?.nombre
+      ? `la clínica “${clinicaElegida.nombre}”`
+      : "quitar la clínica de cabecera";
+    if (!(await confirmGuardar(etiqueta))) return;
+
     setSavingClinicaRef(true);
     setError("");
     setClinicaRefMsg("");
     try {
       await actualizarClinicaReferenciaMascota(chapitaId, {
-        clinica_cabecera_id: null,
-        clinica_ref_nombre: nombreClinica,
-        clinica_ref_direccion: draftRef.direccion.trim(),
-        clinica_ref_telefono: draftRef.telefono.trim(),
+        clinica_cabecera_id: seleccion || null,
+        clinica_ref_nombre: "",
+        clinica_ref_direccion: "",
+        clinica_ref_telefono: "",
+        permitirVacio: !seleccion,
       });
-      setClinicaCabeceraId("");
-      setClinicaRefNombre(nombreClinica);
-      setClinicaRefDireccion(draftRef.direccion.trim());
-      setClinicaRefTelefono(draftRef.telefono.trim());
-      setClinicaRefMsg("Clínica de referencia guardada.");
+      setClinicaCabeceraId(seleccion || "");
+      setClinicaRefNombre("");
+      setClinicaRefDireccion("");
+      setClinicaRefTelefono("");
+      setClinicaRefMsg(seleccion ? "Clínica de cabecera guardada." : "Clínica quitada.");
       setShowClinicaRefModal(false);
       setEditing(false);
       await reload();
@@ -356,7 +429,11 @@ export default function TutorMascotaPerfil() {
       });
       const nuevoId = result.chapita_id || check.id;
       setLinkMsg(`Identificador ${nuevoId} vinculado.`);
-      router.replace(`/tutor/mascota/${encodeURIComponent(nuevoId)}`);
+      if (typeof onChapitaIdChange === "function") {
+        onChapitaIdChange(nuevoId);
+      } else {
+        router.replace(`/tutor?tab=mascotas&mascota=${encodeURIComponent(nuevoId)}`);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo vincular el identificador.");
     } finally {
@@ -459,6 +536,7 @@ export default function TutorMascotaPerfil() {
     setEspecie(especieSelectValue(perfil.especie || "Canino"));
     setEspecieDetalle(especieDetalleFromValue(perfil.especie));
     setRaza(perfil.raza || "");
+    setColor(perfil.color || "");
     setSexo(perfil.sexo || "");
     setNroChip(perfil.nro_chip || "");
     setFechaNacimiento(perfil.fecha_nacimiento || "");
@@ -467,6 +545,7 @@ export default function TutorMascotaPerfil() {
     setFallecido(Boolean(perfil.fallecido));
     setTemperamento(perfil.temperamento || "");
     setEnfermedad(perfil.enfermedad || "");
+    setAlergias(perfil.alergias || "");
     setMedicacion(perfil.medicacion || "");
     setDatosAdicionales(perfil.datos_adicionales || "");
     setClinicaCabeceraId(perfil.clinica_cabecera_id || "");
@@ -496,9 +575,19 @@ export default function TutorMascotaPerfil() {
     return (
       <section className="mx-auto max-w-3xl px-4 py-12 text-center">
         <p className="text-sm text-red-700">{error}</p>
-        <Link href="/tutor" className="mt-4 inline-block text-sm text-aguara-orange underline">
-          Volver a mis mascotas
-        </Link>
+        {hideLocalBack ? (
+          <button
+            type="button"
+            className="mt-4 inline-block text-sm text-aguara-orange underline"
+            onClick={onBack}
+          >
+            Volver a mis mascotas
+          </button>
+        ) : (
+          <Link href="/tutor?tab=mascotas" className="mt-4 inline-block text-sm text-aguara-orange underline">
+            Volver a mis mascotas
+          </Link>
+        )}
       </section>
     );
   }
@@ -554,22 +643,35 @@ export default function TutorMascotaPerfil() {
   }
 
   return (
-    <section className="mx-auto w-full max-w-4xl px-4 py-8 sm:py-12">
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <BackButton href="/tutor?tab=mascotas" label="Volver a mis mascotas" />
-          <Link href="/tutor?tab=mascotas" className="text-sm font-medium text-slate-600 hover:text-[#f37021]">
-            Mis mascotas
-          </Link>
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <Link
-            href="/tutor?tab=recordatorios"
-            className="text-sm font-medium text-aguara-orange underline"
-          >
-            Ver todos los recordatorios
-          </Link>
-        </div>
+    <section
+      className={
+        embedded
+          ? "w-full"
+          : "mx-auto w-full max-w-4xl px-4 py-8 sm:py-12"
+      }
+    >
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        {hideLocalBack ? (
+          <button type="button" className={secondaryBtnClass} onClick={onBack}>
+            <IconArrowLeft className="h-4 w-4" /> Volver
+          </button>
+        ) : (
+          <div className="flex items-center gap-2">
+            <BackButton href="/tutor?tab=mascotas" label="Volver a mis mascotas" />
+            <Link
+              href="/tutor?tab=mascotas"
+              className="text-sm font-medium text-slate-600 hover:text-[#f37021]"
+            >
+              Mis mascotas
+            </Link>
+          </div>
+        )}
+        <Link
+          href="/tutor?tab=recordatorios"
+          className="text-sm font-medium text-aguara-orange underline"
+        >
+          Ver todos los recordatorios
+        </Link>
       </div>
 
       <div className={`${cardClass} mb-5`}>
@@ -685,6 +787,16 @@ export default function TutorMascotaPerfil() {
                   ) : null}
                 </label>
                 <label className="block text-sm">
+                  <span className="mb-1 block font-medium text-stone-700">Color</span>
+                  <input
+                    value={color}
+                    onChange={(e) => setColor(e.target.value)}
+                    className={fieldClass}
+                    placeholder="Ej. negro, atigrado, blanco y marrón"
+                    autoComplete="off"
+                  />
+                </label>
+                <label className="block text-sm">
                   <span className="mb-1 block font-medium text-stone-700">Sexo</span>
                   <select
                     required
@@ -769,6 +881,14 @@ export default function TutorMascotaPerfil() {
                   />
                 </label>
                 <label className="block text-sm sm:col-span-2">
+                  <span className="mb-1 block font-medium text-stone-700">Alergias</span>
+                  <input
+                    value={alergias}
+                    onChange={(e) => setAlergias(e.target.value)}
+                    className={fieldClass}
+                  />
+                </label>
+                <label className="block text-sm sm:col-span-2">
                   <span className="mb-1 block font-medium text-stone-700">
                     ¿Toma alguna medicación? ¿Cuál?
                   </span>
@@ -779,7 +899,7 @@ export default function TutorMascotaPerfil() {
                   />
                 </label>
                 <label className="block text-sm sm:col-span-2">
-                  <span className="mb-1 block font-medium text-stone-700">Datos adicionales</span>
+                  <span className="mb-1 block font-medium text-stone-700">Otros datos</span>
                   <textarea
                     rows={3}
                     value={datosAdicionales}
@@ -967,6 +1087,7 @@ export default function TutorMascotaPerfil() {
                   <div className="grid gap-x-5 gap-y-3 sm:grid-cols-2 xl:grid-cols-3">
                     <ReadField label="Especie" value={perfil.especie} icon={<IconEspecie />} />
                     <ReadField label="Raza" value={perfil.raza} icon={<IconRaza />} />
+                    <ReadField label="Color" value={perfil.color} icon={<IconColor />} />
                     <ReadField label="Sexo" value={perfil.sexo} icon={<IconSexo />} />
                     <ReadField
                       label="Castrado"
@@ -979,22 +1100,18 @@ export default function TutorMascotaPerfil() {
                       icon={<IconEdad />}
                     >
                       {perfil.edad || perfil.fecha_nacimiento ? (
-                        <p className="text-sm text-aguara-ink">
+                        <div className="flex flex-col gap-0.5">
                           {perfil.edad ? (
-                            <>
+                            <span className="text-sm tabular-nums text-aguara-ink">
                               {perfil.edad}
-                              {perfil.fecha_nacimiento ? (
-                                <span className="ml-1 text-[11px] text-stone-500">
-                                  {formatDate(perfil.fecha_nacimiento)}
-                                </span>
-                              ) : null}
-                            </>
-                          ) : (
-                            <span className="text-[11px] text-stone-500">
+                            </span>
+                          ) : null}
+                          {perfil.fecha_nacimiento ? (
+                            <span className="text-[11px] tabular-nums text-stone-500">
                               {formatDate(perfil.fecha_nacimiento)}
                             </span>
-                          )}
-                        </p>
+                          ) : null}
+                        </div>
                       ) : null}
                     </ReadField>
                     <ReadField
@@ -1017,17 +1134,20 @@ export default function TutorMascotaPerfil() {
                       icon={<IconEnfermedad />}
                     />
                     <ReadField
+                      label="Alergias"
+                      value={perfil.alergias || null}
+                      icon={<IconAlergias />}
+                    />
+                    <ReadField
                       label="Medicación"
                       value={perfil.medicacion || null}
                       icon={<IconMedicacion />}
                     />
-                    {perfil.datos_adicionales ? (
-                      <ReadField
-                        label="Datos adicionales"
-                        value={perfil.datos_adicionales}
-                        icon={<IconNotas />}
-                      />
-                    ) : null}
+                    <ReadField
+                      label="Otros datos"
+                      value={perfil.datos_adicionales || null}
+                      icon={<IconNotas />}
+                    />
                   </div>
                 </section>
 
@@ -1334,62 +1454,94 @@ export default function TutorMascotaPerfil() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="tutor-clinica-ref-title"
-          onClick={() => setShowClinicaRefModal(false)}
+          onClick={() => !savingClinicaRef && setShowClinicaRefModal(false)}
         >
           <div
             className="w-full max-w-md space-y-4 rounded-xl bg-white p-5 shadow-xl"
             onClick={(event) => event.stopPropagation()}
           >
             <h2 id="tutor-clinica-ref-title" className="text-lg font-semibold text-stone-900">
-              Clínica de referencia
+              Clínica de cabecera
             </h2>
             <p className="text-sm text-stone-500">
-              Aunque no esté en Aguará, queda como referencia de la mascota.
+              Elegí una clínica de Aguará o agregá una de referencia si no está en la lista.
             </p>
             <label className="block text-sm">
-              <span className="mb-1 block text-stone-600">Nombre</span>
-              <input
-                type="text"
+              <span className="mb-1 block text-stone-600">Clínica</span>
+              <select
                 autoFocus
-                value={draftRef.nombre}
-                onChange={(e) => {
-                  setDraftRef((d) => ({ ...d, nombre: e.target.value }));
-                  setClinicaRefMsg("");
-                }}
+                value={draftCabeceraSelect}
+                onChange={(e) => handleDraftCabeceraSelectChange(e.target.value)}
                 className={fieldClass}
-                placeholder="Ej. Veterinaria San Roque"
-              />
+              >
+                <option value="">Sin clínica de cabecera</option>
+                {clinicas.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nombre}
+                    {c.ciudad ? ` · ${c.ciudad}` : ""}
+                  </option>
+                ))}
+                <option value={CLINICA_AGREGAR_VALUE}>Agregar clínica (no está en Aguará)</option>
+              </select>
             </label>
-            <label className="block text-sm">
-              <span className="mb-1 block text-stone-600">Dirección</span>
-              <input
-                type="text"
-                value={draftRef.direccion}
-                onChange={(e) => {
-                  setDraftRef((d) => ({ ...d, direccion: e.target.value }));
-                  setClinicaRefMsg("");
-                }}
-                className={fieldClass}
-                placeholder="Calle, número, ciudad"
-              />
-            </label>
-            <label className="block text-sm">
-              <span className="mb-1 block text-stone-600">Teléfono de contacto</span>
-              <input
-                type="tel"
-                value={draftRef.telefono}
-                onChange={(e) => {
-                  setDraftRef((d) => ({ ...d, telefono: e.target.value }));
-                  setClinicaRefMsg("");
-                }}
-                className={fieldClass}
-                placeholder="Ej. 11 5555-1234"
-              />
-            </label>
+            {clinicas.length === 0 ? (
+              <p className="text-sm text-amber-800">
+                No hay clínicas de Aguará disponibles por ahora. Podés agregar una de
+                referencia.
+              </p>
+            ) : null}
+            {draftCabeceraSelect === CLINICA_AGREGAR_VALUE ? (
+              <>
+                <p className="text-sm text-stone-500">
+                  Aunque no esté en Aguará, queda como referencia de la mascota.
+                </p>
+                <label className="block text-sm">
+                  <span className="mb-1 block text-stone-600">Nombre</span>
+                  <input
+                    type="text"
+                    value={draftRef.nombre}
+                    onChange={(e) => {
+                      setDraftRef((d) => ({ ...d, nombre: e.target.value }));
+                      setClinicaRefMsg("");
+                    }}
+                    className={fieldClass}
+                    placeholder="Ej. Veterinaria San Roque"
+                  />
+                </label>
+                <label className="block text-sm">
+                  <span className="mb-1 block text-stone-600">Dirección</span>
+                  <input
+                    type="text"
+                    value={draftRef.direccion}
+                    onChange={(e) => {
+                      setDraftRef((d) => ({ ...d, direccion: e.target.value }));
+                      setClinicaRefMsg("");
+                    }}
+                    className={fieldClass}
+                    placeholder="Calle, número, ciudad"
+                  />
+                </label>
+                <label className="block text-sm">
+                  <span className="mb-1 block text-stone-600">Teléfono de contacto</span>
+                  <input
+                    type="tel"
+                    value={draftRef.telefono}
+                    onChange={(e) => {
+                      setDraftRef((d) => ({ ...d, telefono: e.target.value }));
+                      setClinicaRefMsg("");
+                    }}
+                    className={fieldClass}
+                    placeholder="Ej. 11 5555-1234"
+                  />
+                </label>
+              </>
+            ) : null}
             {clinicaRefMsg ? (
               <p
                 className={`text-sm ${
-                  /guardada/i.test(clinicaRefMsg) ? "text-emerald-700" : "text-amber-700"
+                  /guardada|quitada/i.test(clinicaRefMsg)
+                    ? "text-emerald-700"
+                    : "text-amber-700"
                 }`}
               >
                 {clinicaRefMsg}
@@ -1399,6 +1551,7 @@ export default function TutorMascotaPerfil() {
               <button
                 type="button"
                 className={secondaryBtnClass}
+                disabled={savingClinicaRef}
                 onClick={() => setShowClinicaRefModal(false)}
               >
                 Cancelar
@@ -1409,7 +1562,7 @@ export default function TutorMascotaPerfil() {
                 onClick={handleGuardarClinicaRef}
                 className={primaryBtnClass}
               >
-                {savingClinicaRef ? "Guardando…" : "Guardar clínica"}
+                {savingClinicaRef ? "Guardando…" : "Guardar"}
               </button>
             </div>
           </div>

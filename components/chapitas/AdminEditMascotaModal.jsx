@@ -441,7 +441,7 @@ function AdminEditMascotaModal({ mascota, onClose, onSaved }) {
             </div>
             <div>
               <label htmlFor="edit_datos_adicionales" className="block text-sm font-medium text-gray-700 mb-1">
-                Datos adicionales
+                Otros datos
               </label>
               <textarea
                 id="edit_datos_adicionales"

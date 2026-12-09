@@ -2,9 +2,10 @@
 
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 
+import { buscarCoincidenciaTutorAlta } from "@/lib/chapitas/clinicaOps";
 import { crearMascotaSinChapita } from "@/lib/chapitas/mascotasTutor";
 import { supabase } from "@/lib/chapitas/supabaseClient";
-import { buscarTutorPorContacto, crearTutor, normalizePhoneDigits } from "@/lib/chapitas/tutores";
+import { crearTutor, normalizePhoneDigits } from "@/lib/chapitas/tutores";
 import {
   clearTutorSession,
   normalizeTutorEmail,
@@ -138,9 +139,24 @@ export function TutorAuthProvider({ children }) {
       throw new Error("Completá los datos de la mascota.");
     }
 
-    const existing = await buscarTutorPorContacto({ email: emailNorm, telefono });
-    if (existing.tutor) {
-      throw new Error("Ese email o teléfono ya tiene cuenta. Iniciá sesión.");
+    const existing = await buscarCoincidenciaTutorAlta(null, {
+      email: emailNorm,
+      telefono,
+      telefono_secundario: telefonoSecundario,
+      dni,
+    });
+    if (existing?.encontrado) {
+      const motivos = [];
+      if (existing.coincideEmail) motivos.push("email");
+      if (existing.coincideTelefono) motivos.push("teléfono");
+      if (existing.coincideDni) motivos.push("DNI");
+      const motivoTxt =
+        motivos.length === 0
+          ? "email, teléfono o DNI"
+          : motivos.length === 1
+            ? motivos[0]
+            : `${motivos.slice(0, -1).join(", ")} y ${motivos[motivos.length - 1]}`;
+      throw new Error(`Ese ${motivoTxt} ya tiene cuenta. Iniciá sesión.`);
     }
 
     const created = await crearTutor({

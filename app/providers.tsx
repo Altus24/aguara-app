@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 
 import ConfirmHost from "@/components/ConfirmHost";
 import PwaProvider from "@/components/pwa/PwaProvider";
+import StandaloneHomeRedirect from "@/components/pwa/StandaloneHomeRedirect";
 import { ChapitasAuthProvider } from "@/context/AuthContext";
 import { ClinicAuthProvider } from "@/context/ClinicAuthContext";
 import { PanelViewProvider } from "@/context/PanelViewContext";
@@ -17,6 +18,7 @@ export function Providers({ children }: { children: ReactNode }) {
           <PanelViewProvider>
             {children}
             <ConfirmHost />
+            <StandaloneHomeRedirect />
             <PwaProvider />
           </PanelViewProvider>
         </ClinicAuthProvider>

@@ -1,8 +1,9 @@
 "use client";
 
-import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
 
+import { V3Modal } from "@/components/clinica/v3/ui";
 import MascotaRegistroFields, {
   EMPTY_PET_FORM,
   validateMascotaRegistroForm,
@@ -22,14 +23,24 @@ import {
 } from "@/lib/chapitas/mascotasTutor";
 import { listarClinicas, listarMascotasTutorCompletas } from "@/lib/chapitas/tutorPortal";
 
+const TutorMascotaPerfil = dynamic(() => import("@/components/tutor/TutorMascotaPerfil"), {
+  loading: () => <p className="text-sm text-stone-500">Cargando ficha…</p>,
+});
+
 const MAX_PHOTO_BYTES = 4 * 1024 * 1024;
 const PHOTO_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 
-export default function MascotasSection({ tutor }) {
+export default function MascotasSection({
+  tutor,
+  initialPerfilId = null,
+  onInitialPerfilConsumed,
+  listResetTick = 0,
+}) {
   const [mascotas, setMascotas] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [mode, setMode] = useState(null); // 'crear' | 'vincular' | null
+  const [perfilId, setPerfilId] = useState(null);
   const [petForm, setPetForm] = useState(EMPTY_PET_FORM);
   const [foto, setFoto] = useState(null);
   const [preview, setPreview] = useState(null);
@@ -40,11 +51,31 @@ export default function MascotasSection({ tutor }) {
   const [message, setMessage] = useState("");
   const [clinicas, setClinicas] = useState([]);
 
-  usePanelNestedView(Boolean(mode), () => {
-    if (!mode) return false;
-    setMode(null);
-    return true;
-  });
+  useEffect(() => {
+    if (!initialPerfilId) return;
+    setPerfilId(initialPerfilId);
+    onInitialPerfilConsumed?.();
+  }, [initialPerfilId, onInitialPerfilConsumed]);
+
+  usePanelNestedView(
+    Boolean(mode || perfilId),
+    () => {
+      if (perfilId) {
+        setPerfilId(null);
+        return true;
+      }
+      if (!mode) return false;
+      setMode(null);
+      return true;
+    },
+    { chromeBack: false },
+  );
+
+  useEffect(() => {
+    if (!listResetTick) return;
+    if (perfilId) setPerfilId(null);
+    if (mode) setMode(null);
+  }, [listResetTick, perfilId, mode]);
 
   const digitales = mascotas.filter((m) => m.sin_chapita);
 
@@ -189,6 +220,20 @@ export default function MascotasSection({ tutor }) {
     }
   }
 
+  if (perfilId) {
+    return (
+      <TutorMascotaPerfil
+        chapitaId={perfilId}
+        embedded
+        onBack={() => {
+          setPerfilId(null);
+          void reload();
+        }}
+        onChapitaIdChange={(id) => setPerfilId(id)}
+      />
+    );
+  }
+
   return (
     <div className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -204,7 +249,7 @@ export default function MascotasSection({ tutor }) {
             className={primaryBtnClass}
             onClick={() => {
               resetForms();
-              setMode((m) => (m === "crear" ? null : "crear"));
+              setMode("crear");
             }}
           >
             Agregar mascota
@@ -214,7 +259,7 @@ export default function MascotasSection({ tutor }) {
             className={secondaryBtnClass}
             onClick={() => {
               resetForms();
-              setMode((m) => (m === "vincular" ? null : "vincular"));
+              setMode("vincular");
               const first = digitales[0]?.chapita_id || "";
               setMascotaDigitalId(first);
             }}
@@ -224,19 +269,45 @@ export default function MascotasSection({ tutor }) {
         </div>
       </div>
 
-      {error ? (
+      {error && mode !== "crear" && mode !== "vincular" ? (
         <p className="text-sm text-red-700" role="alert">
           {error}
         </p>
       ) : null}
       {message ? <p className="text-sm text-emerald-700">{message}</p> : null}
 
-      {mode === "crear" ? (
-        <form onSubmit={handleCrear} className={`${cardClass} space-y-4`}>
-          <h3 className="font-semibold text-aguara-ink">Nueva mascota (sin identificador)</h3>
+      <V3Modal
+        open={mode === "crear"}
+        size="lg"
+        title="Nueva mascota"
+        onClose={() => {
+          if (!saving) setMode(null);
+        }}
+        footer={
+          <>
+            <button
+              type="button"
+              className={secondaryBtnClass}
+              disabled={saving}
+              onClick={() => setMode(null)}
+            >
+              Cancelar
+            </button>
+            <button type="submit" form="tutor-crear-mascota" disabled={saving} className={primaryBtnClass}>
+              {saving ? "Guardando…" : "Crear mascota"}
+            </button>
+          </>
+        }
+      >
+        <form id="tutor-crear-mascota" onSubmit={handleCrear} className="space-y-4">
           <p className="text-sm text-stone-500">
-            Mismos datos que al activar un identificador. Después podés vincular el QR.
+            Creá el perfil sin identificador. Después podés vincular el QR.
           </p>
+          {error ? (
+            <p className="text-sm text-red-700" role="alert">
+              {error}
+            </p>
+          ) : null}
           <MascotaRegistroFields
             form={petForm}
             onChange={(name, value) => setPetForm((f) => ({ ...f, [name]: value }))}
@@ -247,23 +318,48 @@ export default function MascotasSection({ tutor }) {
             showTitle={false}
             clinicas={clinicas}
           />
-          <div className="flex flex-wrap gap-2">
-            <button type="submit" disabled={saving} className={primaryBtnClass}>
-              {saving ? "Guardando…" : "Crear mascota"}
-            </button>
-            <button type="button" className={secondaryBtnClass} onClick={() => setMode(null)}>
+        </form>
+      </V3Modal>
+
+      <V3Modal
+        open={mode === "vincular"}
+        size="md"
+        title="Vincular identificador QR"
+        onClose={() => {
+          if (!saving) setMode(null);
+        }}
+        footer={
+          <>
+            <button
+              type="button"
+              className={secondaryBtnClass}
+              disabled={saving}
+              onClick={() => setMode(null)}
+            >
               Cancelar
             </button>
-          </div>
-        </form>
-      ) : null}
-
-      {mode === "vincular" ? (
-        <form onSubmit={handleVincular} className={`${cardClass} space-y-4`}>
-          <h3 className="font-semibold text-aguara-ink">Vincular identificador QR</h3>
+            {digitales.length > 0 ? (
+              <button
+                type="submit"
+                form="tutor-vincular-chapita"
+                disabled={saving}
+                className={primaryBtnClass}
+              >
+                {saving ? "Vinculando…" : "Vincular identificador"}
+              </button>
+            ) : null}
+          </>
+        }
+      >
+        <form id="tutor-vincular-chapita" onSubmit={handleVincular} className="space-y-4">
           <p className="text-sm text-stone-500">
             Ingresá el código impreso en el identificador (ej. T2-015 o el de 8 caracteres).
           </p>
+          {error ? (
+            <p className="text-sm text-red-700" role="alert">
+              {error}
+            </p>
+          ) : null}
           {digitales.length === 0 ? (
             <p className="text-sm text-amber-800">
               No tenés mascotas sin identificador. Primero creá una con “Agregar mascota”.
@@ -271,7 +367,9 @@ export default function MascotasSection({ tutor }) {
           ) : (
             <>
               <label className="block text-sm">
-                <span className="mb-1 block font-medium text-stone-700">Mascota sin identificador</span>
+                <span className="mb-1 block font-medium text-stone-700">
+                  Mascota sin identificador
+                </span>
                 <select
                   required
                   className={fieldClass}
@@ -287,7 +385,9 @@ export default function MascotasSection({ tutor }) {
                 </select>
               </label>
               <label className="block text-sm">
-                <span className="mb-1 block font-medium text-stone-700">Código del identificador</span>
+                <span className="mb-1 block font-medium text-stone-700">
+                  Código del identificador
+                </span>
                 <input
                   required
                   placeholder="Ej: T2-015"
@@ -296,18 +396,10 @@ export default function MascotasSection({ tutor }) {
                   onChange={(e) => setChapitaCodigo(e.target.value)}
                 />
               </label>
-              <div className="flex flex-wrap gap-2">
-                <button type="submit" disabled={saving} className={primaryBtnClass}>
-                  {saving ? "Vinculando…" : "Vincular identificador"}
-                </button>
-                <button type="button" className={secondaryBtnClass} onClick={() => setMode(null)}>
-                  Cancelar
-                </button>
-              </div>
             </>
           )}
         </form>
-      ) : null}
+      </V3Modal>
 
       {loading ? (
         <p className="text-sm text-stone-500">Cargando…</p>
@@ -318,7 +410,7 @@ export default function MascotasSection({ tutor }) {
       ) : (
         <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3">
           {mascotas.map((m) => {
-            const href = m.chapita_id ? `/tutor/mascota/${m.chapita_id}` : null;
+            const canOpen = Boolean(m.chapita_id);
             const content = (
               <>
                 {m.foto_url ? (
@@ -379,13 +471,14 @@ export default function MascotasSection({ tutor }) {
 
             return (
               <li key={m.key} className="min-w-0">
-                {href ? (
-                  <Link
-                    href={href}
-                    className="flex h-full items-center gap-3 rounded-xl border border-stone-200 bg-white p-3 transition hover:border-aguara-orange/40 hover:bg-aguara-cream/30 sm:gap-4"
+                {canOpen ? (
+                  <button
+                    type="button"
+                    onClick={() => setPerfilId(m.chapita_id)}
+                    className="flex h-full w-full items-center gap-3 rounded-xl border border-stone-200 bg-white p-3 text-left transition hover:border-aguara-orange/40 hover:bg-aguara-cream/30 sm:gap-4"
                   >
                     {content}
-                  </Link>
+                  </button>
                 ) : (
                   <div className="flex h-full items-center gap-3 rounded-xl border border-stone-200 bg-white p-3 sm:gap-4">
                     {content}

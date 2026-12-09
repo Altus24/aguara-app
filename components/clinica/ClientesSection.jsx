@@ -24,7 +24,6 @@ import MascotaRegistroFields, {
 } from "@/components/mascotas/MascotaRegistroFields";
 import {
   asociarMascotaExistenteACliente,
-  buscarClienteCoincidentePorContacto,
   buscarMascotaPorIdentificador,
   crearCliente,
   crearPaciente,
@@ -45,7 +44,8 @@ import {
   MASCOTA_MAX_PHOTO_BYTES,
   MASCOTA_PHOTO_TYPES,
 } from "@/lib/chapitas/mascotasTutor";
-import { confirmAccion, confirmGuardar } from "@/lib/confirmAction";
+import { verificarTutorAntesDeCrear } from "@/lib/chapitas/verificarTutorAlta";
+import { confirmGuardar } from "@/lib/confirmAction";
 
 export default function ClientesSection({ clinicaId, clinicaNombre, compactHeader = false }) {
   const [q, setQ] = useState("");
@@ -113,8 +113,19 @@ export default function ClientesSection({ clinicaId, clinicaNombre, compactHeade
         <NuevoClienteForm
           clinicaId={clinicaId}
           clinicaNombre={clinicaNombre}
-          onCreated={async () => {
-            setShowForm(false);
+          onCreated={async (cliente, { close = true } = {}) => {
+            if (cliente?.id) {
+              setItems((prev) => {
+                const sinDup = (prev || []).filter((c) => String(c.id) !== String(cliente.id));
+                return [...sinDup, cliente].sort((a, b) =>
+                  String(a.nombre_completo || "").localeCompare(
+                    String(b.nombre_completo || ""),
+                    "es",
+                  ),
+                );
+              });
+            }
+            if (close) setShowForm(false);
             await reload();
           }}
         />
@@ -166,9 +177,8 @@ export function NuevoClienteForm({ clinicaId, clinicaNombre, onCreated }) {
     telefono_secundario: "",
     direccion: "",
     dni: "",
-    notas: "",
   });
-  const [mascotaModo, setMascotaModo] = useState("crear"); // ninguna | crear | asociar
+  const [mascotaModo, setMascotaModo] = useState("ninguna"); // ninguna | crear | asociar
   const [petForm, setPetForm] = useState(() => ({ ...EMPTY_PET_FORM }));
   const [codigoIdentificador, setCodigoIdentificador] = useState("");
   const [mascotaPreview, setMascotaPreview] = useState(null);
@@ -177,6 +187,7 @@ export function NuevoClienteForm({ clinicaId, clinicaNombre, onCreated }) {
   const [buscando, setBuscando] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [creadoOk, setCreadoOk] = useState(false);
   const [foto, setFoto] = useState(null);
   const [preview, setPreview] = useState(null);
   const previewRef = useRef(null);
@@ -273,28 +284,15 @@ export function NuevoClienteForm({ clinicaId, clinicaNombre, onCreated }) {
       }
     }
 
-    const coincidencia = await buscarClienteCoincidentePorContacto(clinicaId, {
-      email: form.email,
-      telefono: form.telefono,
-    });
-    if (coincidencia?.cliente) {
-      const motivos = [];
-      if (coincidencia.coincideEmail) motivos.push("email");
-      if (coincidencia.coincideTelefono) motivos.push("teléfono");
-      const existente = coincidencia.cliente;
-      const detalle = [
-        `Ya existe otro cliente con el mismo ${motivos.join(" y ")}.`,
-        "",
-        `Cliente encontrado: ${existente.nombre_completo || "Sin nombre"}`,
-        existente.email ? `Email: ${existente.email}` : null,
-        existente.telefono ? `Teléfono: ${existente.telefono}` : null,
-        "",
-        "Si es la misma persona, cancelá este alta y usá el cliente existente.",
-        "¿Querés continuar igual creando un cliente nuevo?",
-      ]
-        .filter(Boolean)
-        .join("\n");
-      if (!(await confirmAccion(detalle))) return;
+    if (
+      !(await verificarTutorAntesDeCrear(clinicaId, {
+        email: form.email,
+        telefono: form.telefono,
+        telefono_secundario: form.telefono_secundario,
+        dni: form.dni,
+      }))
+    ) {
+      return;
     }
 
     const confirmLabel =
@@ -308,35 +306,46 @@ export function NuevoClienteForm({ clinicaId, clinicaNombre, onCreated }) {
     setSaving(true);
     try {
       const cliente = await crearCliente(clinicaId, form);
-      if (mascotaModo === "crear") {
-        await crearPaciente(clinicaId, {
-          cliente_id: cliente.id,
-          nombre: petForm.nombre_mascota,
-          especie: especieParaGuardar(petForm),
-          raza: petForm.raza,
-          sexo: petForm.sexo,
-          castrado: petForm.castrado,
-          temperamento: petForm.temperamento,
-          color: petForm.color,
-          fecha_nacimiento: petForm.fecha_nacimiento,
-          peso: petForm.peso,
-          nro_chip: petForm.nro_chip,
-          enfermedad: petForm.enfermedad,
-          medicacion: petForm.medicacion,
-          datos_adicionales: petForm.datos_adicionales,
-          clinica_cabecera_id: petForm.clinica_cabecera_id || null,
-          clinica_ref_nombre: petForm.clinica_ref_nombre,
-          clinica_ref_direccion: petForm.clinica_ref_direccion,
-          clinica_ref_telefono: petForm.clinica_ref_telefono,
-          foto,
-        });
-      } else if (mascotaModo === "asociar") {
-        await asociarMascotaExistenteACliente(clinicaId, cliente.id, {
-          pacienteId: pacienteExistenteId || null,
-          codigo: pacienteExistenteId ? null : mascotaPreview?.id || codigoIdentificador,
-        });
+      try {
+        if (mascotaModo === "crear") {
+          await crearPaciente(clinicaId, {
+            cliente_id: cliente.id,
+            nombre: petForm.nombre_mascota,
+            especie: especieParaGuardar(petForm),
+            raza: petForm.raza,
+            sexo: petForm.sexo,
+            castrado: petForm.castrado,
+            temperamento: petForm.temperamento,
+            color: petForm.color,
+            fecha_nacimiento: petForm.fecha_nacimiento,
+            peso: petForm.peso,
+            nro_chip: petForm.nro_chip,
+            enfermedad: petForm.enfermedad,
+            medicacion: petForm.medicacion,
+            datos_adicionales: petForm.datos_adicionales,
+            clinica_cabecera_id: petForm.clinica_cabecera_id || null,
+            clinica_ref_nombre: petForm.clinica_ref_nombre,
+            clinica_ref_direccion: petForm.clinica_ref_direccion,
+            clinica_ref_telefono: petForm.clinica_ref_telefono,
+            foto,
+          });
+        } else if (mascotaModo === "asociar") {
+          await asociarMascotaExistenteACliente(clinicaId, cliente.id, {
+            pacienteId: pacienteExistenteId || null,
+            codigo: pacienteExistenteId ? null : mascotaPreview?.id || codigoIdentificador,
+          });
+        }
+      } catch (petErr) {
+        // El cliente ya quedó persistido: refrescar lista aunque falle la mascota.
+        await onCreated?.(cliente, { close: false });
+        throw new Error(
+          `El cliente se guardó, pero no se pudo guardar la mascota: ${
+            petErr instanceof Error ? petErr.message : "error desconocido"
+          }`,
+        );
       }
-      await onCreated();
+      setCreadoOk(true);
+      await onCreated?.(cliente, { close: false });
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo crear.");
     } finally {
@@ -344,12 +353,32 @@ export function NuevoClienteForm({ clinicaId, clinicaNombre, onCreated }) {
     }
   }
 
+  if (creadoOk) {
+    return (
+      <div className={`${cardClass} space-y-3`}>
+        <h3 className="font-semibold text-aguara-ink">Cliente creado</h3>
+        <p className="text-sm text-stone-600">
+          Recordá pedirle al tutor que complete su perfil Aguará (calle, localidad y Maps). En este
+          alta solo se guarda una dirección simple, si la cargaste.
+        </p>
+        <button
+          type="button"
+          className={primaryBtnClass}
+          onClick={() => onCreated?.(null, { close: true })}
+        >
+          Listo
+        </button>
+      </div>
+    );
+  }
+
   return (
     <form onSubmit={handleSubmit} className={`${cardClass} space-y-4`}>
       <h3 className="font-semibold text-aguara-ink">Nuevo cliente</h3>
       <p className="text-xs text-stone-500">
         Con email y teléfono también se crea/vincula el tutor Aguará y aparece en el buscador de
-        Tutores.
+        Tutores. Pedile que complete calle, barrio y Maps en su perfil Aguará (acá solo hay una
+        dirección simple).
       </p>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Nombre y apellido" id="cli-nom">
@@ -398,13 +427,17 @@ export function NuevoClienteForm({ clinicaId, clinicaNombre, onCreated }) {
             onChange={(e) => setForm((f) => ({ ...f, dni: e.target.value }))}
           />
         </Field>
-        <Field label="Dirección" id="cli-dir" className="sm:col-span-2">
+        <Field label="Dirección (opcional)" id="cli-dir" className="sm:col-span-2">
           <input
             id="cli-dir"
             className={fieldClass}
             value={form.direccion}
             onChange={(e) => setForm((f) => ({ ...f, direccion: e.target.value }))}
+            placeholder="Referencia breve"
           />
+          <p className="mt-1 text-xs text-stone-500">
+            El detalle (calle, localidad, Maps) lo completa el tutor en su perfil.
+          </p>
         </Field>
       </div>
 
@@ -669,6 +702,197 @@ function NuevaMascotaEnClienteForm({
   );
 }
 
+/** Formulario de edición de cliente para modal (Gestión de Clientes). */
+export function EditarClienteForm({
+  clinicaId,
+  clinicaNombre,
+  clienteId,
+  onSaved,
+  onCancel,
+}) {
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const [cliente, setCliente] = useState(null);
+  const [form, setForm] = useState({
+    nombre_completo: "",
+    email: "",
+    telefono: "",
+    telefono_secundario: "",
+    direccion: "",
+    dni: "",
+  });
+
+  useEffect(() => {
+    let cancelled = false;
+    async function load() {
+      setLoading(true);
+      setError("");
+      setMessage("");
+      try {
+        const c = await obtenerCliente(clienteId);
+        if (cancelled) return;
+        setCliente(c);
+        setForm({
+          nombre_completo: c.nombre_completo || "",
+          email: c.email || "",
+          telefono: c.telefono || "",
+          telefono_secundario: c.telefono_secundario || "",
+          direccion: c.direccion || "",
+          dni: c.dni || "",
+        });
+      } catch (err) {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : "No se pudo cargar el cliente.");
+          setCliente(null);
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+    if (clienteId) void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [clienteId]);
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    if (!(await confirmGuardar(`los datos de “${form.nombre_completo.trim()}”`))) return;
+    setSaving(true);
+    setError("");
+    setMessage("");
+    try {
+      const result = await proponerOActualizarDatosTutor({
+        clinicaId,
+        clinicaNombre,
+        clienteId,
+        payload: form,
+      });
+      if (result.modo === "pendiente_tutor") {
+        setMessage(
+          "Se envió la propuesta al tutor. Los datos se actualizarán cuando acepte la notificación.",
+        );
+      } else if (result.modo === "inmediato") {
+        setMessage("Datos del cliente actualizados.");
+      } else {
+        setMessage("Sin cambios en el perfil.");
+      }
+      const updated = await obtenerCliente(clienteId).catch(() => ({
+        ...cliente,
+        ...form,
+        id: clienteId,
+      }));
+      await onSaved?.(updated, result);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo guardar.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (loading) {
+    return <p className="text-sm text-stone-500">Cargando datos…</p>;
+  }
+  if (!cliente) {
+    return error ? (
+      <p className="text-sm text-red-700" role="alert">
+        {error}
+      </p>
+    ) : null;
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-4">
+      <p className="text-sm text-stone-500">
+        {cliente.tutor_id
+          ? "Si el tutor tiene cuenta Aguará, deberá aceptar el cambio antes de que se aplique a su perfil."
+          : "Los cambios se aplican solo en esta clínica."}
+      </p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Nombre y apellido" id="modal-edit-nom">
+          <input
+            id="modal-edit-nom"
+            required
+            className={fieldClass}
+            value={form.nombre_completo}
+            onChange={(e) => setForm((f) => ({ ...f, nombre_completo: e.target.value }))}
+          />
+        </Field>
+        <Field label="Teléfono" id="modal-edit-tel">
+          <input
+            id="modal-edit-tel"
+            required
+            className={fieldClass}
+            value={form.telefono}
+            onChange={(e) => setForm((f) => ({ ...f, telefono: e.target.value }))}
+          />
+        </Field>
+        <Field label="Email" id="modal-edit-email">
+          <input
+            id="modal-edit-email"
+            type="email"
+            className={`${fieldClass} bg-stone-50 text-stone-500`}
+            value={form.email}
+            disabled
+            title="El email es el acceso del tutor y no se modifica desde acá"
+          />
+        </Field>
+        <Field label="Tel. secundario" id="modal-edit-tel2">
+          <input
+            id="modal-edit-tel2"
+            className={fieldClass}
+            value={form.telefono_secundario}
+            onChange={(e) => setForm((f) => ({ ...f, telefono_secundario: e.target.value }))}
+          />
+        </Field>
+        <Field label="DNI" id="modal-edit-dni">
+          <input
+            id="modal-edit-dni"
+            inputMode="numeric"
+            autoComplete="off"
+            className={fieldClass}
+            value={form.dni}
+            onChange={(e) => setForm((f) => ({ ...f, dni: e.target.value }))}
+          />
+        </Field>
+        <Field label="Dirección" id="modal-edit-dir" className="sm:col-span-2">
+          <input
+            id="modal-edit-dir"
+            className={fieldClass}
+            value={form.direccion}
+            onChange={(e) => setForm((f) => ({ ...f, direccion: e.target.value }))}
+          />
+        </Field>
+      </div>
+      {error ? (
+        <p className="text-sm text-red-700" role="alert">
+          {error}
+        </p>
+      ) : null}
+      {message ? <p className="text-sm text-emerald-700">{message}</p> : null}
+      <div className="flex flex-wrap gap-2">
+        <button type="submit" disabled={saving} className={primaryBtnClass}>
+          {saving
+            ? "Guardando…"
+            : cliente.tutor_id
+              ? "Enviar propuesta al tutor"
+              : "Guardar datos"}
+        </button>
+        <button
+          type="button"
+          className={secondaryBtnClass}
+          disabled={saving}
+          onClick={() => onCancel?.()}
+        >
+          Cancelar
+        </button>
+      </div>
+    </form>
+  );
+}
+
 export function FichaCliente({
   clinicaId,
   clinicaNombre,
@@ -698,7 +922,6 @@ export function FichaCliente({
     telefono_secundario: "",
     direccion: "",
     dni: "",
-    notas: "",
   });
   const [savingEdit, setSavingEdit] = useState(false);
   const [pagoForm, setPagoForm] = useState({
@@ -734,7 +957,6 @@ export function FichaCliente({
         telefono_secundario: c.telefono_secundario || "",
         direccion: c.direccion || "",
         dni: c.dni || "",
-        notas: c.notas || "",
       });
       setVisitas(
         await listarConsultasRecientesPorPacientes(
@@ -768,7 +990,6 @@ export function FichaCliente({
       telefono_secundario: cliente.telefono_secundario || "",
       direccion: cliente.direccion || "",
       dni: cliente.dni || "",
-      notas: cliente.notas || "",
     });
     setEditing(false);
     setError("");
@@ -794,7 +1015,7 @@ export function FichaCliente({
       } else if (result.modo === "inmediato") {
         setMessage("Datos del cliente actualizados.");
       } else {
-        setMessage("Sin cambios en el perfil (notas guardadas si correspondía).");
+        setMessage("Sin cambios en el perfil.");
       }
       setEditing(false);
       await load();
@@ -935,15 +1156,6 @@ export function FichaCliente({
                   onChange={(e) => setForm((f) => ({ ...f, direccion: e.target.value }))}
                 />
               </Field>
-              <Field label="Notas internas (solo clínica)" id="edit-notas" className="sm:col-span-2">
-                <textarea
-                  id="edit-notas"
-                  rows={2}
-                  className={fieldClass}
-                  value={form.notas}
-                  onChange={(e) => setForm((f) => ({ ...f, notas: e.target.value }))}
-                />
-              </Field>
             </div>
             <button type="submit" disabled={savingEdit} className={primaryBtnClass}>
               {savingEdit
@@ -982,7 +1194,6 @@ export function FichaCliente({
               <ReadField label="Tel. secundario" value={cliente.telefono_secundario} />
               <ReadField label="DNI" value={cliente.dni} />
               <ReadField label="Dirección" value={cliente.direccion} className="sm:col-span-2" />
-              <ReadField label="Notas internas" value={cliente.notas} className="sm:col-span-2" />
             </div>
 
             {cliente.tutor_id ? (

@@ -6,7 +6,7 @@ export default function manifest(): MetadataRoute.Manifest {
     short_name: "Aguará",
     description:
       "QR en el collar, perfil del tutor y ficha médica digital. Identificación inteligente para tu mascota.",
-    start_url: "/",
+    start_url: "/login",
     scope: "/",
     display: "standalone",
     orientation: "portrait-primary",

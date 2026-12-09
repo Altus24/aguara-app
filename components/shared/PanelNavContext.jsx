@@ -55,19 +55,29 @@ export function useTabHistory(homeTab = "dashboard") {
 
 export function PanelNavProvider({ value, children, resetTick = 0 }) {
   const nestedResetRef = useRef(null);
+  const nestedGenRef = useRef(0);
   const [hasNestedView, setHasNestedView] = useState(false);
+  /** false = la ficha trae Volver en la misma fila que sus acciones. */
+  const [chromeBack, setChromeBack] = useState(true);
 
   const setNestedView = useCallback((config) => {
     if (!config) {
+      nestedGenRef.current += 1;
       nestedResetRef.current = null;
       setHasNestedView(false);
+      setChromeBack(true);
       return () => {};
     }
+    const gen = ++nestedGenRef.current;
     nestedResetRef.current = typeof config.reset === "function" ? config.reset : null;
     setHasNestedView(Boolean(config.active));
+    setChromeBack(config.chromeBack !== false);
     return () => {
+      // No borrar un registro más nuevo (padre/hijo que re-registran en cascada).
+      if (nestedGenRef.current !== gen) return;
       nestedResetRef.current = null;
       setHasNestedView(false);
+      setChromeBack(true);
     };
   }, []);
 
@@ -96,8 +106,10 @@ export function PanelNavProvider({ value, children, resetTick = 0 }) {
       setNestedView,
       resetNestedView,
       canGoBack: hasNestedView,
+      /** Mostrar Volver flotante del panel (si false, la ficha lo pone en su toolbar). */
+      showChromeBack: hasNestedView && chromeBack,
     }),
-    [value, goBack, hasNestedView, setNestedView, resetNestedView],
+    [value, goBack, hasNestedView, chromeBack, setNestedView, resetNestedView],
   );
 
   return <PanelNavContext.Provider value={ctx}>{children}</PanelNavContext.Provider>;
@@ -110,32 +122,37 @@ export function usePanelNav() {
 /**
  * Registra si la sección tiene una vista anidada (ficha/detalle)
  * y cómo volver al listado / inicio de la pestaña.
+ * @param {boolean} active
+ * @param {() => boolean} reset
+ * @param {{ chromeBack?: boolean }} [options] chromeBack:false = Volver va en la toolbar de la ficha
  */
-export function usePanelNestedView(active, reset) {
+export function usePanelNestedView(active, reset, options = {}) {
   const nav = usePanelNav();
   const resetRef = useRef(reset);
   resetRef.current = reset;
+  const chromeBack = options.chromeBack !== false;
 
   useEffect(() => {
     if (!nav?.setNestedView) return undefined;
     return nav.setNestedView({
       active: Boolean(active),
+      chromeBack,
       reset: () => Boolean(resetRef.current?.()),
     });
-  }, [nav, active]);
+  }, [nav, active, chromeBack]);
 }
 
 /** Flecha conectada a la vista anidada de la pestaña. */
 export function PanelBackButton({ className = "" }) {
   const nav = usePanelNav();
-  if (!nav?.canGoBack) return null;
+  if (!nav?.showChromeBack) return null;
   return <BackButton onClick={nav.goBack} className={className} />;
 }
 
 /** Fila desktop encima del contenido del panel. */
 export function PanelBackBar() {
   const nav = usePanelNav();
-  if (!nav?.canGoBack) return null;
+  if (!nav?.showChromeBack) return null;
   return (
     <div className="mb-4 flex items-center gap-2">
       <BackButton onClick={nav.goBack} />

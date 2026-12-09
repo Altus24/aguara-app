@@ -354,7 +354,7 @@ export default function HistorialSection({ tutor }) {
           aria-label="Descargar historial completo"
           title="Descargar historial completo"
         >
-          <IconDescargar className="h-5 w-5" />
+          <IconDescargar />
         </button>
       </div>
 

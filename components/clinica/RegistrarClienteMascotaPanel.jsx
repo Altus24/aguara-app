@@ -15,7 +15,6 @@ import MascotaRegistroFields, {
 } from "@/components/mascotas/MascotaRegistroFields";
 import {
   asociarMascotaExistenteACliente,
-  buscarClienteCoincidentePorContacto,
   buscarMascotaPorIdentificador,
   crearCliente,
   crearPaciente,
@@ -25,7 +24,8 @@ import {
   MASCOTA_MAX_PHOTO_BYTES,
   MASCOTA_PHOTO_TYPES,
 } from "@/lib/chapitas/mascotasTutor";
-import { confirmAccion, confirmGuardar } from "@/lib/confirmAction";
+import { verificarTutorAntesDeCrear } from "@/lib/chapitas/verificarTutorAlta";
+import { confirmGuardar } from "@/lib/confirmAction";
 
 const emptyOwner = {
   nombre_completo: "",
@@ -172,28 +172,15 @@ export default function RegistrarClienteMascotaPanel({
       return;
     }
 
-    const coincidencia = await buscarClienteCoincidentePorContacto(clinicaId, {
-      email,
-      telefono,
-    });
-    if (coincidencia?.cliente) {
-      const motivos = [];
-      if (coincidencia.coincideEmail) motivos.push("email");
-      if (coincidencia.coincideTelefono) motivos.push("teléfono");
-      const existente = coincidencia.cliente;
-      const detalle = [
-        `Ya existe otro cliente con el mismo ${motivos.join(" y ")}.`,
-        "",
-        `Cliente encontrado: ${existente.nombre_completo || "Sin nombre"}`,
-        existente.email ? `Email: ${existente.email}` : null,
-        existente.telefono ? `Teléfono: ${existente.telefono}` : null,
-        "",
-        "Si es la misma persona, cancelá este alta y usá el cliente existente.",
-        "¿Querés continuar igual creando un cliente nuevo?",
-      ]
-        .filter(Boolean)
-        .join("\n");
-      if (!(await confirmAccion(detalle))) return;
+    if (
+      !(await verificarTutorAntesDeCrear(clinicaId, {
+        email,
+        telefono,
+        telefono_secundario: owner.telefono_secundario,
+        dni: owner.dni,
+      }))
+    ) {
+      return;
     }
 
     const confirmMsg =
@@ -256,8 +243,8 @@ export default function RegistrarClienteMascotaPanel({
         <div>
           <p className="text-sm font-semibold text-aguara-ink">Registrar cliente y mascota</p>
           <p className="mt-1 text-xs text-stone-600">
-            Se crea el cliente de la clínica y el tutor Aguará. Por ahora la contraseña del portal
-            tutor es el mismo email.
+            Se crea el cliente de la clínica y el tutor Aguará. Pedile que complete calle, localidad y
+            Maps en su perfil. Por ahora la contraseña del portal tutor es el mismo email.
           </p>
         </div>
         {onCancel ? (
@@ -320,13 +307,17 @@ export default function RegistrarClienteMascotaPanel({
             onChange={updateOwner("dni")}
           />
         </Field>
-        <Field label="Dirección" id={`${fotoInputId}-dir`} className="sm:col-span-2">
+        <Field label="Dirección (opcional)" id={`${fotoInputId}-dir`} className="sm:col-span-2">
           <input
             id={`${fotoInputId}-dir`}
             className={fieldClass}
             value={owner.direccion}
             onChange={updateOwner("direccion")}
+            placeholder="Referencia breve"
           />
+          <p className="mt-1 text-xs text-stone-500">
+            Calle, localidad y Maps los completa el tutor en su perfil Aguará.
+          </p>
         </Field>
       </div>
 

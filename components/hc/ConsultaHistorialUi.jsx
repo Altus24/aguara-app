@@ -1,5 +1,6 @@
 "use client";
 
+import { IconDownload, IconEye } from "@/components/clinica/v3/icons";
 import { formatHcMedicacionDisplay } from "@/lib/chapitas/hcMedicacion";
 import { parsePedidosEstudio } from "@/lib/chapitas/pedidoEstudio";
 import { formatDateTime, secondaryBtnClass } from "@/components/tutor/ui";
@@ -26,41 +27,14 @@ export function archivosConsultaPorTipo(archivos, consultaId, tipos) {
   );
 }
 
-export function IconVer({ className = "h-5 w-5" }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className}
-      aria-hidden
-    >
-      <path d="M2.5 12s3.5-7 9.5-7 9.5 7 9.5 7-3.5 7-9.5 7-9.5-7-9.5-7Z" />
-      <circle cx="12" cy="12" r="3" />
-    </svg>
-  );
+/** Alias: mismo trazo/tamaño que Acciones de mascotas (IconEye). */
+export function IconVer({ className = "h-4 w-4" }) {
+  return <IconEye className={className} />;
 }
 
-export function IconDescargar({ className = "h-5 w-5" }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className}
-      aria-hidden
-    >
-      <path d="M12 3v12" />
-      <path d="m7 10 5 5 5-5" />
-      <path d="M5 21h14" />
-    </svg>
-  );
+/** Alias: mismo trazo/tamaño que el set v3 (IconDownload). */
+export function IconDescargar({ className = "h-4 w-4" }) {
+  return <IconDownload className={className} />;
 }
 
 /**
@@ -106,7 +80,7 @@ export function ConsultaHistorialRow({
               target="_blank"
               rel="noreferrer"
               download={archivo.nombre || "receta.jpg"}
-              className="grid size-8 place-items-center rounded-lg text-xs font-semibold text-slate-500 transition hover:bg-[#FFF1E8] hover:text-[#F26419]"
+              className="grid size-8 place-items-center rounded-lg text-[11px] font-normal tracking-wide text-slate-500 transition hover:bg-[#FFF1E8] hover:text-[#F26419]"
               aria-label={
                 recetasArchivo.length > 1
                   ? `Ver o descargar receta ${idx + 1}`
@@ -127,7 +101,7 @@ export function ConsultaHistorialRow({
               target="_blank"
               rel="noreferrer"
               download={archivo.nombre || "pedido-estudio.jpg"}
-              className="grid size-8 place-items-center rounded-lg text-xs font-semibold text-slate-500 transition hover:bg-[#FFF1E8] hover:text-[#F26419]"
+              className="grid size-8 place-items-center rounded-lg text-[11px] font-normal tracking-wide text-slate-500 transition hover:bg-[#FFF1E8] hover:text-[#F26419]"
               aria-label={
                 estudiosArchivo.length > 1
                   ? `Ver o descargar pedido de estudio ${idx + 1}`
@@ -155,7 +129,7 @@ export function ConsultaHistorialRow({
               aria-label="Descargar consulta"
               title="Descargar consulta"
             >
-              <IconDescargar className="h-5 w-5" />
+              <IconDescargar />
             </button>
           ) : null}
           <button
@@ -165,7 +139,7 @@ export function ConsultaHistorialRow({
             aria-label="Ver historia clínica"
             title="Ver historia clínica"
           >
-            <IconVer className="h-5 w-5" />
+            <IconVer />
           </button>
         </div>
       </div>

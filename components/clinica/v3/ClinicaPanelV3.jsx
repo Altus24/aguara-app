@@ -600,6 +600,7 @@ export default function ClinicaPanelV3() {
             onClearClienteFiltro={() => setMascotasClienteFiltro(null)}
             initialPacienteId={mascotasPacienteFocusId}
             onInitialPacienteConsumed={() => setMascotasPacienteFocusId(null)}
+            listResetTick={tab === "mascotas" ? nestedResetTick : 0}
             readOnly={readOnly}
           />
         </div>

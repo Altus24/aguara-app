@@ -25,6 +25,7 @@ import DashboardSectionV3 from "@/components/tutor/v3/DashboardSectionV3";
 import { useBindPanelView, usePanelView } from "@/context/PanelViewContext";
 import { useTutorAuth } from "@/context/TutorAuthContext";
 import { panelShellClassName } from "@/lib/chapitas/panelViewPrefs";
+import { tutorTieneDireccion } from "@/lib/chapitas/tutorPerfilPrefs";
 import { usePanelShellMode } from "@/lib/chapitas/usePanelShellMode";
 import {
   actualizarTutor,
@@ -130,7 +131,9 @@ export default function TutorPanelV3() {
   /** Si el tutor cerró el banner a mano, no lo reabrimos en el poll hasta nuevo escaneo. */
   const [escaneoDismissedId, setEscaneoDismissedId] = useState(null);
   const [perfilAlertDismissed, setPerfilAlertDismissed] = useState(false);
+  const [dirAlertDismissed, setDirAlertDismissed] = useState(false);
   const [agendaPrefill, setAgendaPrefill] = useState(null);
+  const [mascotaPerfilId, setMascotaPerfilId] = useState(null);
   const [nestedResetTick, setNestedResetTick] = useState(0);
   const [mountedTabs, setMountedTabs] = useState(() => new Set([readStoredTab()]));
 
@@ -204,13 +207,16 @@ export default function TutorPanelV3() {
       setShowEscaneoMapa(true);
     }
 
-    if (sacar || mascota) {
-      const prefill = {
-        openForm: sacar,
-        mascotaId: mascota || null,
-      };
-      if (sacar) selectTab("agenda", { agendaPrefill: prefill });
-      else setAgendaPrefill(prefill);
+    if (sacar) {
+      selectTab("agenda", {
+        agendaPrefill: {
+          openForm: true,
+          mascotaId: mascota || null,
+        },
+      });
+    } else if (mascota) {
+      selectTab("mascotas");
+      setMascotaPerfilId(mascota);
     }
 
     if (sacar || mascota || escaneoFlag || NAV_IDS.has(mapped)) {
@@ -470,6 +476,30 @@ export default function TutorPanelV3() {
           </div>
         </div>
       ) : null}
+
+      {!tutorTieneDireccion(tutor) && !dirAlertDismissed && tab !== "perfil" ? (
+        <div className="rounded-xl border border-orange-200 bg-orange-50 px-4 py-3">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold text-orange-950">Completá tu dirección</p>
+              <p className="mt-1 text-sm text-orange-900/80">
+                En el alta no se pide calle, barrio ni Maps. Completalos en Perfil: sirven para
+                turnos a domicilio y para ubicar a tu mascota si se pierde.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                className="rounded-lg bg-[#f37021] px-4 py-2 text-sm font-medium text-white hover:bg-[#d85a12]"
+                onClick={() => selectTab("perfil")}
+              >
+                Ir a perfil
+              </button>
+              <NotifCloseButton onClick={() => setDirAlertDismissed(true)} />
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 
@@ -565,7 +595,16 @@ export default function TutorPanelV3() {
       ) : null}
 
       {mountedTabs.has("mascotas") ? (
-        <div hidden={tab !== "mascotas"}>{sectionCard(<MascotasSection tutor={tutor} />)}</div>
+        <div hidden={tab !== "mascotas"}>
+          {sectionCard(
+            <MascotasSection
+              tutor={tutor}
+              initialPerfilId={mascotaPerfilId}
+              onInitialPerfilConsumed={() => setMascotaPerfilId(null)}
+              listResetTick={tab === "mascotas" ? nestedResetTick : 0}
+            />,
+          )}
+        </div>
       ) : null}
 
       {mountedTabs.has("agenda") ? (

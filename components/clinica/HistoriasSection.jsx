@@ -13,9 +13,9 @@ import {
 import ClienteSearchField from "@/components/clinica/ClienteSearchField";
 import RegistrarClienteMascotaPanel from "@/components/clinica/RegistrarClienteMascotaPanel";
 import useClinicaCabeceraOptions from "@/components/clinica/useClinicaCabeceraOptions";
+import { IconEdit, IconUser } from "@/components/clinica/v3/icons";
 import { V3Badge, v3PrimaryBtn, v3SecondaryBtn } from "@/components/clinica/v3/ui";
 import { IconArrowLeft } from "@/components/shared/BackButton";
-import { IconPencil } from "@/components/shared/petProfileIcons";
 import MascotaRegistroFields, {
   emptyPetFormConCabecera,
   especieParaGuardar,
@@ -1711,7 +1711,7 @@ export function DetalleConsulta({
                     aria-label={porCompletar ? "Completar historia" : "Editar historia"}
                     title={porCompletar ? "Completar historia" : "Editar historia"}
                   >
-                    <IconPencil className="h-4 w-4" />
+                    <IconEdit className="h-4 w-4" />
                   </button>
                 ) : null}
               </div>
@@ -1720,7 +1720,7 @@ export function DetalleConsulta({
             <div className="mt-4 border-t border-stone-100 pt-3">
               <div className="flex flex-col gap-2.5 text-sm sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-6 sm:gap-y-2">
                 <div className="inline-flex min-w-0 items-center gap-2 text-slate-600">
-                  <HcIconTutor className="h-4 w-4 shrink-0 text-slate-400" />
+                  <IconUser className="h-4 w-4 shrink-0 text-slate-400" />
                   <span>
                     Tutor:{" "}
                     <span className="font-semibold text-slate-900">
@@ -2271,20 +2271,6 @@ function hcFormatEdadCompact(fechaNacimiento) {
   }
   if (months === 0) return `${years}a`;
   return `${years}a ${months}m`;
-}
-
-function HcIconTutor({ className = "h-4 w-4" }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden>
-      <circle cx="12" cy="8" r="3.5" stroke="currentColor" strokeWidth="1.8" />
-      <path
-        d="M5 19.5c1.6-3.2 4-4.8 7-4.8s5.4 1.6 7 4.8"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
 }
 
 function HcIconDni({ className = "h-4 w-4" }) {
