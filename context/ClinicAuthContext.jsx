@@ -130,8 +130,10 @@ export function ClinicAuthProvider({ children }) {
     if (sinLocal && !zonas.length) {
       throw new Error("Seleccioná al menos un departamento como zona de cobertura.");
     }
-    if (!sinLocal && !String(payload.ciudad || "").trim()) {
-      throw new Error("Seleccioná la ciudad / departamento.");
+    if (!sinLocal && !String(payload.ciudad || "").trim() && !String(payload.maps_url || "").trim()) {
+      throw new Error(
+        "Elegí una dirección de la lista, marcá el mapa o cargá coordenadas para completar la ubicación.",
+      );
     }
 
     const data = await crearClinicaConDirectorTecnico({
@@ -145,11 +147,12 @@ export function ClinicAuthProvider({ children }) {
         ciudad: sinLocal ? "" : payload.ciudad,
         provincia: payload.provincia,
         descripcion: payload.descripcion,
+        especialidades: payload.especialidades,
+        maps_url: payload.maps_url,
       },
       director: {
         nombre: payload.director_nombre,
         matricula,
-        especialidad: payload.director_especialidad,
         email: payload.director_email || emailNorm,
       },
     });

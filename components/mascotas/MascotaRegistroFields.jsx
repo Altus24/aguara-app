@@ -2,10 +2,18 @@
 
 import { useEffect, useState } from "react";
 
+import {
+  ESPECIE_AVE,
+  ESPECIES_MASCOTA,
+  composeEspecie,
+  especieDetalleFromValue,
+  especieSelectValue,
+  esEspecieAve,
+} from "@/lib/chapitas/especiesMascota";
 import { RAZA_OTRA, esRazaOtra, razasParaEspecie } from "@/lib/chapitas/razas";
 import { confirmGuardar } from "@/lib/confirmAction";
 
-export const ESPECIES_MASCOTA = ["Perro", "Gato"];
+export { ESPECIES_MASCOTA, ESPECIE_AVE, composeEspecie, especieSelectValue, esEspecieAve };
 export const SEXOS_MASCOTA = ["Macho", "Hembra"];
 export const TEMPERAMENTOS_MASCOTA = [
   "Agresivo",
@@ -17,11 +25,13 @@ export const TEMPERAMENTOS_MASCOTA = [
 
 export const EMPTY_PET_FORM = {
   nombre_mascota: "",
-  especie: "Perro",
+  especie: "Canino",
+  especie_detalle: "",
   raza: "",
   sexo: "Macho",
   castrado: "",
   temperamento: "",
+  color: "",
   fecha_nacimiento: "",
   peso: "",
   nro_chip: "",
@@ -76,8 +86,14 @@ export default function MascotaRegistroFields({
   }
 
   const nombre = form[nombreKey] ?? form.nombre_mascota ?? "";
-  const especieActual = form.especie || "Perro";
-  const razas = razasParaEspecie(especieActual);
+  const especieSelect = especieSelectValue(form.especie);
+  const especieEnCatalogo = ESPECIES_MASCOTA.includes(especieSelect);
+  const especieDetalle =
+    form.especie_detalle != null && String(form.especie_detalle).length
+      ? form.especie_detalle
+      : especieDetalleFromValue(form.especie);
+  const mostrarAveDetalle = esEspecieAve(especieSelect);
+  const razas = razasParaEspecie(especieSelect);
   const razaActual = form.raza || "";
   const razaFueraDeLista = Boolean(razaActual) && !razas.includes(razaActual);
   const razaSelectValue = esRazaOtra(razaActual)
@@ -215,10 +231,11 @@ export default function MascotaRegistroFields({
           </label>
           <select
             id={`${fotoInputId}-especie`}
-            value={especieActual}
+            value={especieEnCatalogo ? especieSelect : form.especie || especieSelect}
             onChange={(e) => {
               const next = e.target.value;
               set("especie", next);
+              if (next !== ESPECIE_AVE) set("especie_detalle", "");
               const nextRazas = razasParaEspecie(next);
               if (razaActual && !nextRazas.includes(razaActual)) {
                 set("raza", "");
@@ -231,7 +248,25 @@ export default function MascotaRegistroFields({
                 {especie}
               </option>
             ))}
+            {!especieEnCatalogo && form.especie ? (
+              <option value={form.especie}>{form.especie}</option>
+            ) : null}
           </select>
+          {mostrarAveDetalle ? (
+            <input
+              id={`${fotoInputId}-especie-detalle`}
+              className={`${fieldClass} mt-2`}
+              value={especieDetalle}
+              onChange={(e) => {
+                const detalle = e.target.value;
+                set("especie_detalle", detalle);
+                set("especie", composeEspecie(ESPECIE_AVE, detalle));
+              }}
+              placeholder="¿Qué ave? Ej.: loro, canario…"
+              required
+              aria-label="Especificar ave"
+            />
+          ) : null}
         </div>
         <div>
           <label htmlFor={`${fotoInputId}-raza`} className="mb-1 block text-sm font-medium text-gray-700">
@@ -300,24 +335,39 @@ export default function MascotaRegistroFields({
         </div>
       </div>
 
-      <div>
-        <label htmlFor={`${fotoInputId}-temperamento`} className="mb-1 block text-sm font-medium text-gray-700">
-          Temperamento *
-        </label>
-        <select
-          id={`${fotoInputId}-temperamento`}
-          value={form.temperamento || ""}
-          onChange={(e) => set("temperamento", e.target.value)}
-          required
-          className={fieldClass}
-        >
-          <option value="">Elegí una opción</option>
-          {TEMPERAMENTOS_MASCOTA.map((t) => (
-            <option key={t} value={t}>
-              {t}
-            </option>
-          ))}
-        </select>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div>
+          <label htmlFor={`${fotoInputId}-temperamento`} className="mb-1 block text-sm font-medium text-gray-700">
+            Temperamento *
+          </label>
+          <select
+            id={`${fotoInputId}-temperamento`}
+            value={form.temperamento || ""}
+            onChange={(e) => set("temperamento", e.target.value)}
+            required
+            className={fieldClass}
+          >
+            <option value="">Elegí una opción</option>
+            {TEMPERAMENTOS_MASCOTA.map((t) => (
+              <option key={t} value={t}>
+                {t}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label htmlFor={`${fotoInputId}-color`} className="mb-1 block text-sm font-medium text-gray-700">
+            Color
+          </label>
+          <input
+            id={`${fotoInputId}-color`}
+            type="text"
+            value={form.color || ""}
+            onChange={(e) => set("color", e.target.value)}
+            placeholder="Ej. negro, atigrado, blanco y marrón"
+            className={fieldClass}
+          />
+        </div>
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -590,5 +640,20 @@ export function validateMascotaRegistroForm(form, { nombreKey = "nombre_mascota"
   if (!nombre || !form.sexo || form.castrado === "" || !form.temperamento) {
     return "Completá los campos obligatorios de la mascota.";
   }
+  if (esEspecieAve(form.especie)) {
+    const detalle =
+      String(form.especie_detalle || "").trim() ||
+      especieDetalleFromValue(form.especie);
+    if (!detalle) return "Indicá qué ave es.";
+  }
   return "";
+}
+
+/** Valor de especie listo para persistir (compone Ave + detalle). */
+export function especieParaGuardar(form) {
+  const select = especieSelectValue(form?.especie);
+  const detalle =
+    String(form?.especie_detalle || "").trim() ||
+    especieDetalleFromValue(form?.especie);
+  return composeEspecie(select, detalle);
 }

@@ -55,7 +55,7 @@ export default function PermisosSection({ tutor }) {
     const clinicaLabel = permiso.clinicas?.nombre || "esta clínica";
     if (
       !(await confirmAccion(
-        `¿Quitar el permiso de ${clinicaLabel} para ver tu historial clínico completo? La historia que esa clínica cargó no se borra: solo deja de ver lo de otras clínicas y tus datos compartidos.`,
+        `¿Quitar el permiso de ${clinicaLabel}? Dejará de ver esa mascota en su gestión. La historia que esa clínica cargó no se borra.`,
       ))
     ) {
       return;
@@ -65,7 +65,9 @@ export default function PermisosSection({ tutor }) {
     setMessage("");
     try {
       await revocarCompartirHcTutor(tutor.id, permiso.id);
-      setMessage(`Permiso quitado a ${clinicaLabel}. Su historial propio se conserva.`);
+      setMessage(
+        `Permiso quitado a ${clinicaLabel}. Esa mascota ya no les aparece en gestión.`,
+      );
       await reload();
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo quitar el permiso.");

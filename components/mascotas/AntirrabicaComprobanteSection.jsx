@@ -1,0 +1,180 @@
+"use client";
+
+import { useRef, useState } from "react";
+
+import { IconEye, IconFile, IconPlus, IconTrash } from "@/components/clinica/v3/icons";
+import {
+  formatVacunaImagenUrls,
+  parseVacunaImagenUrls,
+  uploadVacunaImagenes,
+} from "@/lib/chapitas/vacunas";
+import { confirmEliminar, confirmGuardar } from "@/lib/confirmAction";
+
+/**
+ * Sección minimalista (mismo nivel que el carnet) para comprobantes de antirrábica.
+ */
+export default function AntirrabicaComprobanteSection({
+  imagenUrl = null,
+  busy = false,
+  disabled = false,
+  disabledHint = "",
+  onSaveUrls,
+}) {
+  const inputRef = useRef(null);
+  const [localBusy, setLocalBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+
+  const urls = parseVacunaImagenUrls(imagenUrl);
+  const trabajando = busy || localBusy;
+
+  async function persist(nextUrls) {
+    await onSaveUrls?.(formatVacunaImagenUrls(nextUrls));
+  }
+
+  async function handleFilesSelected(fileList) {
+    const files = Array.from(fileList || []).filter(Boolean);
+    if (!files.length) return;
+    if (disabled) {
+      setError(disabledHint || "Registrá primero la fecha de la antirrábica.");
+      if (inputRef.current) inputRef.current.value = "";
+      return;
+    }
+    const label =
+      files.length === 1
+        ? `la imagen “${files[0].name}” de antirrábica`
+        : `las ${files.length} imágenes de antirrábica`;
+    if (!(await confirmGuardar(label))) {
+      if (inputRef.current) inputRef.current.value = "";
+      return;
+    }
+    setLocalBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const subidas = await uploadVacunaImagenes(files, { scope: "antirrabica" });
+      await persist([...urls, ...subidas]);
+      setMessage(
+        files.length === 1
+          ? "Comprobante cargado."
+          : `${files.length} comprobantes cargados.`,
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo subir el comprobante.");
+    } finally {
+      setLocalBusy(false);
+      if (inputRef.current) inputRef.current.value = "";
+    }
+  }
+
+  return (
+    <div className="space-y-2 border-t border-stone-100 pt-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[#fff4eb] text-[#f37021]">
+            <IconFile className="h-3.5 w-3.5" />
+          </span>
+          <div className="min-w-0">
+            <p className="text-sm font-medium text-aguara-ink">Comprobante antirrábica</p>
+            <p className="text-[11px] text-stone-500">JPG, PNG o WebP</p>
+          </div>
+        </div>
+        <label
+          className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-aguara-orange/25 bg-[#fff4eb] px-2.5 text-[11px] font-medium text-aguara-orange hover:bg-[#ffe8d6] ${
+            trabajando || disabled ? "pointer-events-none opacity-60" : ""
+          }`}
+        >
+          <IconPlus className="h-3.5 w-3.5" />
+          {trabajando ? "Subiendo…" : "Subir"}
+          <input
+            ref={inputRef}
+            type="file"
+            multiple
+            accept="image/jpeg,image/png,image/webp"
+            className="hidden"
+            disabled={trabajando || disabled}
+            onChange={(e) => {
+              void handleFilesSelected(e.target.files);
+            }}
+          />
+        </label>
+      </div>
+
+      {disabled && disabledHint ? (
+        <p className="text-[11px] text-amber-800">{disabledHint}</p>
+      ) : null}
+
+      {urls.length ? (
+        <ul className="divide-y divide-stone-100 rounded-xl border border-stone-100 bg-white">
+          {urls.map((url, idx) => (
+            <li key={url} className="flex items-center gap-3 px-3 py-2">
+              <a
+                href={url}
+                target="_blank"
+                rel="noreferrer"
+                className="shrink-0 overflow-hidden rounded-md border border-stone-200 bg-stone-50"
+                title="Ver"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={url} alt="" className="h-10 w-10 object-cover" />
+              </a>
+              <p className="min-w-0 flex-1 truncate text-sm text-stone-800">
+                Imagen {idx + 1}
+              </p>
+              <div className="flex shrink-0 items-center gap-0.5">
+                <a
+                  href={url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-stone-500 transition hover:bg-[#fff4eb] hover:text-[#f37021]"
+                  title="Ver"
+                  aria-label={`Ver imagen ${idx + 1}`}
+                >
+                  <IconEye className="h-4 w-4" />
+                </a>
+                <button
+                  type="button"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-stone-500 transition hover:bg-red-50 hover:text-red-600"
+                  disabled={trabajando || disabled}
+                  title="Quitar"
+                  aria-label={`Quitar imagen ${idx + 1}`}
+                  onClick={async () => {
+                    if (!(await confirmEliminar(`la imagen ${idx + 1} de antirrábica`))) {
+                      return;
+                    }
+                    setLocalBusy(true);
+                    setError("");
+                    try {
+                      await persist(urls.filter((u) => u !== url));
+                      setMessage("Imagen eliminada.");
+                    } catch (err) {
+                      setError(
+                        err instanceof Error ? err.message : "No se pudo eliminar.",
+                      );
+                    } finally {
+                      setLocalBusy(false);
+                    }
+                  }}
+                >
+                  <IconTrash className="h-4 w-4" />
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="flex items-center gap-1.5 text-xs text-stone-400">
+          <IconFile className="h-3.5 w-3.5" />
+          Sin comprobante
+        </p>
+      )}
+
+      {error ? (
+        <p className="text-sm text-red-700" role="alert">
+          {error}
+        </p>
+      ) : null}
+      {message ? <p className="text-sm text-emerald-700">{message}</p> : null}
+    </div>
+  );
+}

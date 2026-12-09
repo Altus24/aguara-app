@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 
 import { FichaCliente } from "@/components/clinica/ClientesSection";
-import { FichaPaciente } from "@/components/clinica/PacientesSection";
+import { FichaPaciente, NuevoPacienteForm } from "@/components/clinica/PacientesSection";
 import { formatDate } from "@/components/clinica/ui";
 import { IconEdit, IconEye, IconPlus, IconPaw, IconUser } from "@/components/clinica/v3/icons";
 import {
@@ -18,8 +18,9 @@ import {
   v3PrimaryBtn,
   v3SecondaryBtn,
 } from "@/components/clinica/v3/ui";
+import ClinicReadOnlyBanner from "@/components/clinica/ClinicReadOnlyBanner";
 import { usePanelNestedView } from "@/components/shared/PanelNavContext";
-import { listarPacientes } from "@/lib/chapitas/clinicaOps";
+import { listarClientes, listarPacientes } from "@/lib/chapitas/clinicaOps";
 
 const actionIconBtn =
   "inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition hover:bg-[#fff4eb] hover:text-[#f37021] disabled:pointer-events-none disabled:opacity-40";
@@ -45,16 +46,18 @@ export default function MascotasSectionV3({
   clinicaId,
   clinicaNombre,
   onOpenPaciente,
-  onIrClientes,
   clienteFiltroId = null,
   clienteFiltroNombre = "",
   onClearClienteFiltro,
   initialPacienteId = null,
   onInitialPacienteConsumed,
+  readOnly = false,
+  isActive = true,
 }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [pacientes, setPacientes] = useState([]);
+  const [clientes, setClientes] = useState([]);
   const [busqueda, setBusqueda] = useState("");
   const [especieFiltro, setEspecieFiltro] = useState("todas");
   const [modalNueva, setModalNueva] = useState(false);
@@ -66,12 +69,25 @@ export default function MascotasSectionV3({
     if (!silent) setLoading(true);
     setError("");
     try {
-      const rows = await listarPacientes(clinicaId);
+      const [rows, clients] = await Promise.all([
+        listarPacientes(clinicaId),
+        listarClientes(clinicaId).catch(() => []),
+      ]);
       setPacientes(rows ?? []);
+      setClientes(clients ?? []);
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudieron cargar las mascotas.");
     } finally {
       if (!silent) setLoading(false);
+    }
+  }
+
+  async function openModalNueva() {
+    setModalNueva(true);
+    try {
+      setClientes((await listarClientes(clinicaId)) ?? []);
+    } catch {
+      /* el formulario muestra vacío y permite alta de tutor nuevo */
     }
   }
 
@@ -91,8 +107,14 @@ export default function MascotasSectionV3({
       setLoading(true);
       setError("");
       try {
-        const rows = await listarPacientes(clinicaId);
-        if (!cancelled) setPacientes(rows ?? []);
+        const [rows, clients] = await Promise.all([
+          listarPacientes(clinicaId),
+          listarClientes(clinicaId).catch(() => []),
+        ]);
+        if (!cancelled) {
+          setPacientes(rows ?? []);
+          setClientes(clients ?? []);
+        }
       } catch (err) {
         if (!cancelled) {
           setError(err instanceof Error ? err.message : "No se pudieron cargar las mascotas.");
@@ -178,7 +200,7 @@ export default function MascotasSectionV3({
   }
 
   usePanelNestedView(
-    Boolean(pacienteFocusId || clienteFocusId || clienteFiltroId),
+    isActive && Boolean(pacienteFocusId || clienteFocusId || clienteFiltroId),
     resetToList,
   );
 
@@ -188,6 +210,7 @@ export default function MascotasSectionV3({
         clinicaId={clinicaId}
         pacienteId={pacienteFocusId}
         initialEditing={pacienteInitialEditing}
+        panelActive={isActive}
         onBack={() => {
           setPacienteFocusId(null);
           setPacienteInitialEditing(false);
@@ -213,14 +236,17 @@ export default function MascotasSectionV3({
 
   return (
     <div className="space-y-6">
+      <ClinicReadOnlyBanner show={readOnly} />
       <V3PageHeader
         title="Gestión de Mascotas"
         subtitle="Administra el registro de todas las mascotas."
         action={
-          <button type="button" className={v3PrimaryBtn} onClick={() => setModalNueva(true)}>
-            <IconPlus />
-            Nueva Mascota
-          </button>
+          readOnly ? null : (
+            <button type="button" className={v3PrimaryBtn} onClick={() => void openModalNueva()}>
+              <IconPlus />
+              Nueva Mascota
+            </button>
+          )
         }
       />
 
@@ -406,7 +432,8 @@ export default function MascotasSectionV3({
 
       <V3Modal
         open={modalNueva}
-        title="Registrar Nueva Mascota"
+        size="xl"
+        title="Registrar nueva mascota"
         onClose={() => setModalNueva(false)}
         footer={
           <button type="button" className={v3SecondaryBtn} onClick={() => setModalNueva(false)}>
@@ -414,33 +441,18 @@ export default function MascotasSectionV3({
           </button>
         }
       >
-        <p className="text-slate-600">
-          Para dar de alta una mascota con su tutor, datos de contacto y vínculo completo, usá la
-          sección{" "}
-          <strong className="font-semibold text-slate-800">Clientes</strong> del panel de la clínica
-          (flujo completo de registro).
-        </p>
-        <p className="mt-3 text-slate-600">
-          Desde aquí solo consultás el listado de mascotas ya activas; no se crea un paciente sin
-          cliente asociado.
-        </p>
-        {typeof onIrClientes === "function" ? (
-          <button
-            type="button"
-            className="mt-4 text-sm font-medium text-[#f37021] hover:underline"
-            onClick={() => {
-              setModalNueva(false);
-              onIrClientes();
-            }}
-          >
-            Ir a Clientes →
-          </button>
-        ) : (
-          <p className="mt-4 text-xs text-slate-500">
-            Abrí la pestaña <span className="font-medium text-slate-700">Clientes</span> en el menú
-            lateral del panel.
-          </p>
-        )}
+        <NuevoPacienteForm
+          clinicaId={clinicaId}
+          clientes={clientes}
+          submitLabel="Guardar mascota"
+          onClientCreated={async () => {
+            setClientes((await listarClientes(clinicaId)) ?? []);
+          }}
+          onCreated={async () => {
+            setModalNueva(false);
+            await reloadPacientes({ silent: true });
+          }}
+        />
       </V3Modal>
     </div>
   );

@@ -269,6 +269,7 @@ export default function AgendaSection({
   onConsultaCreada,
   onOpenPaciente,
   compactHeader = false,
+  readOnly = false,
 }) {
   const [weekStart, setWeekStart] = useState(() => startOfWeekMonday());
   const [vetId, setVetId] = useState("");
@@ -1149,20 +1150,22 @@ export default function AgendaSection({
               <IconFilter className="h-4 w-4" />
             </button>
 
-            <button
-              type="button"
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#f37021] text-white shadow-sm transition hover:bg-[#d85a12] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f37021]"
-              aria-label="Nuevo turno"
-              title="Nuevo turno"
-              onClick={() => {
-                setShowFiltros(false);
-                setEditing(null);
-                setDefaultDay(new Date());
-                setShowForm(true);
-              }}
-            >
-              <IconPlus className="h-5 w-5" />
-            </button>
+            {readOnly ? null : (
+              <button
+                type="button"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#f37021] text-white shadow-sm transition hover:bg-[#d85a12] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f37021]"
+                aria-label="Nuevo turno"
+                title="Nuevo turno"
+                onClick={() => {
+                  setShowFiltros(false);
+                  setEditing(null);
+                  setDefaultDay(new Date());
+                  setShowForm(true);
+                }}
+              >
+                <IconPlus className="h-5 w-5" />
+              </button>
+            )}
           </div>
 
           {showFiltros ? (

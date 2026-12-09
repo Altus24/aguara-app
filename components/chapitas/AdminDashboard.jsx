@@ -40,7 +40,13 @@ import {
   resolveTiradaEstilo,
   setTiradaConfig,
 } from '@/lib/chapitas/tiradaConfig';
-import { confirmAccion, confirmEliminar, confirmGuardar } from '@/lib/confirmAction';
+import {
+  confirmAccion,
+  confirmAprobarClinica,
+  confirmEliminar,
+  confirmGuardar,
+  confirmRechazarClinica,
+} from '@/lib/confirmAction';
 import { useAuth } from '@/context/AuthContext';
 import {
   actualizarClinica,
@@ -59,6 +65,7 @@ import {
   provinciasDisponibles,
 } from '@/lib/chapitas/ubicacionesAr';
 import AdminClinicaDetalleModal from './AdminClinicaDetalleModal';
+import AdminClinicaPagosSection from './AdminClinicaPagosSection';
 import AdminEcommerceSection from './AdminEcommerceSection';
 import AdminEditMascotaModal from './AdminEditMascotaModal';
 import QrEstiloSection from './QrEstiloSection';
@@ -118,78 +125,155 @@ export default function AdminDashboard() {
 
   const loadData = useCallback(async () => {
     setLoading(true);
-    const [mascotasRes, chapitasRes, inventarioRes, clinicasRes, tutoresRes] = await Promise.all([
-      supabase.from('mascotas').select('*').order('creado_en', { ascending: false }),
-      supabase.from('chapitas').select('id'),
-      supabase
-        .from('chapita_inventario')
-        .select('tirada_actual, max_id_numerico')
-        .eq('id', 1)
-        .maybeSingle(),
-      supabase
-        .from('clinicas')
-        .select(
-          'id, nombre, email, telefono, direccion, ciudad, provincia, descripcion, maps_url, logo_url, permite_citas_tutor, creado_en, estado_registro, solicitado_en, aprobado_en, director_tecnico_id, sin_local_comercial, zonas_cobertura',
-        )
-        .order('creado_en', { ascending: false }),
-      supabase
-        .from('tutores')
-        .select('id, nombre_completo, email, telefono, telefono_secundario, creado_en')
-        .order('creado_en', { ascending: false }),
-    ]);
+    setMessage('');
+    try {
+      // Sin qr_svg: algunos registros tienen SVG enormes y select('*') cuelga la carga.
+      const MASCOTA_ADMIN_SELECT = [
+        'id',
+        'nombre_mascota',
+        'especie',
+        'raza',
+        'nombre_dueno',
+        'telefono_contacto',
+        'observaciones_medicas',
+        'creado_en',
+        'email_tutor',
+        'telefono_secundario',
+        'foto_url',
+        'sexo',
+        'castrado',
+        'nro_chip',
+        'enfermedad',
+        'medicacion',
+        'datos_adicionales',
+        'tutor_id',
+        'fecha_nacimiento',
+        'peso',
+        'temperamento',
+        'clinica_cabecera_id',
+        'clinica_ref_nombre',
+        'clinica_ref_direccion',
+        'clinica_ref_telefono',
+        'perdida',
+        'perdida_desde',
+        'fallecido',
+        'fallecido_desde',
+        'nro_sistema',
+      ].join(', ');
 
-    if (mascotasRes.error || chapitasRes.error) {
-      setMessage('Error al cargar datos.');
-    } else {
-      const mascotasData = mascotasRes.data || [];
-      const activatedIds = new Set(mascotasData.map((m) => m.id));
-      const orphanWebIds = (chapitasRes.data || [])
-        .filter((c) => isOrphanWebChapita(c.id) && !activatedIds.has(c.id))
-        .map((c) => c.id);
+      const [mascotasRes, chapitasRes, inventarioRes, clinicasRes, tutoresRes] =
+        await Promise.all([
+          supabase
+            .from('mascotas')
+            .select(MASCOTA_ADMIN_SELECT)
+            .order('creado_en', { ascending: false }),
+          supabase.from('chapitas').select('id'),
+          supabase
+            .from('chapita_inventario')
+            .select('tirada_actual, max_id_numerico')
+            .eq('id', 1)
+            .maybeSingle(),
+          supabase
+            .from('clinicas')
+            .select(
+              'id, nombre, email, telefono, direccion, ciudad, provincia, descripcion, maps_url, logo_url, permite_citas_tutor, creado_en, estado_registro, solicitado_en, aprobado_en, director_tecnico_id, sin_local_comercial, zonas_cobertura, acceso_hasta',
+            )
+            .order('creado_en', { ascending: false }),
+          supabase
+            .from('tutores')
+            .select('id, nombre_completo, email, telefono, telefono_secundario, creado_en')
+            .order('creado_en', { ascending: false }),
+        ]);
 
-      if (orphanWebIds.length > 0) {
-        await supabase.from('chapitas').delete().in('id', orphanWebIds);
-      }
-
-      setMascotas(mascotasData);
-      if (inventarioRes.data && inventarioRes.data.tirada_actual != null) {
-        setTiradaActual(Number(inventarioRes.data.tirada_actual) || 0);
-      } else if (inventarioRes.data?.max_id_numerico) {
-        setTiradaActual(
-          Math.max(0, Math.floor(inventarioRes.data.max_id_numerico / CHAPITAS_PER_TIRADA))
+      if (mascotasRes.error || chapitasRes.error) {
+        setMessage(
+          mascotasRes.error?.message ||
+            chapitasRes.error?.message ||
+            'Error al cargar datos.',
         );
       } else {
-        setTiradaActual(0);
-      }
-      setMessage('');
-    }
+        const mascotasData = mascotasRes.data || [];
+        const activatedIds = new Set(mascotasData.map((m) => m.id));
+        const orphanWebIds = (chapitasRes.data || [])
+          .filter((c) => isOrphanWebChapita(c.id) && !activatedIds.has(c.id))
+          .map((c) => c.id);
 
-    if (clinicasRes.error) {
-      if (/estado_registro|director_tecnico|schema cache|does not exist/i.test(clinicasRes.error.message || '')) {
-        const legacyClinicas = await supabase
-          .from('clinicas')
-          .select('id, nombre, email, telefono, direccion, ciudad, provincia, creado_en')
-          .order('creado_en', { ascending: false });
-        setClinicas(
-          (legacyClinicas.data || []).map((c) => ({
-            ...c,
-            estado_registro: 'aprobada',
-          })),
-        );
+        if (orphanWebIds.length > 0) {
+          await supabase.from('chapitas').delete().in('id', orphanWebIds);
+        }
+
+        setMascotas(mascotasData);
+        if (inventarioRes.data && inventarioRes.data.tirada_actual != null) {
+          setTiradaActual(Number(inventarioRes.data.tirada_actual) || 0);
+        } else if (inventarioRes.data?.max_id_numerico) {
+          setTiradaActual(
+            Math.max(0, Math.floor(inventarioRes.data.max_id_numerico / CHAPITAS_PER_TIRADA)),
+          );
+        } else {
+          setTiradaActual(0);
+        }
+      }
+
+      if (clinicasRes.error) {
+        if (/acceso_hasta|schema cache|does not exist/i.test(clinicasRes.error.message || '')) {
+          const sinAcceso = await supabase
+            .from('clinicas')
+            .select(
+              'id, nombre, email, telefono, direccion, ciudad, provincia, descripcion, maps_url, logo_url, permite_citas_tutor, creado_en, estado_registro, solicitado_en, aprobado_en, director_tecnico_id, sin_local_comercial, zonas_cobertura',
+            )
+            .order('creado_en', { ascending: false });
+          if (!sinAcceso.error) {
+            setClinicas(sinAcceso.data || []);
+          } else if (
+            /estado_registro|director_tecnico|schema cache|does not exist/i.test(
+              sinAcceso.error.message || '',
+            )
+          ) {
+            const legacyClinicas = await supabase
+              .from('clinicas')
+              .select('id, nombre, email, telefono, direccion, ciudad, provincia, creado_en')
+              .order('creado_en', { ascending: false });
+            setClinicas(
+              (legacyClinicas.data || []).map((c) => ({
+                ...c,
+                estado_registro: 'aprobada',
+              })),
+            );
+          } else {
+            setClinicas([]);
+          }
+        } else if (
+          /estado_registro|director_tecnico|schema cache|does not exist/i.test(
+            clinicasRes.error.message || '',
+          )
+        ) {
+          const legacyClinicas = await supabase
+            .from('clinicas')
+            .select('id, nombre, email, telefono, direccion, ciudad, provincia, creado_en')
+            .order('creado_en', { ascending: false });
+          setClinicas(
+            (legacyClinicas.data || []).map((c) => ({
+              ...c,
+              estado_registro: 'aprobada',
+            })),
+          );
+        } else {
+          setClinicas([]);
+        }
       } else {
-        setClinicas([]);
+        setClinicas(clinicasRes.data || []);
       }
-    } else {
-      setClinicas(clinicasRes.data || []);
-    }
 
-    if (tutoresRes.error) {
-      setTutores([]);
-    } else {
-      setTutores(tutoresRes.data || []);
+      if (tutoresRes.error) {
+        setTutores([]);
+      } else {
+        setTutores(tutoresRes.data || []);
+      }
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : 'Error al cargar datos.');
+    } finally {
+      setLoading(false);
     }
-
-    setLoading(false);
   }, []);
 
   const handleMascotaSaved = (updatedMascota) => {
@@ -298,6 +382,7 @@ export default function AdminDashboard() {
     { id: 'qr', label: 'Personalizar QR' },
     { id: 'compra', label: 'Compra online' },
     { id: 'clinicas', label: `Clínicas (${clinicas.length})` },
+    { id: 'pagos', label: 'Pagos clínicas' },
     { id: 'tutores', label: `Tutores (${tutores.length})` },
   ];
 
@@ -363,7 +448,7 @@ export default function AdminDashboard() {
   }
 
   async function handleAprobarClinica(clinica) {
-    if (!(await confirmGuardar(`la aprobación de “${clinica.nombre}”`))) return;
+    if (!(await confirmAprobarClinica(clinica.nombre))) return;
     setMessage('');
     setSuccessMessage('');
     try {
@@ -378,9 +463,7 @@ export default function AdminDashboard() {
   }
 
   async function handleRechazarClinica(clinica) {
-    if (!(await confirmEliminar(`la solicitud de “${clinica.nombre}” (rechazar alta)`))) {
-      return;
-    }
+    if (!(await confirmRechazarClinica(clinica.nombre))) return;
     setMessage('');
     setSuccessMessage('');
     try {
@@ -727,6 +810,18 @@ export default function AdminDashboard() {
 
           {tab === 'compra' ? <AdminEcommerceSection /> : null}
 
+          {tab === 'pagos' ? (
+            <AdminClinicaPagosSection
+              clinicas={clinicas}
+              onClinicaUpdated={(updated) => {
+                if (!updated?.id) return;
+                setClinicas((prev) =>
+                  prev.map((c) => (c.id === updated.id ? { ...c, ...updated } : c)),
+                );
+              }}
+            />
+          ) : null}
+
           {tab === 'clinicas' ? (
             <div className="mb-10 space-y-4">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -970,7 +1065,7 @@ export default function AdminDashboard() {
                               <button
                                 type="button"
                                 onClick={() => handleRechazarClinica(c)}
-                                className="text-amber-700 underline"
+                                className="text-red-700 underline"
                               >
                                 Rechazar
                               </button>

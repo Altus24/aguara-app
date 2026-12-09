@@ -2,10 +2,17 @@
 
 import { useEffect, useState } from 'react';
 import { confirmGuardar } from '@/lib/confirmAction';
+import {
+  ESPECIE_AVE,
+  ESPECIES_MASCOTA,
+  composeEspecie,
+  esEspecieAve,
+  especieDetalleFromValue,
+  especieSelectValue,
+} from '@/lib/chapitas/especiesMascota';
 import { RAZA_OTRA, esRazaOtra, razasParaEspecie } from '@/lib/chapitas/razas';
 import { supabase } from '@/lib/chapitas/supabaseClient';
 
-const ESPECIES = ['Perro', 'Gato'];
 const SEXOS = ['Macho', 'Hembra'];
 const TEMPERAMENTOS = ['Agresivo', 'Asustadizo', 'Nervioso', 'Tranquilo', 'Amigable'];
 
@@ -15,7 +22,8 @@ const fieldClass =
 function AdminEditMascotaModal({ mascota, onClose, onSaved }) {
   const [form, setForm] = useState({
     nombre_mascota: '',
-    especie: 'Perro',
+    especie: 'Canino',
+    especie_detalle: '',
     raza: '',
     sexo: 'Macho',
     castrado: 'no',
@@ -37,7 +45,8 @@ function AdminEditMascotaModal({ mascota, onClose, onSaved }) {
     if (!mascota) return;
     setForm({
       nombre_mascota: mascota.nombre_mascota || '',
-      especie: mascota.especie === 'Gato' ? 'Gato' : 'Perro',
+      especie: especieSelectValue(mascota.especie || 'Canino'),
+      especie_detalle: especieDetalleFromValue(mascota.especie),
       raza: mascota.raza || '',
       sexo: mascota.sexo === 'Hembra' ? 'Hembra' : 'Macho',
       castrado:
@@ -64,7 +73,19 @@ function AdminEditMascotaModal({ mascota, onClose, onSaved }) {
       if (name === 'especie') {
         const nextRazas = razasParaEspecie(value);
         const keepRaza = prev.raza && nextRazas.includes(prev.raza) ? prev.raza : '';
-        return { ...prev, especie: value, raza: keepRaza };
+        return {
+          ...prev,
+          especie: value,
+          especie_detalle: value === ESPECIE_AVE ? prev.especie_detalle : '',
+          raza: keepRaza,
+        };
+      }
+      if (name === 'especie_detalle') {
+        return {
+          ...prev,
+          especie_detalle: value,
+          especie: composeEspecie(ESPECIE_AVE, value),
+        };
       }
       return { ...prev, [name]: value };
     });
@@ -107,7 +128,10 @@ function AdminEditMascotaModal({ mascota, onClose, onSaved }) {
       .from('mascotas')
       .update({
         nombre_mascota: form.nombre_mascota.trim(),
-        especie: form.especie,
+        especie: composeEspecie(
+          especieSelectValue(form.especie),
+          form.especie_detalle || especieDetalleFromValue(form.especie),
+        ),
         raza: form.raza.trim() || null,
         sexo: form.sexo,
         castrado:
@@ -264,16 +288,27 @@ function AdminEditMascotaModal({ mascota, onClose, onSaved }) {
                 <select
                   id="edit_especie"
                   name="especie"
-                  value={form.especie}
+                  value={especieSelectValue(form.especie)}
                   onChange={handleChange}
                   className={fieldClass}
                 >
-                  {ESPECIES.map((especie) => (
+                  {ESPECIES_MASCOTA.map((especie) => (
                     <option key={especie} value={especie}>
                       {especie}
                     </option>
                   ))}
                 </select>
+                {esEspecieAve(form.especie) ? (
+                  <input
+                    id="edit_especie_detalle"
+                    name="especie_detalle"
+                    className={`${fieldClass} mt-2`}
+                    value={form.especie_detalle || ''}
+                    onChange={handleChange}
+                    placeholder="¿Qué ave? Ej.: loro, canario…"
+                    required
+                  />
+                ) : null}
               </div>
               <div>
                 <label htmlFor="edit_raza" className="block text-sm font-medium text-gray-700 mb-1">

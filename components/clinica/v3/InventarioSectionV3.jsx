@@ -147,7 +147,7 @@ function formFromProducto(p, { modo = "existente" } = {}) {
   };
 }
 
-export default function InventarioSectionV3({ clinicaId }) {
+export default function InventarioSectionV3({ clinicaId, readOnly = false }) {
   const { clinica } = useClinicAuth();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -418,10 +418,12 @@ export default function InventarioSectionV3({ clinicaId }) {
               <IconDownload />
               Descargar
             </button>
-            <button type="button" className={v3PrimaryBtn} onClick={openModal}>
-              <IconPlus />
-              Nuevo ítem
-            </button>
+            {readOnly ? null : (
+              <button type="button" className={v3PrimaryBtn} onClick={openModal}>
+                <IconPlus />
+                Nuevo ítem
+              </button>
+            )}
           </div>
         }
       />

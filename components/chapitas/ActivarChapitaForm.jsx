@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import MascotaRegistroFields, {
   EMPTY_PET_FORM,
+  especieParaGuardar,
   validateMascotaRegistroForm,
 } from '@/components/mascotas/MascotaRegistroFields';
 import { confirmGuardar } from '@/lib/confirmAction';
@@ -258,7 +259,7 @@ function ActivarChapitaForm({ chapitaId, onActivated }) {
         id: insertId,
         tutor_id: tutor.id,
         nombre_mascota: petForm.nombre_mascota.trim(),
-        especie: petForm.especie,
+        especie: especieParaGuardar(petForm),
         raza: petForm.raza.trim() || null,
         sexo: petForm.sexo,
         castrado:

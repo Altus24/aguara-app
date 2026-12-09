@@ -265,26 +265,35 @@ const RecetaDocumento = forwardRef(function RecetaDocumento(
             >
               Rp/
             </p>
-            <div className="min-w-0 flex-1 space-y-5 pt-1">
+            <div className="min-w-0 flex-1 pt-1">
               {medParts.length ? (
-                medParts.map((item, i) => (
-                  <div key={`${i}-${item.titulo.slice(0, 24)}`}>
-                    <p
-                      className="font-bold leading-snug text-stone-900"
-                      style={{ fontSize: fs(16) }}
-                    >
-                      {item.titulo}
-                    </p>
-                    {item.detalle ? (
-                      <p
-                        className="mt-1 leading-relaxed text-stone-700"
-                        style={{ fontSize: fs(14) }}
+                <ul
+                  className="m-0 flex w-full list-none flex-col gap-3 p-0 font-normal text-stone-900"
+                  style={{ fontSize: fs(15) }}
+                >
+                  {medParts.map((item, i) => {
+                    const titulo = /[.!?…]$/.test(item.titulo)
+                      ? item.titulo
+                      : `${item.titulo}.`;
+                    const detalle = item.detalle
+                      ? /[.!?…]$/.test(item.detalle)
+                        ? item.detalle
+                        : `${item.detalle}.`
+                      : "";
+                    const linea = detalle ? `${titulo} ${detalle}` : titulo;
+                    return (
+                      <li
+                        key={`${i}-${item.titulo.slice(0, 24)}`}
+                        className="grid w-full grid-cols-[1.25em_minmax(0,1fr)] items-start gap-x-2 leading-snug"
                       >
-                        {item.detalle}
-                      </p>
-                    ) : null}
-                  </div>
-                ))
+                        <span className="text-center" aria-hidden>
+                          •
+                        </span>
+                        <span className="min-w-0">{linea}</span>
+                      </li>
+                    );
+                  })}
+                </ul>
               ) : (
                 <p className="text-stone-500" style={{ fontSize: fs(14) }}>
                   Sin medicación indicada.

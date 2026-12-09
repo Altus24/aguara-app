@@ -84,12 +84,8 @@ export function ConsultaHistorialRow({
 
   return (
     <li className="py-1">
-      <div className="flex items-start gap-2 rounded-xl px-1 py-3 transition hover:bg-[#FFF1E8]/70 sm:px-2">
-        <button
-          type="button"
-          onClick={() => onOpen?.(consulta)}
-          className="min-w-0 flex-1 text-left text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F26419]"
-        >
+      <div className="flex items-start gap-2 rounded-xl px-1 py-3 transition hover:bg-slate-50 sm:px-2">
+        <div className="min-w-0 flex-1 text-sm">
           <p className="font-medium text-aguara-ink">
             {titlePrefix}
             {formatDateTime(consulta.fecha)}
@@ -101,7 +97,7 @@ export function ConsultaHistorialRow({
           {showTratamiento && consulta.tratamiento ? (
             <p className="text-stone-600">Tratamiento: {consulta.tratamiento}</p>
           ) : null}
-        </button>
+        </div>
         <div className="flex shrink-0 items-center gap-0.5 pt-0.5 sm:gap-1">
           {recetasArchivo.map((archivo, idx) => (
             <a
@@ -110,7 +106,7 @@ export function ConsultaHistorialRow({
               target="_blank"
               rel="noreferrer"
               download={archivo.nombre || "receta.jpg"}
-              className="grid size-8 place-items-center rounded-full bg-[#FFF1E8] text-xs font-bold text-[#F26419] hover:bg-[#ffe4d1]"
+              className="grid size-8 place-items-center rounded-lg text-xs font-semibold text-slate-500 transition hover:bg-[#FFF1E8] hover:text-[#F26419]"
               aria-label={
                 recetasArchivo.length > 1
                   ? `Ver o descargar receta ${idx + 1}`
@@ -131,7 +127,7 @@ export function ConsultaHistorialRow({
               target="_blank"
               rel="noreferrer"
               download={archivo.nombre || "pedido-estudio.jpg"}
-              className="grid size-8 place-items-center rounded-full bg-[#FFF1E8] text-xs font-bold text-[#F26419] hover:bg-[#ffe4d1]"
+              className="grid size-8 place-items-center rounded-lg text-xs font-semibold text-slate-500 transition hover:bg-[#FFF1E8] hover:text-[#F26419]"
               aria-label={
                 estudiosArchivo.length > 1
                   ? `Ver o descargar pedido de estudio ${idx + 1}`
@@ -155,7 +151,7 @@ export function ConsultaHistorialRow({
                 e.stopPropagation();
                 onDownload(consulta);
               }}
-              className="grid size-8 place-items-center rounded-full text-[#F26419] hover:bg-[#FFF1E8]"
+              className="grid size-8 place-items-center rounded-lg text-slate-500 transition hover:bg-[#FFF1E8] hover:text-[#F26419]"
               aria-label="Descargar consulta"
               title="Descargar consulta"
             >
@@ -165,7 +161,7 @@ export function ConsultaHistorialRow({
           <button
             type="button"
             onClick={() => onOpen?.(consulta)}
-            className="grid size-8 place-items-center rounded-full text-[#F26419] hover:bg-[#FFF1E8]"
+            className="grid size-8 place-items-center rounded-lg text-slate-500 transition hover:bg-[#FFF1E8] hover:text-[#F26419]"
             aria-label="Ver historia clínica"
             title="Ver historia clínica"
           >
@@ -347,7 +343,7 @@ export function ConsultaHcLecturaModal({
               key={`pedido-hc-${idx}`}
               label={arr.length > 1 ? `Pedido de estudio ${idx + 1}` : "Pedido de estudio"}
               value={`${pedido.texto}${
-                pedido.incluir_diagnostico ? " · (incluye diagnóstico)" : ""
+                pedido.incluir_diagnostico ? " " : ""
               }`}
             />
           ))}

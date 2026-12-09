@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import useClinicaCabeceraOptions from "@/components/clinica/useClinicaCabeceraOptions";
 import {
@@ -10,16 +10,22 @@ import {
 } from "@/components/clinica/ui";
 import MascotaRegistroFields, {
   EMPTY_PET_FORM,
+  especieParaGuardar,
   validateMascotaRegistroForm,
 } from "@/components/mascotas/MascotaRegistroFields";
 import {
   asociarMascotaExistenteACliente,
+  buscarClienteCoincidentePorContacto,
   buscarMascotaPorIdentificador,
   crearCliente,
   crearPaciente,
   listarPacientes,
 } from "@/lib/chapitas/clinicaOps";
-import { confirmGuardar } from "@/lib/confirmAction";
+import {
+  MASCOTA_MAX_PHOTO_BYTES,
+  MASCOTA_PHOTO_TYPES,
+} from "@/lib/chapitas/mascotasTutor";
+import { confirmAccion, confirmGuardar } from "@/lib/confirmAction";
 
 const emptyOwner = {
   nombre_completo: "",
@@ -51,8 +57,44 @@ export default function RegistrarClienteMascotaPanel({
   const [buscando, setBuscando] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [foto, setFoto] = useState(null);
+  const [preview, setPreview] = useState(null);
+  const previewRef = useRef(null);
 
   const clinicasCabecera = useClinicaCabeceraOptions(clinicaId);
+
+  useEffect(() => {
+    return () => {
+      if (previewRef.current) URL.revokeObjectURL(previewRef.current);
+    };
+  }, []);
+
+  function handlePhoto(event) {
+    const file = event.target.files?.[0] ?? null;
+    if (!file) {
+      if (previewRef.current) URL.revokeObjectURL(previewRef.current);
+      previewRef.current = null;
+      setFoto(null);
+      setPreview(null);
+      return;
+    }
+    if (!MASCOTA_PHOTO_TYPES.has(file.type)) {
+      setError("La foto tiene que ser JPG, PNG o WebP.");
+      event.target.value = "";
+      return;
+    }
+    if (file.size > MASCOTA_MAX_PHOTO_BYTES) {
+      setError("La foto no puede superar 4 MB.");
+      event.target.value = "";
+      return;
+    }
+    setError("");
+    if (previewRef.current) URL.revokeObjectURL(previewRef.current);
+    const url = URL.createObjectURL(file);
+    previewRef.current = url;
+    setFoto(file);
+    setPreview(url);
+  }
 
   useEffect(() => {
     if (mascotaModo !== "asociar") return;
@@ -130,6 +172,30 @@ export default function RegistrarClienteMascotaPanel({
       return;
     }
 
+    const coincidencia = await buscarClienteCoincidentePorContacto(clinicaId, {
+      email,
+      telefono,
+    });
+    if (coincidencia?.cliente) {
+      const motivos = [];
+      if (coincidencia.coincideEmail) motivos.push("email");
+      if (coincidencia.coincideTelefono) motivos.push("teléfono");
+      const existente = coincidencia.cliente;
+      const detalle = [
+        `Ya existe otro cliente con el mismo ${motivos.join(" y ")}.`,
+        "",
+        `Cliente encontrado: ${existente.nombre_completo || "Sin nombre"}`,
+        existente.email ? `Email: ${existente.email}` : null,
+        existente.telefono ? `Teléfono: ${existente.telefono}` : null,
+        "",
+        "Si es la misma persona, cancelá este alta y usá el cliente existente.",
+        "¿Querés continuar igual creando un cliente nuevo?",
+      ]
+        .filter(Boolean)
+        .join("\n");
+      if (!(await confirmAccion(detalle))) return;
+    }
+
     const confirmMsg =
       mascotaModo === "crear"
         ? `el cliente “${nombre}” y la mascota “${petForm.nombre_mascota.trim()}”`
@@ -152,11 +218,12 @@ export default function RegistrarClienteMascotaPanel({
         paciente = await crearPaciente(clinicaId, {
           cliente_id: cliente.id,
           nombre: petForm.nombre_mascota,
-          especie: petForm.especie,
+          especie: especieParaGuardar(petForm),
           raza: petForm.raza,
           sexo: petForm.sexo,
           castrado: petForm.castrado,
           temperamento: petForm.temperamento,
+          color: petForm.color,
           fecha_nacimiento: petForm.fecha_nacimiento,
           peso: petForm.peso,
           nro_chip: petForm.nro_chip,
@@ -167,6 +234,7 @@ export default function RegistrarClienteMascotaPanel({
           clinica_ref_nombre: petForm.clinica_ref_nombre,
           clinica_ref_direccion: petForm.clinica_ref_direccion,
           clinica_ref_telefono: petForm.clinica_ref_telefono,
+          foto,
         });
       } else {
         paciente = await asociarMascotaExistenteACliente(clinicaId, cliente.id, {
@@ -297,6 +365,8 @@ export default function RegistrarClienteMascotaPanel({
             fotoInputId={fotoInputId}
             showTitle={false}
             clinicas={clinicasCabecera}
+            preview={preview}
+            onPhoto={handlePhoto}
           />
         ) : (
           <div className="space-y-3 rounded-xl border border-stone-200 bg-white/70 p-3">

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import CitaForm from "@/components/clinica/CitaForm";
+import ClienteSearchField from "@/components/clinica/ClienteSearchField";
 import { ConsultaForm, DetalleConsulta } from "@/components/clinica/HistoriasSection";
 import useClinicaCabeceraOptions from "@/components/clinica/useClinicaCabeceraOptions";
 import {
@@ -10,27 +11,43 @@ import {
   Field,
   fieldClass,
   formatDate,
-  formatDateTime,
   primaryBtnClass,
   secondaryBtnClass,
 } from "@/components/clinica/ui";
-import { IconCalendar, IconFilePlus, IconPhone } from "@/components/clinica/v3/icons";
+import {
+  IconCalendar,
+  IconCheck,
+  IconFilePlus,
+  IconPhone,
+  IconTrash,
+  IconX,
+} from "@/components/clinica/v3/icons";
 import { V3Modal } from "@/components/clinica/v3/ui";
 import { ConsultaHistorialTable } from "@/components/hc/ConsultaHistorialTable";
 import { usePanelNestedView } from "@/components/shared/PanelNavContext";
 import { formatIdentificadorPublico } from "@/lib/chapitas/chapitaId";
 import MascotaRegistroFields, {
+  ESPECIE_AVE,
   ESPECIES_MASCOTA,
   SEXOS_MASCOTA,
   TEMPERAMENTOS_MASCOTA,
+  composeEspecie,
   emptyPetFormConCabecera,
+  esEspecieAve,
+  especieSelectValue,
   validateMascotaRegistroForm,
 } from "@/components/mascotas/MascotaRegistroFields";
+import { especieDetalleFromValue } from "@/lib/chapitas/especiesMascota";
 import MedicacionExtrasFields, {
   formatHorariosLabel,
   normalizeHorarios,
 } from "@/components/mascotas/MedicacionExtrasFields";
+import AntirrabicaComprobanteSection from "@/components/mascotas/AntirrabicaComprobanteSection";
+import CarnetVacunacionSection, {
+  TIPO_CARNET_VACUNACION,
+} from "@/components/mascotas/CarnetVacunacionSection";
 import VacunasCatalogoList from "@/components/mascotas/VacunasCatalogoList";
+import { esVacunaAntirrabica } from "@/lib/chapitas/vacunas";
 import {
   DESPARASITACION_TIPOS,
   etiquetaTipoDesparasitacion,
@@ -45,13 +62,10 @@ import {
   IconColor,
   IconEdad,
   IconEnfermedad,
-  IconEspecie,
   IconNotas,
   IconPencil,
   IconPeso,
   IconQr,
-  IconRaza,
-  IconSexo,
   IconSistema,
   IconTemperamento,
   IconTutor,
@@ -67,9 +81,10 @@ import {
   crearPaciente,
   crearRecordatorio,
   crearVacuna,
+  eliminarArchivo,
   listarArchivosPacienteCompletas,
   listarClientes,
-  listarConsultas,
+  listarConsultasPacienteCompletas,
   listarDesparasitacionesPacienteCompletas,
   listarPacientes,
   listarRecordatoriosPaciente,
@@ -78,16 +93,67 @@ import {
   listarVeterinarios,
   marcarPacienteFallecido,
   obtenerPaciente,
+  resolverAlcanceHcPaciente,
 } from "@/lib/chapitas/clinicaOps";
 import { listarServiciosActivos } from "@/lib/chapitas/clinicas";
 import { RAZA_OTRA, esRazaOtra, razasParaEspecie } from "@/lib/chapitas/razas";
 import { crearTratamiento } from "@/lib/chapitas/mascotaPerfil";
 import { supabase } from "@/lib/chapitas/supabaseClient";
-import { confirmGuardar } from "@/lib/confirmAction";
+import { confirmEliminar, confirmGuardar } from "@/lib/confirmAction";
 
 const MAX_PHOTO_BYTES = 4 * 1024 * 1024;
 const PHOTO_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const FICHA_NUEVO = "__nuevo__";
+const NOTA_INTERNA_RE = /^(\d{1,2}\/\d{1,2}\/\d{2,4})\s+[—–-]\s+([\s\S]*)$/;
+
+function parseNotasInternas(texto) {
+  const raw = String(texto || "").trim();
+  if (!raw) return [];
+  return raw
+    .split(/\n\s*\n/)
+    .map((chunk) => chunk.trim())
+    .filter(Boolean)
+    .map((chunk, index) => {
+      const match = chunk.match(NOTA_INTERNA_RE);
+      if (match) {
+        return { id: index, fecha: match[1], texto: match[2].trim() };
+      }
+      return { id: index, fecha: null, texto: chunk };
+    });
+}
+
+function serializeNotasInternas(entries) {
+  return (entries || [])
+    .map((entry) => {
+      const texto = String(entry?.texto || "").trim();
+      if (!texto) return null;
+      return entry.fecha ? `${entry.fecha} — ${texto}` : texto;
+    })
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+function stripNombreArchivoExt(nombre) {
+  return String(nombre || "")
+    .replace(/\.(jpe?g|png|webp|pdf)$/i, "")
+    .trim();
+}
+
+function etiquetaNombreArchivo(archivo, mascotaNombre = "") {
+  const tipo = String(archivo?.tipo || "").toLowerCase();
+  const base = stripNombreArchivoExt(archivo?.nombre);
+  if (tipo === "pedido_estudio" || tipo === "estudio") {
+    if (/^pedido de estudio/i.test(base)) return base;
+    const quien = String(mascotaNombre || "").trim() || "la mascota";
+    return `Pedido de estudio de ${quien}`;
+  }
+  if (tipo === "receta") {
+    if (/^receta de /i.test(base)) return base;
+    const quien = String(mascotaNombre || "").trim() || "la mascota";
+    return `Receta de ${quien}`;
+  }
+  return base || "Archivo";
+}
 
 function castradoToForm(value) {
   if (value === true || value === "si") return "si";
@@ -118,7 +184,7 @@ function formatEdadDetalle(fechaNacimiento) {
   if (años > 0) parts.push(`${años} año${años === 1 ? "" : "s"}`);
   if (mesesRest > 0) parts.push(`${mesesRest} mes${mesesRest === 1 ? "" : "es"}`);
   if (parts.length === 0) parts.push("< 1 mes");
-  return `${parts.join(", ")} (Nac. ${formatDate(fechaNacimiento)})`;
+  return parts.join(", ");
 }
 
 function whatsappHrefFromPhone(telefono) {
@@ -138,7 +204,8 @@ const outlineOrangeBtnClass =
 function formFromPaciente(p) {
   return {
     nombre: p?.nombre || "",
-    especie: p?.especie || "Perro",
+    especie: especieSelectValue(p?.especie || "Canino"),
+    especie_detalle: especieDetalleFromValue(p?.especie),
     raza: p?.raza || "",
     sexo: p?.sexo || "",
     castrado: castradoToForm(p?.castrado),
@@ -222,17 +289,20 @@ export default function PacientesSection({ clinicaId, compactHeader = false }) {
       </div>
 
       {showForm ? (
-        <NuevoPacienteForm
-          clinicaId={clinicaId}
-          clientes={clientes}
-          onCreated={async () => {
-            setShowForm(false);
-            await reload();
-          }}
-          onClientCreated={async () => {
-            setClientes(await listarClientes(clinicaId));
-          }}
-        />
+        <div className={`${cardClass} space-y-4`}>
+          <h3 className="font-semibold text-aguara-ink">Nueva mascota</h3>
+          <NuevoPacienteForm
+            clinicaId={clinicaId}
+            clientes={clientes}
+            onCreated={async () => {
+              setShowForm(false);
+              await reload();
+            }}
+            onClientCreated={async () => {
+              setClientes(await listarClientes(clinicaId));
+            }}
+          />
+        </div>
       ) : null}
 
       {error ? (
@@ -282,7 +352,13 @@ export default function PacientesSection({ clinicaId, compactHeader = false }) {
   );
 }
 
-function NuevoPacienteForm({ clinicaId, clientes, onCreated, onClientCreated }) {
+export function NuevoPacienteForm({
+  clinicaId,
+  clientes,
+  onCreated,
+  onClientCreated,
+  submitLabel = "Guardar paciente",
+}) {
   const [form, setForm] = useState(() => ({
     cliente_id: "",
     chapita_codigo: "",
@@ -295,7 +371,7 @@ function NuevoPacienteForm({ clinicaId, clientes, onCreated, onClientCreated }) 
   }));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const [crearDueño, setCrearDueño] = useState(false);
+  const [modoTutor, setModoTutor] = useState("existente"); // existente | nuevo
   const [foto, setFoto] = useState(null);
   const [preview, setPreview] = useState(null);
   const previewRef = useRef(null);
@@ -371,12 +447,12 @@ function NuevoPacienteForm({ clinicaId, clientes, onCreated, onClientCreated }) 
     setError("");
     try {
       let clienteId = form.cliente_id;
-      if (crearDueño) {
+      if (modoTutor === "nuevo") {
         if (!form.nuevo_cliente_nombre.trim() || !form.nuevo_cliente_telefono.trim()) {
-          throw new Error("Completá nombre y teléfono del dueño.");
+          throw new Error("Completá nombre y teléfono del tutor.");
         }
         if (!form.nuevo_cliente_email.trim()) {
-          throw new Error("El email del dueño es obligatorio para que figure en Tutores Aguará.");
+          throw new Error("El email del tutor es obligatorio para que figure en Tutores Aguará.");
         }
         const cliente = await crearCliente(clinicaId, {
           nombre_completo: form.nuevo_cliente_nombre,
@@ -386,9 +462,9 @@ function NuevoPacienteForm({ clinicaId, clientes, onCreated, onClientCreated }) 
           direccion: form.nuevo_cliente_direccion,
         });
         clienteId = cliente.id;
-        await onClientCreated();
+        await onClientCreated?.();
       }
-      if (!clienteId) throw new Error("Seleccioná o creá un dueño.");
+      if (!clienteId) throw new Error("Seleccioná un tutor existente o registrá uno nuevo.");
       const fotoUrl = await uploadFotoPaciente();
       await crearPaciente(clinicaId, {
         cliente_id: clienteId,
@@ -397,6 +473,8 @@ function NuevoPacienteForm({ clinicaId, clientes, onCreated, onClientCreated }) 
         raza: form.raza,
         sexo: form.sexo,
         castrado: form.castrado,
+        temperamento: form.temperamento,
+        color: form.color,
         fecha_nacimiento: form.fecha_nacimiento,
         peso: form.peso,
         nro_chip: form.nro_chip,
@@ -419,104 +497,131 @@ function NuevoPacienteForm({ clinicaId, clientes, onCreated, onClientCreated }) 
   }
 
   return (
-    <form onSubmit={handleSubmit} className={`${cardClass} space-y-4`}>
-      <h3 className="font-semibold text-aguara-ink">Nueva mascota</h3>
-      <label className="flex items-center gap-2 text-sm text-stone-700">
-        <input
-          type="checkbox"
-          checked={crearDueño}
-          onChange={(e) => setCrearDueño(e.target.checked)}
-        />
-        Crear dueño nuevo
-      </label>
-      {crearDueño ? (
-        <div className="space-y-3 rounded-xl border border-stone-200 bg-stone-50/70 p-3">
-          <p className="text-sm font-medium text-aguara-ink">Datos del dueño</p>
-          <p className="text-xs text-stone-500">
-            Con email y teléfono también queda como tutor Aguará y aparece en el buscador de
-            Tutores.
-          </p>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Nombre y apellido *" id="np-dueno">
-              <input
-                id="np-dueno"
-                required
-                className={fieldClass}
-                value={form.nuevo_cliente_nombre}
-                onChange={(e) =>
-                  setForm((f) => ({ ...f, nuevo_cliente_nombre: e.target.value }))
-                }
-              />
-            </Field>
-            <Field label="Teléfono *" id="np-tel">
-              <input
-                id="np-tel"
-                type="tel"
-                required
-                className={fieldClass}
-                value={form.nuevo_cliente_telefono}
-                onChange={(e) =>
-                  setForm((f) => ({ ...f, nuevo_cliente_telefono: e.target.value }))
-                }
-              />
-            </Field>
-            <Field label="Email *" id="np-email">
-              <input
-                id="np-email"
-                type="email"
-                required
-                className={fieldClass}
-                value={form.nuevo_cliente_email}
-                onChange={(e) =>
-                  setForm((f) => ({ ...f, nuevo_cliente_email: e.target.value }))
-                }
-              />
-            </Field>
-            <Field label="Tel. secundario" id="np-tel2">
-              <input
-                id="np-tel2"
-                type="tel"
-                className={fieldClass}
-                value={form.nuevo_cliente_telefono_secundario}
-                onChange={(e) =>
-                  setForm((f) => ({
-                    ...f,
-                    nuevo_cliente_telefono_secundario: e.target.value,
-                  }))
-                }
-              />
-            </Field>
-            <Field label="Dirección" id="np-dir" className="sm:col-span-2">
-              <input
-                id="np-dir"
-                className={fieldClass}
-                value={form.nuevo_cliente_direccion}
-                onChange={(e) =>
-                  setForm((f) => ({ ...f, nuevo_cliente_direccion: e.target.value }))
-                }
-              />
-            </Field>
-          </div>
+    <form onSubmit={handleSubmit} className="space-y-4">
+      <div className="space-y-3 rounded-xl border border-stone-200 bg-stone-50/70 p-3">
+        <p className="text-sm font-medium text-aguara-ink">Tutor de la mascota</p>
+        <p className="text-xs text-stone-500">
+          ¿Es un cliente nuevo o ya está registrado en la clínica?
+        </p>
+        <div className="flex flex-wrap gap-4 text-sm text-stone-800">
+          <label className="inline-flex items-center gap-2">
+            <input
+              type="radio"
+              name="modo-tutor-mascota"
+              checked={modoTutor === "existente"}
+              onChange={() => {
+                setModoTutor("existente");
+                setForm((f) => ({
+                  ...f,
+                  nuevo_cliente_nombre: "",
+                  nuevo_cliente_email: "",
+                  nuevo_cliente_telefono: "",
+                  nuevo_cliente_telefono_secundario: "",
+                  nuevo_cliente_direccion: "",
+                }));
+              }}
+            />
+            Cliente existente
+          </label>
+          <label className="inline-flex items-center gap-2">
+            <input
+              type="radio"
+              name="modo-tutor-mascota"
+              checked={modoTutor === "nuevo"}
+              onChange={() => {
+                setModoTutor("nuevo");
+                setForm((f) => ({ ...f, cliente_id: "" }));
+              }}
+            />
+            Cliente nuevo
+          </label>
         </div>
-      ) : (
-        <Field label="Dueño *" id="np-cliente">
-          <select
-            id="np-cliente"
-            required
-            className={fieldClass}
-            value={form.cliente_id}
-            onChange={(e) => setForm((f) => ({ ...f, cliente_id: e.target.value }))}
-          >
-            <option value="">Seleccionar…</option>
-            {clientes.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.nombre_completo}
-                {c.telefono ? ` · ${c.telefono}` : ""}
-              </option>
-            ))}
-          </select>
-        </Field>
-      )}
+
+        {modoTutor === "existente" ? (
+          <Field label="Buscar tutor *" id="np-cliente">
+            <ClienteSearchField
+              id="np-cliente"
+              clientes={clientes}
+              value={form.cliente_id}
+              required
+              onChange={(id) => setForm((f) => ({ ...f, cliente_id: id }))}
+              placeholder="Buscar por nombre, teléfono, DNI o email…"
+            />
+            {(clientes || []).length === 0 ? (
+              <p className="mt-1 text-xs text-stone-500">
+                Todavía no hay clientes. Elegí “Cliente nuevo” para registrarlo acá.
+              </p>
+            ) : null}
+          </Field>
+        ) : (
+          <div className="space-y-3">
+            <p className="text-xs text-stone-500">
+              Con email y teléfono también queda como tutor Aguará.
+            </p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Nombre y apellido *" id="np-dueno">
+                <input
+                  id="np-dueno"
+                  required
+                  className={fieldClass}
+                  value={form.nuevo_cliente_nombre}
+                  onChange={(e) =>
+                    setForm((f) => ({ ...f, nuevo_cliente_nombre: e.target.value }))
+                  }
+                />
+              </Field>
+              <Field label="Teléfono *" id="np-tel">
+                <input
+                  id="np-tel"
+                  type="tel"
+                  required
+                  className={fieldClass}
+                  value={form.nuevo_cliente_telefono}
+                  onChange={(e) =>
+                    setForm((f) => ({ ...f, nuevo_cliente_telefono: e.target.value }))
+                  }
+                />
+              </Field>
+              <Field label="Email *" id="np-email">
+                <input
+                  id="np-email"
+                  type="email"
+                  required
+                  className={fieldClass}
+                  value={form.nuevo_cliente_email}
+                  onChange={(e) =>
+                    setForm((f) => ({ ...f, nuevo_cliente_email: e.target.value }))
+                  }
+                />
+              </Field>
+              <Field label="Tel. secundario" id="np-tel2">
+                <input
+                  id="np-tel2"
+                  type="tel"
+                  className={fieldClass}
+                  value={form.nuevo_cliente_telefono_secundario}
+                  onChange={(e) =>
+                    setForm((f) => ({
+                      ...f,
+                      nuevo_cliente_telefono_secundario: e.target.value,
+                    }))
+                  }
+                />
+              </Field>
+              <Field label="Dirección" id="np-dir" className="sm:col-span-2">
+                <input
+                  id="np-dir"
+                  className={fieldClass}
+                  value={form.nuevo_cliente_direccion}
+                  onChange={(e) =>
+                    setForm((f) => ({ ...f, nuevo_cliente_direccion: e.target.value }))
+                  }
+                />
+              </Field>
+            </div>
+          </div>
+        )}
+      </div>
 
       <MascotaRegistroFields
         form={form}
@@ -540,13 +645,20 @@ function NuevoPacienteForm({ clinicaId, clientes, onCreated, onClientCreated }) 
 
       {error ? <p className="text-sm text-red-700">{error}</p> : null}
       <button type="submit" disabled={saving} className={primaryBtnClass}>
-        {saving ? "Guardando…" : "Guardar paciente"}
+        {saving ? "Guardando…" : submitLabel}
       </button>
     </form>
   );
 }
 
-export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = false }) {
+export function FichaPaciente({
+  clinicaId,
+  pacienteId,
+  onBack,
+  initialEditing = false,
+  /** false si la pestaña padre está oculta (keep-alive): no registrar “Volver”. */
+  panelActive = true,
+}) {
   const [paciente, setPaciente] = useState(null);
   const [consultas, setConsultas] = useState([]);
   const [vacunas, setVacunas] = useState([]);
@@ -562,6 +674,7 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
   const [showCitaForm, setShowCitaForm] = useState(false);
   const [showHcForm, setShowHcForm] = useState(false);
   const [selectedConsultaId, setSelectedConsultaId] = useState(null);
+  const [autoOpenDoc, setAutoOpenDoc] = useState(null);
   const [fichaTab, setFichaTab] = useState("vacunas");
   const FICHA_TABS = [
     { id: "vacunas", label: "Vacunas" },
@@ -592,6 +705,7 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
     de_por_vida: false,
     horarios: [""],
   });
+  const [recordatorioCloseNonce, setRecordatorioCloseNonce] = useState(0);
   const [tratamientoForm, setTratamientoForm] = useState({
     titulo: "",
     detalle: "",
@@ -600,12 +714,21 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
     de_por_vida: false,
     horarios: [""],
   });
+  const [tratamientoCloseNonce, setTratamientoCloseNonce] = useState(0);
   const [editing, setEditing] = useState(Boolean(initialEditing));
   const [editForm, setEditForm] = useState(() => formFromPaciente(null));
   const [savingEdit, setSavingEdit] = useState(false);
   const [notasInternas, setNotasInternas] = useState("");
+  const [nuevaNotaInterna, setNuevaNotaInterna] = useState("");
+  const [notasInternasErr, setNotasInternasErr] = useState("");
   const [savingNotasInternas, setSavingNotasInternas] = useState(false);
   const [showNotasInternasModal, setShowNotasInternasModal] = useState(false);
+  const [editNotaIdx, setEditNotaIdx] = useState(null);
+  const [editNotaTexto, setEditNotaTexto] = useState("");
+  const notasInternasEntries = useMemo(
+    () => parseNotasInternas(notasInternas),
+    [notasInternas],
+  );
 
   function syncSeleccion(items, setCurrent) {
     setCurrent((prev) => {
@@ -618,17 +741,22 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
   }
 
   async function reloadFicha() {
-    const p = await obtenerPaciente(pacienteId);
-    const [c, v, d, a, rec, trat, vetsRows, serviciosRows, clientesRows] = await Promise.all([
-      listarConsultas(clinicaId, { pacienteId }),
-      listarVacunasPacienteCompletas(p, { clinicaId }),
-      listarDesparasitacionesPacienteCompletas(p, { clinicaId }),
-      listarArchivosPacienteCompletas(p, { clinicaId }),
+    // Oleada 1: paciente + datos que no dependen del alcance HC.
+    const [p, rec, trat, vetsRows, serviciosRows, clientesRows] = await Promise.all([
+      obtenerPaciente(pacienteId),
       listarRecordatoriosPaciente(pacienteId),
       listarTratamientosPaciente(pacienteId),
       listarVeterinarios(clinicaId),
       listarServiciosActivos(clinicaId),
       listarClientes(clinicaId),
+    ]);
+    // Un solo resolve de alcance (antes cada *Completas repetía relatedIds + permiso).
+    const { scopeIds } = await resolverAlcanceHcPaciente(p, clinicaId);
+    const [c, v, d, a] = await Promise.all([
+      listarConsultasPacienteCompletas(p, { clinicaId, scopeIds }),
+      listarVacunasPacienteCompletas(p, { clinicaId, scopeIds }),
+      listarDesparasitacionesPacienteCompletas(p, { clinicaId, scopeIds }),
+      listarArchivosPacienteCompletas(p, { clinicaId, scopeIds }),
     ]);
     setPaciente(p);
     setEditForm(formFromPaciente(p));
@@ -668,7 +796,10 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
     try {
       const updated = await actualizarPaciente(paciente.id, {
         nombre: editForm.nombre,
-        especie: editForm.especie,
+        especie: composeEspecie(
+          especieSelectValue(editForm.especie),
+          editForm.especie_detalle || especieDetalleFromValue(editForm.especie),
+        ),
         raza: editForm.raza,
         sexo: editForm.sexo,
         castrado: editForm.castrado,
@@ -698,6 +829,10 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
 
   function openNotasInternasModal() {
     setNotasInternas(paciente?.notas_internas || "");
+    setNuevaNotaInterna("");
+    setNotasInternasErr("");
+    setEditNotaIdx(null);
+    setEditNotaTexto("");
     setShowNotasInternasModal(true);
     setFichaErr("");
   }
@@ -705,27 +840,85 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
   function closeNotasInternasModal() {
     if (savingNotasInternas) return;
     setNotasInternas(paciente?.notas_internas || "");
+    setNuevaNotaInterna("");
+    setNotasInternasErr("");
+    setEditNotaIdx(null);
+    setEditNotaTexto("");
     setShowNotasInternasModal(false);
+  }
+
+  async function persistNotasInternas(texto, { successMsg, closeModal = false } = {}) {
+    if (!paciente) return false;
+    setSavingNotasInternas(true);
+    setNotasInternasErr("");
+    setFichaErr("");
+    setFichaMsg("");
+    try {
+      const updated = await actualizarNotasInternasPaciente(paciente.id, texto);
+      setPaciente((prevPac) => ({ ...prevPac, ...updated }));
+      setNotasInternas(updated?.notas_internas || "");
+      setNuevaNotaInterna("");
+      setEditNotaIdx(null);
+      setEditNotaTexto("");
+      if (closeModal) setShowNotasInternasModal(false);
+      if (successMsg) setFichaMsg(successMsg);
+      return true;
+    } catch (err) {
+      setNotasInternasErr(
+        err instanceof Error ? err.message : "No se pudieron guardar las notas internas.",
+      );
+      return false;
+    } finally {
+      setSavingNotasInternas(false);
+    }
   }
 
   async function handleSaveNotasInternas(event) {
     event.preventDefault();
     if (!paciente) return;
-    if (!(await confirmGuardar("las notas internas de la mascota"))) return;
-    setSavingNotasInternas(true);
-    setFichaErr("");
-    setFichaMsg("");
-    try {
-      const updated = await actualizarNotasInternasPaciente(paciente.id, notasInternas);
-      setPaciente((prev) => ({ ...prev, ...updated }));
-      setNotasInternas(updated?.notas_internas || "");
-      setShowNotasInternasModal(false);
-      setFichaMsg("Notas internas guardadas (solo visibles para esta clínica).");
-    } catch (err) {
-      setFichaErr(err instanceof Error ? err.message : "No se pudieron guardar las notas internas.");
-    } finally {
-      setSavingNotasInternas(false);
+    const nueva = nuevaNotaInterna.trim();
+    if (!nueva) {
+      setNotasInternasErr("Escribí la nota antes de guardar.");
+      return;
     }
+    if (!(await confirmGuardar("la nueva nota interna"))) return;
+    const fecha = formatDate(new Date().toISOString().slice(0, 10));
+    const entries = [
+      { fecha, texto: nueva },
+      ...parseNotasInternas(paciente.notas_internas || ""),
+    ];
+    await persistNotasInternas(serializeNotasInternas(entries), {
+      successMsg: "Nota interna guardada (solo visible para esta clínica).",
+    });
+  }
+
+  async function handleGuardarEdicionNota(index) {
+    const texto = editNotaTexto.trim();
+    if (!texto) {
+      setNotasInternasErr("La nota no puede quedar vacía.");
+      return;
+    }
+    if (!(await confirmGuardar("la nota interna"))) return;
+    const entries = parseNotasInternas(paciente?.notas_internas || "").map((entry, i) =>
+      i === index ? { ...entry, texto } : entry,
+    );
+    await persistNotasInternas(serializeNotasInternas(entries), {
+      successMsg: "Nota interna actualizada.",
+    });
+  }
+
+  async function handleEliminarNota(index) {
+    const entry = parseNotasInternas(paciente?.notas_internas || "")[index];
+    if (!entry) return;
+    const preview = entry.texto.length > 40 ? `${entry.texto.slice(0, 40)}…` : entry.texto;
+    const label = entry.fecha ? `la nota del ${entry.fecha}` : `la nota “${preview}”`;
+    if (!(await confirmEliminar(label))) return;
+    const entries = parseNotasInternas(paciente?.notas_internas || "").filter(
+      (_, i) => i !== index,
+    );
+    await persistNotasInternas(serializeNotasInternas(entries), {
+      successMsg: "Nota interna eliminada.",
+    });
   }
 
   useEffect(() => {
@@ -752,7 +945,7 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clinicaId, pacienteId]);
 
-  usePanelNestedView(true, () => {
+  usePanelNestedView(panelActive, () => {
     if (selectedConsultaId) {
       setSelectedConsultaId(null);
       return true;
@@ -765,21 +958,11 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
   if (error) return <p className="text-sm text-red-700">{error}</p>;
   if (!paciente) return null;
 
-  if (selectedConsultaId) {
-    return (
-      <DetalleConsulta
-        clinicaId={clinicaId}
-        consultaId={selectedConsultaId}
-        vets={vets}
-        onBack={() => setSelectedConsultaId(null)}
-        onChanged={async () => {
-          await reloadFicha();
-        }}
-      />
-    );
-  }
-
   const tutor = paciente.clinica_clientes || null;
+  const consultaModal =
+    selectedConsultaId
+      ? consultas.find((c) => String(c.id) === String(selectedConsultaId)) || null
+      : null;
   const tutorTelefono = tutor?.telefono || "";
   const tutorWhatsappHref = whatsappHrefFromPhone(tutorTelefono);
   const identificadorPublico = formatIdentificadorPublico(paciente.chapita_codigo);
@@ -856,24 +1039,50 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
                 <select
                   id="edit-pac-especie"
                   className={fieldClass}
-                  value={editForm.especie}
-                  onChange={(e) =>
-                    setEditForm((f) => ({ ...f, especie: e.target.value, raza: "" }))
-                  }
+                  value={especieSelectValue(editForm.especie)}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setEditForm((f) => ({
+                      ...f,
+                      especie: next,
+                      especie_detalle: next === ESPECIE_AVE ? f.especie_detalle || "" : "",
+                      raza: "",
+                    }));
+                  }}
                 >
                   {ESPECIES_MASCOTA.map((esp) => (
                     <option key={esp} value={esp}>
                       {esp}
                     </option>
                   ))}
-                  {editForm.especie && !ESPECIES_MASCOTA.includes(editForm.especie) ? (
+                  {editForm.especie &&
+                  !ESPECIES_MASCOTA.includes(especieSelectValue(editForm.especie)) ? (
                     <option value={editForm.especie}>{editForm.especie}</option>
                   ) : null}
                 </select>
+                {esEspecieAve(editForm.especie) ? (
+                  <input
+                    className={`${fieldClass} mt-2`}
+                    value={
+                      editForm.especie_detalle ??
+                      especieDetalleFromValue(editForm.especie)
+                    }
+                    onChange={(e) =>
+                      setEditForm((f) => ({
+                        ...f,
+                        especie_detalle: e.target.value,
+                        especie: composeEspecie(ESPECIE_AVE, e.target.value),
+                      }))
+                    }
+                    placeholder="¿Qué ave? Ej.: loro, canario…"
+                    required
+                    aria-label="Especificar ave"
+                  />
+                ) : null}
               </Field>
               <Field label="Raza" id="edit-pac-raza">
                 {(() => {
-                  const razasOpts = razasParaEspecie(editForm.especie || "Perro");
+                  const razasOpts = razasParaEspecie(editForm.especie || "Canino");
                   const fuera = Boolean(editForm.raza) && !razasOpts.includes(editForm.raza);
                   const selectVal =
                     esRazaOtra(editForm.raza) || fuera ? RAZA_OTRA : editForm.raza;
@@ -1056,6 +1265,12 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
                 <h2 className="mt-3 text-xl font-semibold leading-tight tracking-tight text-slate-900">
                   {paciente.nombre}
                 </h2>
+                <p className="mt-1 text-[11px] leading-snug text-stone-500">
+                  {[paciente.especie, paciente.raza, paciente.sexo]
+                    .map((v) => String(v || "").trim())
+                    .filter(Boolean)
+                    .join(" · ") || "—"}
+                </p>
                 {paciente.fallecido ? (
                   <span className="mt-1.5 inline-flex items-center rounded-full bg-stone-200 px-2 py-0.5 text-[11px] font-semibold text-stone-700">
                     Fallecido/a
@@ -1085,10 +1300,18 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
                     </button>
                   </div>
                   <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
-                    <ReadField label="Especie" value={paciente.especie} icon={<IconEspecie />} />
-                    <ReadField label="Raza" value={paciente.raza} icon={<IconRaza />} />
-                    <ReadField label="Sexo" value={paciente.sexo} icon={<IconSexo />} />
-                    <ReadField label="Edad" value={edadDetalle} icon={<IconEdad />} />
+                    <ReadField label="Edad" value={edadDetalle} icon={<IconEdad />}>
+                      {edadDetalle ? (
+                        <p className="mt-0.5 text-sm text-aguara-ink">
+                          {edadDetalle}
+                          {paciente.fecha_nacimiento ? (
+                            <span className="ml-1.5 text-[11px] font-normal text-stone-500">
+                              {formatDate(paciente.fecha_nacimiento)}
+                            </span>
+                          ) : null}
+                        </p>
+                      ) : null}
+                    </ReadField>
                     <ReadField
                       label="Castrado"
                       value={castradoLabel(paciente.castrado)}
@@ -1253,16 +1476,119 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
         <form onSubmit={handleSaveNotasInternas} className="space-y-3">
           <p className="text-xs text-stone-500">
             Solo visibles para esta clínica. El tutor no las ve y no se transfieren a otras clínicas.
+            Cada entrada se guarda con la fecha del día.
           </p>
           <textarea
             id="pac-notas-internas"
-            rows={6}
+            rows={4}
             className={fieldClass}
-            value={notasInternas}
-            onChange={(e) => setNotasInternas(e.target.value)}
-            placeholder="Observaciones internas del equipo…"
+            value={nuevaNotaInterna}
+            onChange={(e) => {
+              setNuevaNotaInterna(e.target.value);
+              if (notasInternasErr) setNotasInternasErr("");
+            }}
+            placeholder="Nueva observación interna…"
             autoFocus
           />
+          {notasInternasErr ? (
+            <p className="text-sm text-red-700" role="alert">
+              {notasInternasErr}
+            </p>
+          ) : null}
+          {notasInternasEntries.length ? (
+            <div className="space-y-2">
+              <p className="text-[11px] font-medium uppercase tracking-wide text-stone-500">
+                Historial
+              </p>
+              <ul className="divide-y divide-stone-100 overflow-hidden rounded-xl border border-stone-100 bg-white">
+                {notasInternasEntries.map((entry, index) => {
+                  const editing = editNotaIdx === index;
+                  return (
+                    <li key={`${entry.fecha || "nota"}-${index}`} className="px-3 py-2.5">
+                      {editing ? (
+                        <div className="space-y-2">
+                          {entry.fecha ? (
+                            <p className="text-[11px] font-medium text-stone-500">{entry.fecha}</p>
+                          ) : null}
+                          <textarea
+                            rows={3}
+                            className={fieldClass}
+                            value={editNotaTexto}
+                            disabled={savingNotasInternas}
+                            onChange={(e) => setEditNotaTexto(e.target.value)}
+                            aria-label="Editar nota interna"
+                          />
+                          <div className="flex items-center justify-end gap-1">
+                            <button
+                              type="button"
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-emerald-700 transition hover:bg-emerald-50 disabled:opacity-60"
+                              disabled={savingNotasInternas}
+                              title="Guardar"
+                              aria-label="Guardar nota"
+                              onClick={() => void handleGuardarEdicionNota(index)}
+                            >
+                              <IconCheck className="h-4 w-4" />
+                            </button>
+                            <button
+                              type="button"
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-red-600 transition hover:bg-red-50 disabled:opacity-60"
+                              disabled={savingNotasInternas}
+                              title="Cancelar"
+                              aria-label="Cancelar edición"
+                              onClick={() => {
+                                setEditNotaIdx(null);
+                                setEditNotaTexto("");
+                                setNotasInternasErr("");
+                              }}
+                            >
+                              <IconX className="h-4 w-4" />
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="flex items-start gap-2">
+                          <div className="min-w-0 flex-1">
+                            {entry.fecha ? (
+                              <p className="text-[11px] font-medium text-stone-500">{entry.fecha}</p>
+                            ) : null}
+                            <p className="mt-0.5 whitespace-pre-wrap text-sm leading-snug text-stone-700">
+                              {entry.texto}
+                            </p>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-0.5">
+                            <button
+                              type="button"
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-stone-500 transition hover:bg-[#fff4eb] hover:text-aguara-orange disabled:opacity-60"
+                              disabled={savingNotasInternas}
+                              title="Editar"
+                              aria-label="Editar nota"
+                              onClick={() => {
+                                setEditNotaIdx(index);
+                                setEditNotaTexto(entry.texto);
+                                setNotasInternasErr("");
+                              }}
+                            >
+                              <IconPencil className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-stone-500 transition hover:bg-red-50 hover:text-red-600 disabled:opacity-60"
+                              disabled={savingNotasInternas}
+                              title="Eliminar"
+                              aria-label="Eliminar nota"
+                              onClick={() => void handleEliminarNota(index)}
+                            >
+                              <IconTrash className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ) : null}
         </form>
       </V3Modal>
 
@@ -1316,11 +1642,20 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
             cliente_id: paciente.cliente_id || paciente.clinica_clientes?.id || "",
           }}
           onCancel={() => setShowHcForm(false)}
-          onSaved={async (consulta) => {
+          onSaved={async (consulta, meta) => {
             setShowHcForm(false);
             setCitaMsg(`Historia clínica creada para ${paciente.nombre}.`);
             await reloadFicha();
             if (consulta?.id) {
+              const docs =
+                Array.isArray(meta?.abrirDocs) && meta.abrirDocs.length
+                  ? meta.abrirDocs
+                  : [
+                      meta?.abrirReceta ? "receta" : null,
+                      meta?.abrirPedido ? "pedido" : null,
+                    ].filter(Boolean);
+              if (docs.length) setAutoOpenDoc(docs);
+              setFichaTab("consultas");
               setSelectedConsultaId(consulta.id);
             }
           }}
@@ -1423,10 +1758,91 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
                     }
                   }}
                 />
+                {(() => {
+                  const antirrabicas = (vacunas || []).filter((v) =>
+                    esVacunaAntirrabica(v.nombre),
+                  );
+                  const ultimaAntirrabica = antirrabicas.reduce((best, v) => {
+                    if (!best) return v;
+                    return new Date(v.fecha || 0) > new Date(best.fecha || 0) ? v : best;
+                  }, null);
+                  const puedeEditar =
+                    ultimaAntirrabica && ultimaAntirrabica.origen !== "tutor";
+                  return (
+                    <AntirrabicaComprobanteSection
+                      imagenUrl={ultimaAntirrabica?.imagen_url || null}
+                      busy={busyFicha}
+                      disabled={!ultimaAntirrabica || !puedeEditar}
+                      disabledHint={
+                        !ultimaAntirrabica
+                          ? "Registrá primero la fecha de la antirrábica."
+                          : !puedeEditar
+                            ? "El comprobante del tutor se gestiona desde el portal del tutor."
+                            : ""
+                      }
+                      onSaveUrls={async (imagen_url) => {
+                        if (!ultimaAntirrabica || !puedeEditar) {
+                          throw new Error("Registrá primero la fecha de la antirrábica.");
+                        }
+                        setBusyFicha(true);
+                        setFichaMsg("");
+                        setFichaErr("");
+                        try {
+                          await actualizarVacuna(ultimaAntirrabica.id, {
+                            nombre: ultimaAntirrabica.nombre,
+                            fecha: ultimaAntirrabica.fecha,
+                            proxima_fecha: ultimaAntirrabica.proxima_fecha,
+                            lote: ultimaAntirrabica.lote || null,
+                            notas: ultimaAntirrabica.notas || null,
+                            veterinario_id: ultimaAntirrabica.veterinario_id || null,
+                            imagen_url,
+                          });
+                          setFichaMsg("Comprobante antirrábica actualizado.");
+                          await reloadFicha();
+                        } finally {
+                          setBusyFicha(false);
+                        }
+                      }}
+                    />
+                  );
+                })()}
+                <CarnetVacunacionSection
+                  items={archivos.filter((a) => a.tipo === TIPO_CARNET_VACUNACION)}
+                  busy={busyFicha}
+                  onUpload={async (files) => {
+                    setBusyFicha(true);
+                    setFichaMsg("");
+                    setFichaErr("");
+                    try {
+                      await crearArchivosDesdeFiles(clinicaId, {
+                        paciente_id: paciente.id,
+                        tipo: TIPO_CARNET_VACUNACION,
+                        files,
+                      });
+                      setFichaMsg("Carnet de vacunación guardado.");
+                      await reloadFicha();
+                    } finally {
+                      setBusyFicha(false);
+                    }
+                  }}
+                  onDelete={async (item) => {
+                    setBusyFicha(true);
+                    setFichaMsg("");
+                    setFichaErr("");
+                    try {
+                      await eliminarArchivo(item.id);
+                      setFichaMsg("Imagen del carnet eliminada.");
+                      await reloadFicha();
+                    } finally {
+                      setBusyFicha(false);
+                    }
+                  }}
+                />
               </div>
 
-              <div className="border-t border-stone-100 pt-5">
+              <div className="border-t border-stone-300 pt-5">
                 <FichaColocacionCard
+                  plain
                   title="Desparasitación"
                   items={desparas}
                   selected={despSel}
@@ -1520,7 +1936,7 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
                       </label>
                       <input
                         required
-                        placeholder="Producto"
+                        placeholder="Producto y dosis"
                         className={fieldClass}
                         value={despForm.producto}
                         onChange={(e) =>
@@ -1582,9 +1998,13 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
           ) : null}
 
           {fichaTab === "tratamientos" ? (
-            <div className="grid gap-5 lg:grid-cols-2 xl:grid-cols-3">
+            <div className="grid gap-6 lg:grid-cols-2 xl:grid-cols-3">
               <FichaColocacionCard
+                key={`tratamiento-activo-${tratamientoCloseNonce}`}
+                plain
                 title="Tratamiento activo"
+                scrollVisible={2}
+                closeNonce={tratamientoCloseNonce}
                 items={tratamientos}
                 selected={tratamientoSel}
                 onSelect={setTratamientoSel}
@@ -1594,26 +2014,36 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
                     formatHorariosLabel(t.horarios) ? ` · ${formatHorariosLabel(t.horarios)}` : ""
                   }`
                 }
-                renderDetalle={(t) => (
-                  <div className="space-y-1 text-sm text-stone-700">
-                    <p>
-                      <strong>{t.titulo}</strong>
-                      {t.activo === false ? (
-                        <span className="ml-2 text-xs text-stone-400">Inactivo</span>
+                renderDetalle={(t) => {
+                  const detalle = String(t.detalle || "")
+                    .replace(/\bDosis:\s*/gi, "")
+                    .replace(/\bTiempo:\s*/gi, "")
+                    .replace(/\bIndicaciones:\s*/gi, "")
+                    .trim();
+                  return (
+                    <div className="space-y-1 text-sm text-stone-700">
+                      <p className="font-medium text-aguara-ink">
+                        {t.titulo}
+                        {t.activo === false ? (
+                          <span className="ml-2 text-xs font-normal text-stone-400">Inactivo</span>
+                        ) : null}
+                      </p>
+                      {detalle ? <p className="text-stone-600">{detalle}</p> : null}
+                      <p className="text-[11px] text-stone-500">
+                        Inicio {formatDate(t.fecha_inicio) || "—"}
+                        {" · "}
+                        {t.de_por_vida
+                          ? "De por vida"
+                          : `Fin ${formatDate(t.fecha_fin) || "—"}`}
+                      </p>
+                      {formatHorariosLabel(t.horarios) ? (
+                        <p className="text-[11px] text-stone-500">
+                          Horarios: {formatHorariosLabel(t.horarios)}
+                        </p>
                       ) : null}
-                    </p>
-                    {t.detalle ? <p>{t.detalle}</p> : null}
-                    <p>Inicio: {formatDate(t.fecha_inicio) || "—"}</p>
-                    <p>
-                      {t.de_por_vida
-                        ? "De por vida"
-                        : `Fin: ${formatDate(t.fecha_fin) || "—"}`}
-                    </p>
-                    {formatHorariosLabel(t.horarios) ? (
-                      <p>Horarios: {formatHorariosLabel(t.horarios)}</p>
-                    ) : null}
-                  </div>
-                )}
+                    </div>
+                  );
+                }}
                 form={
                   <form
                     className="space-y-2"
@@ -1630,7 +2060,7 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
                       setFichaMsg("");
                       setFichaErr("");
                       try {
-                        await crearTratamiento(clinicaId, {
+                        const creado = await crearTratamiento(clinicaId, {
                           paciente_id: paciente.id,
                           ...tratamientoForm,
                           horarios: normalizeHorarios(tratamientoForm.horarios),
@@ -1643,8 +2073,16 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
                           de_por_vida: false,
                           horarios: [""],
                         });
+                        if (creado?.id) {
+                          setTratamientos((prev) => [
+                            creado,
+                            ...(prev || []).filter((t) => String(t.id) !== String(creado.id)),
+                          ]);
+                          setTratamientoSel(String(creado.id));
+                        }
                         setFichaMsg("Tratamiento guardado.");
-                        await reloadFicha();
+                        setTratamientoCloseNonce((n) => n + 1);
+                        void reloadFicha();
                       } catch (err) {
                         setFichaErr(
                           err instanceof Error
@@ -1673,15 +2111,38 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
                         setTratamientoForm((v) => ({ ...v, detalle: e.target.value }))
                       }
                     />
-                    <input
-                      type="date"
-                      className={fieldClass}
-                      value={tratamientoForm.fecha_inicio}
-                      onChange={(e) =>
-                        setTratamientoForm((v) => ({ ...v, fecha_inicio: e.target.value }))
-                      }
-                      title="Inicio"
-                    />
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <label className="block text-xs text-stone-500">
+                        Fecha de inicio
+                        <input
+                          type="date"
+                          className={`${fieldClass} mt-1`}
+                          value={tratamientoForm.fecha_inicio}
+                          onChange={(e) =>
+                            setTratamientoForm((v) => ({
+                              ...v,
+                              fecha_inicio: e.target.value,
+                            }))
+                          }
+                        />
+                      </label>
+                      {!tratamientoForm.de_por_vida ? (
+                        <label className="block text-xs text-stone-500">
+                          Fecha de fin
+                          <input
+                            type="date"
+                            className={`${fieldClass} mt-1`}
+                            value={tratamientoForm.fecha_fin}
+                            onChange={(e) =>
+                              setTratamientoForm((v) => ({
+                                ...v,
+                                fecha_fin: e.target.value,
+                              }))
+                            }
+                          />
+                        </label>
+                      ) : null}
+                    </div>
                     <MedicacionExtrasFields
                       fieldClass={fieldClass}
                       horarios={tratamientoForm.horarios}
@@ -1696,11 +2157,7 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
                           fecha_fin: de_por_vida ? "" : v.fecha_fin,
                         }))
                       }
-                      fechaFin={tratamientoForm.fecha_fin}
-                      onFechaFinChange={(fecha_fin) =>
-                        setTratamientoForm((v) => ({ ...v, fecha_fin }))
-                      }
-                      fechaFinLabel="Fecha de finalización"
+                      showFechaFin={false}
                     />
                     <button type="submit" className={primaryBtnClass} disabled={busyFicha}>
                       Guardar tratamiento
@@ -1710,7 +2167,11 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
               />
 
               <FichaColocacionCard
+                key={`recordatorio-tutor-${recordatorioCloseNonce}`}
+                plain
                 title="Recordatorio tutor"
+                scrollVisible={3}
+                closeNonce={recordatorioCloseNonce}
                 items={recordatorios}
                 selected={recordatorioSel}
                 onSelect={setRecordatorioSel}
@@ -1726,21 +2187,27 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
                 }
                 renderDetalle={(r) => (
                   <div className="space-y-1 text-sm text-stone-700">
-                    <p>
-                      <strong>{r.titulo}</strong>{" "}
-                      <span className="text-stone-500">({r.tipo})</span>
+                    <p className="font-medium text-aguara-ink">
+                      {r.titulo}
+                      {r.tipo ? (
+                        <span className="ml-2 text-xs font-normal capitalize text-stone-400">
+                          {r.tipo}
+                        </span>
+                      ) : null}
                       {r.activo === false ? (
-                        <span className="ml-2 text-xs text-stone-400">Inactivo</span>
+                        <span className="ml-2 text-xs font-normal text-stone-400">Inactivo</span>
                       ) : null}
                     </p>
-                    {r.detalle ? <p>{r.detalle}</p> : null}
-                    <p>
+                    {r.detalle ? <p className="text-stone-600">{r.detalle}</p> : null}
+                    <p className="text-[11px] text-stone-500">
                       {r.de_por_vida
                         ? "De por vida"
-                        : `Fecha: ${formatDate(r.fecha_proxima) || "—"}`}
+                        : formatDate(r.fecha_proxima) || "—"}
                     </p>
                     {formatHorariosLabel(r.horarios) ? (
-                      <p>Horarios: {formatHorariosLabel(r.horarios)}</p>
+                      <p className="text-[11px] text-stone-500">
+                        Horarios: {formatHorariosLabel(r.horarios)}
+                      </p>
                     ) : null}
                   </div>
                 )}
@@ -1760,7 +2227,7 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
                       setFichaMsg("");
                       setFichaErr("");
                       try {
-                        await crearRecordatorio(clinicaId, {
+                        const creado = await crearRecordatorio(clinicaId, {
                           paciente_id: paciente.id,
                           cliente_id:
                             paciente.cliente_id || paciente.clinica_clientes?.id || null,
@@ -1775,8 +2242,17 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
                           de_por_vida: false,
                           horarios: [""],
                         });
+                        if (creado?.id) {
+                          setRecordatorios((prev) => [
+                            creado,
+                            ...(prev || []).filter((r) => String(r.id) !== String(creado.id)),
+                          ]);
+                          setRecordatorioSel(String(creado.id));
+                        }
                         setFichaMsg("Recordatorio cargado para el tutor.");
-                        await reloadFicha();
+                        // Remount: cierra el formulario y deja visible el listado con scroll.
+                        setRecordatorioCloseNonce((n) => n + 1);
+                        void reloadFicha();
                       } catch (err) {
                         setFichaErr(
                           err instanceof Error
@@ -1839,17 +2315,20 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
                         fechaFinLabel="Hasta / próxima fecha"
                       />
                     ) : (
-                      <input
-                        type="date"
-                        className={fieldClass}
-                        value={recordatorioForm.fecha_proxima}
-                        onChange={(e) =>
-                          setRecordatorioForm((v) => ({
-                            ...v,
-                            fecha_proxima: e.target.value,
-                          }))
-                        }
-                      />
+                      <label className="block text-xs text-stone-500">
+                        Fecha
+                        <input
+                          type="date"
+                          className={`${fieldClass} mt-1`}
+                          value={recordatorioForm.fecha_proxima}
+                          onChange={(e) =>
+                            setRecordatorioForm((v) => ({
+                              ...v,
+                              fecha_proxima: e.target.value,
+                            }))
+                          }
+                        />
+                      </label>
                     )}
                     <button type="submit" className={primaryBtnClass} disabled={busyFicha}>
                       Cargar para el tutor
@@ -1859,28 +2338,38 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
               />
 
               <FichaColocacionCard
+                plain
                 title="Archivo"
-                items={archivos}
+                scrollVisible={4}
+                items={archivos.filter((a) => a.tipo !== TIPO_CARNET_VACUNACION)}
                 selected={archivoSel}
                 onSelect={setArchivoSel}
                 emptyLabel="Sin archivos previos."
-                optionLabel={(a) => `${a.nombre} · ${a.tipo}`}
-                renderDetalle={(a) => (
-                  <div className="space-y-1 text-sm text-stone-700">
-                    <p>
-                      <a
-                        href={a.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="font-medium text-aguara-orange hover:underline"
-                      >
-                        {a.nombre}
-                      </a>{" "}
-                      <span className="text-stone-500">({a.tipo})</span>
-                    </p>
-                    <p className="text-xs text-stone-500">{formatDateTime(a.creado_en)}</p>
-                  </div>
-                )}
+                optionLabel={(a) => {
+                  const nombre = etiquetaNombreArchivo(a, paciente.nombre);
+                  const fecha = formatDate(a.creado_en, "");
+                  return fecha ? `${nombre} · ${fecha}` : nombre;
+                }}
+                renderDetalle={(a) => {
+                  const fecha = formatDate(a.creado_en, "");
+                  return (
+                    <div className="text-sm text-stone-700">
+                      <p className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                        <a
+                          href={a.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="font-medium text-aguara-orange hover:underline"
+                        >
+                          {etiquetaNombreArchivo(a, paciente.nombre)}
+                        </a>
+                        {fecha ? (
+                          <span className="text-[11px] tabular-nums text-stone-500">{fecha}</span>
+                        ) : null}
+                      </p>
+                    </div>
+                  );
+                }}
                 form={
                   <form
                     className="space-y-2"
@@ -1975,9 +2464,48 @@ export function FichaPaciente({ clinicaId, pacienteId, onBack, initialEditing = 
           ) : null}
         </div>
       </div>
+
+      <V3Modal
+        open={Boolean(selectedConsultaId)}
+        size="xl"
+        title={
+          consultaModal?.clinica_pacientes?.nombre ||
+          paciente?.nombre ||
+          "Historia clínica"
+        }
+        onClose={() => {
+          setSelectedConsultaId(null);
+          setAutoOpenDoc(null);
+        }}
+      >
+        {selectedConsultaId ? (
+          <DetalleConsulta
+            key={selectedConsultaId}
+            clinicaId={clinicaId}
+            consultaId={selectedConsultaId}
+            vets={vets}
+            hideBack
+            autoOpenDoc={autoOpenDoc}
+            onAutoOpenDocConsumed={() => setAutoOpenDoc(null)}
+            onBack={() => {
+              setSelectedConsultaId(null);
+              setAutoOpenDoc(null);
+            }}
+            onChanged={async () => {
+              await reloadFicha();
+            }}
+          />
+        ) : null}
+      </V3Modal>
     </div>
   );
 }
+
+const fichaAccionBtnClass =
+  "inline-flex h-7 shrink-0 items-center rounded-lg px-2.5 text-[11px] font-medium text-slate-500 transition hover:bg-[#FFF1E8] hover:text-[#F26419]";
+
+const fichaAgregarBtnClass =
+  "inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-[#FFF1E8] text-lg font-medium leading-none text-[#F26419] transition hover:bg-[#ffe4d1]";
 
 function FichaColocacionCard({
   title,
@@ -1988,41 +2516,60 @@ function FichaColocacionCard({
   renderDetalle,
   form,
   emptyLabel,
+  plain = false,
+  /** Si > 0: lista todos los ítems con scroll; altura ≈ N filas visibles. */
+  scrollVisible = 0,
+  /** Incrementar tras guardar para forzar el cierre del formulario. */
+  closeNonce = 0,
 }) {
   const [agregando, setAgregando] = useState(false);
+  const [historialAbierto, setHistorialAbierto] = useState(false);
   const itemsLenRef = useRef(items.length);
+  const modoScroll = Number(scrollVisible) > 0;
 
   // Tras guardar un ítem nuevo, cerrar el formulario.
   useEffect(() => {
     if (agregando && items.length > itemsLenRef.current) {
       setAgregando(false);
+      setHistorialAbierto(false);
       if (items[0]?.id) onSelect(String(items[0].id));
     }
     itemsLenRef.current = items.length;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items.length]);
 
+  useEffect(() => {
+    if (!closeNonce) return;
+    setAgregando(false);
+    setHistorialAbierto(false);
+    if (items[0]?.id) onSelect(String(items[0].id));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [closeNonce]);
+
   const ultimo = items[0] || null;
+  const anteriores = items.slice(1);
   const selectedItem =
     selected && selected !== FICHA_NUEVO
       ? items.find((item) => String(item.id) === String(selected)) || ultimo
       : ultimo;
+  const mostrandoAnterior =
+    Boolean(selectedItem) &&
+    Boolean(ultimo) &&
+    String(selectedItem.id) !== String(ultimo.id);
 
   return (
-    <div className={`${cardClass} space-y-3`}>
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <h3 className="font-semibold text-aguara-ink">{title}</h3>
+    <div className={plain ? "space-y-3" : `${cardClass} space-y-3`}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-2">
+          <h3 className="text-sm font-semibold text-aguara-ink">{title}</h3>
           {items.length > 0 ? (
-            <span className="rounded-full bg-stone-100 px-2 py-0.5 text-[11px] font-medium text-stone-600">
-              {items.length}
-            </span>
+            <span className="text-[11px] tabular-nums text-stone-400">{items.length}</span>
           ) : null}
         </div>
         {agregando ? (
           <button
             type="button"
-            className={secondaryBtnClass}
+            className={fichaAccionBtnClass}
             onClick={() => {
               setAgregando(false);
               if (ultimo?.id) onSelect(String(ultimo.id));
@@ -2033,31 +2580,95 @@ function FichaColocacionCard({
         ) : (
           <button
             type="button"
-            className={secondaryBtnClass}
+            className={fichaAgregarBtnClass}
+            aria-label="Agregar"
+            title="Agregar"
             onClick={() => {
               setAgregando(true);
+              setHistorialAbierto(false);
               onSelect(FICHA_NUEVO);
             }}
           >
-            Agregar
+            +
           </button>
         )}
       </div>
 
       {!agregando ? (
         ultimo ? (
-          <div className="rounded-lg border border-stone-100 bg-stone-50 px-3 py-2">
-            <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-stone-400">
-              Último
-            </p>
-            {renderDetalle(selectedItem || ultimo)}
-          </div>
+          modoScroll ? (
+            <ul
+              className="divide-y divide-stone-100 overflow-y-auto overscroll-contain border-y border-stone-100"
+              style={{ maxHeight: `${Number(scrollVisible) * 4.25}rem` }}
+            >
+              {items.map((item) => (
+                <li key={item.id} className="py-2.5 text-sm text-stone-700">
+                  {renderDetalle(item)}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div className="space-y-2 border-y border-stone-100 py-1">
+              <div className="py-2 text-sm text-stone-700">
+                {renderDetalle(mostrandoAnterior ? selectedItem : ultimo)}
+                {mostrandoAnterior ? (
+                  <button
+                    type="button"
+                    className={`${fichaAccionBtnClass} mt-2 px-0`}
+                    onClick={() => {
+                      onSelect(String(ultimo.id));
+                      setHistorialAbierto(false);
+                    }}
+                  >
+                    Volver al último
+                  </button>
+                ) : null}
+              </div>
+              {anteriores.length > 0 ? (
+                <div className="border-t border-stone-100 py-2">
+                  <button
+                    type="button"
+                    className={fichaAccionBtnClass}
+                    aria-expanded={historialAbierto}
+                    onClick={() => setHistorialAbierto((v) => !v)}
+                  >
+                    {historialAbierto ? "Ocultar" : "Ver"} {anteriores.length} registro
+                    {anteriores.length === 1 ? "" : "s"} anterior
+                    {anteriores.length === 1 ? "" : "es"}
+                  </button>
+                  {historialAbierto ? (
+                    <ul className="mt-2 divide-y divide-stone-100">
+                      {anteriores.map((item) => {
+                        const activo = String(selectedItem?.id) === String(item.id);
+                        return (
+                          <li key={item.id}>
+                            <button
+                              type="button"
+                              className={`w-full py-2.5 text-left transition hover:bg-[#FFF1E8]/60 ${
+                                activo ? "bg-[#FFF1E8]/40" : ""
+                              }`}
+                              onClick={() => onSelect(String(item.id))}
+                            >
+                              {typeof optionLabel === "function" ? (
+                                <p className="text-sm text-stone-700">{optionLabel(item)}</p>
+                              ) : (
+                                renderDetalle(item)
+                              )}
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+          )
         ) : (
           <p className="text-sm text-stone-500">{emptyLabel}</p>
         )
       ) : (
         <div className="space-y-2 border-t border-stone-100 pt-3">
-          <p className="text-sm font-medium text-aguara-ink">Nuevo</p>
           {form}
         </div>
       )}

@@ -2,18 +2,16 @@
 
 import { useMemo, useState } from "react";
 
+import { IconCheck, IconX } from "@/components/clinica/v3/icons";
 import {
   catalogoVacunasConEstado,
-  esVacunaAntirrabica,
   proximaFechaDesdeAplicacion,
-  uploadVacunaImagen,
 } from "@/lib/chapitas/vacunas";
 import { confirmGuardar } from "@/lib/confirmAction";
 
 /**
  * Lista compacta del catálogo de vacunas con vencimiento
  * y un solo botón para actualizar/cargar la fecha de colocación.
- * Para Antirrábica permite adjuntar imagen del comprobante.
  */
 export default function VacunasCatalogoList({
   especie,
@@ -33,8 +31,6 @@ export default function VacunasCatalogoList({
   );
   const [editNombre, setEditNombre] = useState(null);
   const [editFecha, setEditFecha] = useState("");
-  const [editImagenFile, setEditImagenFile] = useState(null);
-  const [editImagenPreview, setEditImagenPreview] = useState("");
   const [localBusy, setLocalBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -44,8 +40,6 @@ export default function VacunasCatalogoList({
   function resetEdit() {
     setEditNombre(null);
     setEditFecha("");
-    setEditImagenFile(null);
-    setEditImagenPreview("");
   }
 
   async function handleGuardar(fila) {
@@ -53,29 +47,15 @@ export default function VacunasCatalogoList({
       setError("Indicá la fecha de colocación.");
       return;
     }
-    const esAntirrabica = esVacunaAntirrabica(fila.nombre);
     if (!(await confirmGuardar(`la fecha de “${fila.nombre}”`))) return;
     setLocalBusy(true);
     setError("");
     setMessage("");
     try {
-      let imagen_url = fila.ultima?.imagen_url || null;
-      if (esAntirrabica && editImagenFile) {
-        imagen_url = await uploadVacunaImagen(editImagenFile, {
-          scope: `antirrabica-${String(fila.nombre || "vacuna")
-            .toLowerCase()
-            .replace(/\s+/g, "-")}`,
-        });
-      }
-
       const payload = {
         fecha: editFecha,
         proxima_fecha: proximaFechaDesdeAplicacion(editFecha),
       };
-      if (esAntirrabica) {
-        payload.imagen_url = imagen_url;
-      }
-
       const ultima = fila.ultima;
       if (ultima && canUpdateVacuna(ultima)) {
         await onActualizarFecha(ultima, payload);
@@ -83,11 +63,7 @@ export default function VacunasCatalogoList({
         await onRegistrar({ nombre: fila.nombre, ...payload });
       }
       resetEdit();
-      setMessage(
-        esAntirrabica && editImagenFile
-          ? `Antirrábica actualizada con imagen.`
-          : `Fecha de ${fila.nombre} actualizada.`,
-      );
+      setMessage(`Fecha de ${fila.nombre} actualizada.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo actualizar la fecha.");
     } finally {
@@ -95,14 +71,24 @@ export default function VacunasCatalogoList({
     }
   }
 
+  const hayColocadas = filas.some((f) => f.ultima);
+  const hayVencidas = filas.some((f) => f.vencida);
+  const vacunasAlDia = hayColocadas && !hayVencidas;
+
   return (
     <div className="space-y-2">
+      {vacunasAlDia ? (
+        <p className="flex items-center gap-1.5 text-xs">
+          <span className="rounded-full bg-emerald-100 px-2 py-0.5 font-medium text-emerald-800">
+            Al día
+          </span>
+          <span className="text-stone-500">Sin vacunas vencidas</span>
+        </p>
+      ) : null}
       <ul className="divide-y divide-stone-100 rounded-xl border border-stone-100 bg-white">
         {filas.map((fila) => {
           const ultima = fila.ultima;
           const editing = editNombre === fila.nombre;
-          const esAntirrabica = esVacunaAntirrabica(fila.nombre);
-          const imagenUrl = ultima?.imagen_url || "";
 
           return (
             <li key={fila.nombre} className="px-3 py-2">
@@ -114,13 +100,21 @@ export default function VacunasCatalogoList({
                       <span className="ml-1.5 rounded-full bg-red-100 px-1.5 py-0.5 text-[10px] font-medium text-red-800">
                         Vencida
                       </span>
+                    ) : ultima ? (
+                      <span className="ml-1.5 rounded-full bg-emerald-100 px-1.5 py-0.5 text-[10px] font-medium text-emerald-800">
+                        Al día
+                      </span>
                     ) : null}
                     <span className="text-stone-400"> · </span>
                     {ultima ? (
                       <>
                         <span>{formatDate(ultima.fecha) || "—"}</span>
                         <span className="text-stone-400"> · vence </span>
-                        <span className={fila.vencida ? "font-medium text-red-700" : ""}>
+                        <span
+                          className={
+                            fila.vencida ? "font-medium text-red-700" : "text-emerald-700"
+                          }
+                        >
                           {formatDate(fila.vencimiento) || "—"}
                         </span>
                       </>
@@ -128,27 +122,11 @@ export default function VacunasCatalogoList({
                       <span className="text-stone-400">Sin colocar</span>
                     )}
                   </p>
-                  {esAntirrabica && imagenUrl && !editing ? (
-                    <a
-                      href={imagenUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="mt-1.5 inline-flex items-center gap-2 text-xs font-medium text-[#f37021] hover:underline"
-                    >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={imagenUrl}
-                        alt="Comprobante antirrábica"
-                        className="h-10 w-10 rounded-lg border border-stone-200 object-cover"
-                      />
-                      Ver imagen
-                    </a>
-                  ) : null}
                 </div>
                 {!editing ? (
                   <button
                     type="button"
-                    className="inline-flex h-7 shrink-0 items-center rounded-lg border border-stone-300 bg-white px-2.5 text-[11px] font-medium text-stone-700 hover:border-stone-400 disabled:opacity-60"
+                    className="inline-flex h-7 shrink-0 items-center rounded-lg border border-aguara-orange/25 bg-[#fff4eb] px-2.5 text-[11px] font-medium text-aguara-orange hover:bg-[#ffe8d6] disabled:opacity-60"
                     disabled={trabajando}
                     onClick={() => {
                       setEditNombre(fila.nombre);
@@ -157,96 +135,44 @@ export default function VacunasCatalogoList({
                           ? String(ultima.fecha).slice(0, 10)
                           : new Date().toISOString().slice(0, 10),
                       );
-                      setEditImagenFile(null);
-                      setEditImagenPreview(imagenUrl || "");
                       setError("");
                       setMessage("");
                     }}
                   >
-                    Actualizar fecha
+                    Actualizar
                   </button>
                 ) : null}
               </div>
 
               {editing ? (
-                <div className="mt-1.5 space-y-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <input
-                      type="date"
-                      aria-label={`Fecha de ${fila.nombre}`}
-                      className={`${fieldClass} max-w-[11rem] py-1.5 text-sm`}
-                      value={editFecha}
-                      onChange={(e) => setEditFecha(e.target.value)}
-                    />
-                    <button
-                      type="button"
-                      className={`${primaryBtnClass} h-8 px-3 text-xs`}
-                      disabled={trabajando}
-                      onClick={() => handleGuardar(fila)}
-                    >
-                      Guardar
-                    </button>
-                    <button
-                      type="button"
-                      className={`${secondaryBtnClass} h-8 px-3 text-xs`}
-                      disabled={trabajando}
-                      onClick={resetEdit}
-                    >
-                      Cancelar
-                    </button>
-                  </div>
-
-                  {esAntirrabica ? (
-                    <div className="rounded-lg border border-dashed border-stone-200 bg-stone-50/80 px-3 py-2">
-                      <p className="text-xs font-medium text-stone-700">
-                        Imagen de la última antirrábica
-                      </p>
-                      <p className="mt-0.5 text-[11px] text-stone-500">
-                        Opcional. JPG, PNG o WebP (máx. 4 MB).
-                      </p>
-                      <div className="mt-2 flex flex-wrap items-center gap-3">
-                        {editImagenPreview ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
-                            src={editImagenPreview}
-                            alt="Vista previa antirrábica"
-                            className="h-16 w-16 rounded-lg border border-stone-200 object-cover"
-                          />
-                        ) : null}
-                        <label className="inline-flex cursor-pointer items-center rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-medium text-stone-700 hover:border-stone-400">
-                          {editImagenFile || editImagenPreview
-                            ? "Cambiar imagen"
-                            : "Subir imagen"}
-                          <input
-                            type="file"
-                            accept="image/jpeg,image/png,image/webp"
-                            className="hidden"
-                            disabled={trabajando}
-                            onChange={(e) => {
-                              const file = e.target.files?.[0] || null;
-                              e.target.value = "";
-                              if (!file) return;
-                              setEditImagenFile(file);
-                              setEditImagenPreview(URL.createObjectURL(file));
-                            }}
-                          />
-                        </label>
-                        {editImagenFile ? (
-                          <button
-                            type="button"
-                            className="text-xs text-stone-500 underline hover:text-stone-800"
-                            disabled={trabajando}
-                            onClick={() => {
-                              setEditImagenFile(null);
-                              setEditImagenPreview(imagenUrl || "");
-                            }}
-                          >
-                            Quitar selección
-                          </button>
-                        ) : null}
-                      </div>
-                    </div>
-                  ) : null}
+                <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                  <input
+                    type="date"
+                    aria-label={`Fecha de ${fila.nombre}`}
+                    className={`${fieldClass} max-w-[11rem] py-1.5 text-sm`}
+                    value={editFecha}
+                    onChange={(e) => setEditFecha(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-emerald-700 transition hover:bg-emerald-50 disabled:opacity-60"
+                    disabled={trabajando}
+                    title="Guardar"
+                    aria-label="Guardar fecha"
+                    onClick={() => handleGuardar(fila)}
+                  >
+                    <IconCheck className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-red-600 transition hover:bg-red-50 disabled:opacity-60"
+                    disabled={trabajando}
+                    title="Cancelar"
+                    aria-label="Cancelar"
+                    onClick={resetEdit}
+                  >
+                    <IconX className="h-4 w-4" />
+                  </button>
                 </div>
               ) : null}
             </li>

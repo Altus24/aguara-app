@@ -144,9 +144,9 @@ export default function DashboardSectionV3({ clinicaId, onNavigate }) {
             </button>
             <button
               type="button"
-              title="Red Aguará"
-              aria-label="Ir a Red Aguará"
-              onClick={() => onNavigate("tutores")}
+              title="Tutores"
+              aria-label="Ir a tutores"
+              onClick={() => onNavigate("clientes")}
               className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-sm transition hover:border-slate-300 hover:bg-slate-50 hover:text-[#f37021]"
             >
               <IconUsers className="h-5 w-5" />

@@ -30,7 +30,7 @@ const LOGO_OPTIONS = [
 
 const PREVIEW_PACIENTE = {
   nombre: "Toby",
-  especie: "Perro",
+  especie: "Canino",
   fecha_nacimiento: "2022-08-15",
   sexo: "Macho",
   raza: "Mestizo",

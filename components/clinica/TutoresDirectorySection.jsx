@@ -22,6 +22,12 @@ function detalleMascotaBusqueda(m) {
   return bits.length ? bits.join(" · ") : null;
 }
 
+function mascotaIdValido(mascota) {
+  const id = String(mascota?.id || "").trim();
+  if (!id || id.startsWith("pac-")) return null;
+  return id;
+}
+
 export default function TutoresDirectorySection({
   clinicaId,
   clinicaNombre,
@@ -34,7 +40,7 @@ export default function TutoresDirectorySection({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
-  const [busyId, setBusyId] = useState("");
+  const [busyKey, setBusyKey] = useState("");
 
   async function runSearch(rawTerm = q) {
     const term = String(rawTerm || "").trim();
@@ -60,8 +66,14 @@ export default function TutoresDirectorySection({
     }
   }
 
-  async function pedirAcceso(tutor) {
-    setBusyId(tutor.id);
+  async function pedirAcceso(tutor, mascota) {
+    const mascotaId = mascotaIdValido(mascota);
+    if (!mascotaId) {
+      setError("Para pedir acceso necesitás el identificador de esa mascota.");
+      return;
+    }
+    const key = `${tutor.id}:${mascotaId}`;
+    setBusyKey(key);
     setError("");
     setMessage("");
     try {
@@ -69,20 +81,35 @@ export default function TutoresDirectorySection({
         clinicaId,
         clinicaNombre,
         tutorId: tutor.id,
+        mascotaId,
+        mascotaNombre: mascota.nombre,
       });
-      setMessage(`Solicitud enviada a ${tutor.nombre_completo}. Esperá su aceptación.`);
+      setMessage(
+        `Solicitud enviada a ${tutor.nombre_completo} para ver a ${mascota.nombre}. Solo esa mascota quedará visible si acepta.`,
+      );
       if (searched && q.trim()) await runSearch(q);
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo enviar la solicitud.");
     } finally {
-      setBusyId("");
+      setBusyKey("");
     }
   }
 
-  async function verPerfilMascota(tutor) {
-    const mascota = tutor.mascotas?.[0] || null;
+  async function verPerfilMascota(tutor, mascotaPreferida = null) {
+    const autorizadaId = tutor.mascota_autorizada_id || tutor.compartir?.mascota_id || null;
+    if (!autorizadaId) {
+      setError("No hay una mascota autorizada. Pedí acceso por su identificador.");
+      return;
+    }
+    const mascota =
+      (tutor.mascotas || []).find((m) => String(m.id) === String(autorizadaId)) ||
+      (mascotaPreferida && String(mascotaPreferida.id) === String(autorizadaId)
+        ? mascotaPreferida
+        : null);
     if (!mascota) {
-      setError("No hay mascota asociada a este resultado.");
+      setError(
+        `El acceso autorizado es solo para ${autorizadaId}. Esta búsqueda es de otra mascota.`,
+      );
       return;
     }
     if (typeof onOpenPaciente !== "function") {
@@ -90,7 +117,8 @@ export default function TutoresDirectorySection({
       return;
     }
 
-    setBusyId(tutor.id);
+    const key = `${tutor.id}:ver:${mascota.id}`;
+    setBusyKey(key);
     setError("");
     setMessage("");
     try {
@@ -99,13 +127,14 @@ export default function TutoresDirectorySection({
         pacienteId = String(mascota.id).slice(4);
       }
       if (!pacienteId) {
-        if (String(mascota.id || "").startsWith("pac-")) {
-          throw new Error("No se pudo identificar la mascota.");
+        const mascotaId = mascotaIdValido(mascota) || autorizadaId;
+        if (!mascotaId) {
+          throw new Error("No se pudo identificar la mascota autorizada.");
         }
         const created = await sincronizarMascotaCompartidaEnClinica({
           clinicaId,
           tutorId: tutor.id,
-          mascotaId: mascota.id,
+          mascotaId,
         });
         pacienteId = created?.id || null;
       }
@@ -116,7 +145,7 @@ export default function TutoresDirectorySection({
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo abrir el perfil.");
     } finally {
-      setBusyId("");
+      setBusyKey("");
     }
   }
 
@@ -128,8 +157,8 @@ export default function TutoresDirectorySection({
             <h2 className="text-lg font-semibold text-aguara-ink">Red Aguará</h2>
           )}
           <p className={`text-sm text-stone-500 ${compactHeader ? "" : "mt-1"}`}>
-            Buscá por N° de sistema, identificador QR o número de chip. Completá el dato y
-            presioná Enter. Los nombres solo aparecen después de buscar.
+            Buscá por N° de sistema, identificador QR o número de chip. El acceso se pide por
+            mascota: si el tutor acepta, la clínica solo ve esa mascota.
           </p>
         </div>
 
@@ -174,64 +203,99 @@ export default function TutoresDirectorySection({
               </p>
             ) : (
               <ul className="divide-y divide-stone-100">
-                {items.map((t) => {
+                {items.flatMap((t) => {
                   const estado = t.compartir?.estado;
-                  return (
-                    <li
-                      key={t.id}
-                      className="flex flex-wrap items-start justify-between gap-3 py-3"
-                    >
-                      <div>
-                        <p className="font-medium text-aguara-ink">{t.nombre_completo}</p>
-                        <p className="text-sm text-stone-500">
-                          {t.mascotas.length === 0
-                            ? "Sin mascotas coincidentes"
-                            : t.mascotas
-                                .map((m) => {
-                                  const meta = detalleMascotaBusqueda(m);
-                                  return meta ? `${m.nombre} (${meta})` : m.nombre;
-                                })
-                                .join(" · ")}
-                        </p>
-                        {estado === "pendiente" ? (
-                          <p className="mt-1 text-xs text-amber-700">
-                            Solicitud pendiente de aceptación
+                  const autorizadaId = t.mascota_autorizada_id || t.compartir?.mascota_id || null;
+                  const mascotas = t.mascotas?.length ? t.mascotas : [null];
+                  return mascotas.map((m, idx) => {
+                    const mascotaId = mascotaIdValido(m);
+                    const busyPedir = busyKey === `${t.id}:${mascotaId || ""}`;
+                    const busyVer = busyKey.startsWith(`${t.id}:ver:`);
+                    // Solo la mascota del permiso (nunca “todo el tutor”).
+                    const esAutorizada = Boolean(
+                      m?.acceso_autorizado ||
+                        (estado === "aceptada" &&
+                          autorizadaId &&
+                          mascotaId &&
+                          String(autorizadaId) === String(mascotaId)),
+                    );
+                    const autorizadaOtra =
+                      estado === "aceptada" &&
+                      autorizadaId &&
+                      mascotaId &&
+                      String(autorizadaId) !== String(mascotaId);
+                    const pendienteEsta =
+                      estado === "pendiente" &&
+                      t.compartir?.mascota_id &&
+                      mascotaId &&
+                      String(t.compartir.mascota_id) === String(mascotaId);
+                    const meta = m ? detalleMascotaBusqueda(m) : null;
+                    return (
+                      <li
+                        key={`${t.id}-${mascotaId || idx}`}
+                        className="flex flex-wrap items-start justify-between gap-3 py-3"
+                      >
+                        <div>
+                          <p className="font-medium text-aguara-ink">{t.nombre_completo}</p>
+                          <p className="text-sm text-stone-500">
+                            {m
+                              ? meta
+                                ? `${m.nombre} (${meta})`
+                                : m.nombre
+                              : "Sin mascota coincidente"}
                           </p>
-                        ) : null}
-                        {estado === "aceptada" ? (
-                          <p className="mt-1 text-xs text-emerald-700">Perfil compartido</p>
-                        ) : null}
-                        {estado === "rechazada" ? (
-                          <p className="mt-1 text-xs text-stone-500">Solicitud rechazada</p>
-                        ) : null}
-                      </div>
-                      <div className="flex flex-wrap gap-2">
-                        {estado === "aceptada" ? (
-                          <button
-                            type="button"
-                            className={primaryBtnClass}
-                            disabled={busyId === t.id}
-                            onClick={() => verPerfilMascota(t)}
-                          >
-                            {busyId === t.id ? "…" : "Ver perfil"}
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            className={secondaryBtnClass}
-                            disabled={busyId === t.id || estado === "pendiente"}
-                            onClick={() => pedirAcceso(t)}
-                          >
-                            {estado === "pendiente"
-                              ? "Pendiente…"
-                              : estado === "rechazada"
-                                ? "Volver a solicitar"
-                                : "Pedir acceso"}
-                          </button>
-                        )}
-                      </div>
-                    </li>
-                  );
+                          {pendienteEsta ? (
+                            <p className="mt-1 text-xs text-amber-700">
+                              Solicitud pendiente de aceptación
+                              {m?.nombre ? ` · ${m.nombre}` : ""}
+                            </p>
+                          ) : null}
+                          {esAutorizada ? (
+                            <p className="mt-1 text-xs text-emerald-700">
+                              Acceso autorizado a esta mascota
+                            </p>
+                          ) : null}
+                          {autorizadaOtra ? (
+                            <p className="mt-1 text-xs text-stone-500">
+                              Acceso autorizado a otra mascota del tutor ({autorizadaId}), no a
+                              esta.
+                            </p>
+                          ) : null}
+                          {estado === "rechazada" &&
+                          t.compartir?.mascota_id &&
+                          String(t.compartir.mascota_id) === String(mascotaId) ? (
+                            <p className="mt-1 text-xs text-stone-500">Solicitud rechazada</p>
+                          ) : null}
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          {esAutorizada ? (
+                            <button
+                              type="button"
+                              className={primaryBtnClass}
+                              disabled={busyVer}
+                              onClick={() => verPerfilMascota(t, m)}
+                            >
+                              {busyVer ? "…" : "Ver perfil"}
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className={secondaryBtnClass}
+                              disabled={!mascotaId || busyPedir || pendienteEsta}
+                              onClick={() => pedirAcceso(t, m)}
+                            >
+                              {pendienteEsta
+                                ? "Pendiente…"
+                                : estado === "rechazada" &&
+                                    String(t.compartir?.mascota_id || "") === String(mascotaId)
+                                  ? "Volver a solicitar"
+                                  : "Pedir acceso"}
+                            </button>
+                          )}
+                        </div>
+                      </li>
+                    );
+                  });
                 })}
               </ul>
             )}

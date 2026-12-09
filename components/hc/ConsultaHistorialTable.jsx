@@ -1,6 +1,6 @@
 "use client";
 
-import { formatDateTime } from "@/components/clinica/ui";
+import { formatDate, formatTime } from "@/components/clinica/ui";
 import { V3Avatar, V3Badge } from "@/components/clinica/v3/ui";
 import {
   archivosConsultaPorTipo,
@@ -24,13 +24,26 @@ export function nombreVeterinarioConsulta(consulta) {
   return firmado.replace(/\s*·\s*Mat\.\s*.+$/i, "").trim() || "—";
 }
 
+function FechaHoraBlock({ value, className = "" }) {
+  const fecha = formatDate(value, "");
+  const hora = formatTime(value, "");
+  if (!fecha && !hora) {
+    return <p className={`text-xs text-slate-500 ${className}`}>—</p>;
+  }
+  return (
+    <div className={`leading-tight tabular-nums text-slate-500 ${className}`}>
+      {fecha ? <p className="text-xs">{fecha}</p> : null}
+      {hora ? <p className="text-[11px] text-slate-400">{hora}</p> : null}
+    </div>
+  );
+}
+
 function MascotaCell({ consulta }) {
   const paciente = consulta.clinica_pacientes;
   const nombre =
     consulta.mascota_nombre || paciente?.nombre || "Paciente";
   const sub = especieRaza(paciente);
   const foto = paciente?.foto_url;
-  const fecha = formatDateTime(consulta.fecha);
 
   return (
     <div className="flex min-w-0 items-center gap-3">
@@ -38,9 +51,7 @@ function MascotaCell({ consulta }) {
       <div className="min-w-0">
         <p className="truncate font-medium text-slate-900">{nombre}</p>
         {sub ? <p className="truncate text-xs text-slate-500">{sub}</p> : null}
-        {fecha && fecha !== "—" ? (
-          <p className="truncate text-xs tabular-nums text-slate-500">{fecha}</p>
-        ) : null}
+        {consulta.fecha ? <FechaHoraBlock value={consulta.fecha} className="mt-0.5" /> : null}
       </div>
     </div>
   );
@@ -54,6 +65,9 @@ function CampoClinico({ label, value }) {
     </div>
   );
 }
+
+const accionIconClass =
+  "grid size-8 place-items-center rounded-lg text-slate-500 transition hover:bg-[#FFF1E8] hover:text-[#F26419]";
 
 function AccionesConsulta({ consulta, archivos, onOpen, onDownload }) {
   const recetas = archivosConsultaPorTipo(archivos, consulta.id, ["receta"]);
@@ -74,7 +88,7 @@ function AccionesConsulta({ consulta, archivos, onOpen, onDownload }) {
           target="_blank"
           rel="noreferrer"
           download={archivo.nombre || "receta.jpg"}
-          className="grid size-8 place-items-center rounded-full bg-[#FFF1E8] text-xs font-bold text-[#F26419] hover:bg-[#ffe4d1]"
+          className={`${accionIconClass} text-xs font-semibold`}
           aria-label={
             recetas.length > 1
               ? `Ver o descargar receta ${idx + 1}`
@@ -92,7 +106,7 @@ function AccionesConsulta({ consulta, archivos, onOpen, onDownload }) {
           target="_blank"
           rel="noreferrer"
           download={archivo.nombre || "pedido-estudio.jpg"}
-          className="grid size-8 place-items-center rounded-full bg-[#FFF1E8] text-xs font-bold text-[#F26419] hover:bg-[#ffe4d1]"
+          className={`${accionIconClass} text-xs font-semibold`}
           aria-label={
             estudios.length > 1
               ? `Ver o descargar pedido de estudio ${idx + 1}`
@@ -111,7 +125,7 @@ function AccionesConsulta({ consulta, archivos, onOpen, onDownload }) {
         <button
           type="button"
           onClick={() => onDownload(consulta)}
-          className="grid size-8 place-items-center rounded-full text-[#F26419] hover:bg-[#FFF1E8]"
+          className={accionIconClass}
           aria-label="Descargar consulta"
           title="Descargar consulta"
         >
@@ -121,7 +135,7 @@ function AccionesConsulta({ consulta, archivos, onOpen, onDownload }) {
       <button
         type="button"
         onClick={() => onOpen?.(consulta)}
-        className="grid size-8 place-items-center rounded-full text-[#F26419] hover:bg-[#FFF1E8]"
+        className={accionIconClass}
         aria-label="Ver historia clínica"
         title="Ver historia clínica"
       >
@@ -168,16 +182,10 @@ export function ConsultaHistorialTable({
           {consultas.map((c) => {
             const estado = estadoConsultaUi(c, clinicaId ?? c.clinica_id);
             return (
-              <tr
-                key={c.id}
-                className="cursor-pointer transition hover:bg-slate-50/80"
-                onClick={() => onOpen?.(c)}
-              >
+              <tr key={c.id} className="transition hover:bg-slate-50/80">
                 <td className="px-4 py-3 sm:px-5">
                   {hideMascota ? (
-                    <p className="text-xs tabular-nums text-slate-500">
-                      {formatDateTime(c.fecha)}
-                    </p>
+                    <FechaHoraBlock value={c.fecha} />
                   ) : (
                     <MascotaCell consulta={c} />
                   )}

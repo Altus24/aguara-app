@@ -17,6 +17,7 @@ import {
   v3PrimaryBtn,
   v3SecondaryBtn,
 } from "@/components/clinica/v3/ui";
+import ClinicReadOnlyBanner from "@/components/clinica/ClinicReadOnlyBanner";
 import { usePanelNestedView } from "@/components/shared/PanelNavContext";
 import { listarClientes, listarPacientes } from "@/lib/chapitas/clinicaOps";
 
@@ -27,6 +28,8 @@ export default function ClientesSectionV3({
   clinicaId,
   clinicaNombre,
   onVerMascotasCliente,
+  readOnly = false,
+  isActive = true,
 }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -122,7 +125,7 @@ export default function ClientesSectionV3({
     }
   }
 
-  usePanelNestedView(Boolean(clienteFocusId), () => {
+  usePanelNestedView(isActive && Boolean(clienteFocusId), () => {
     if (!clienteFocusId) return false;
     setClienteFocusId(null);
     setClienteInitialEditing(false);
@@ -148,14 +151,17 @@ export default function ClientesSectionV3({
 
   return (
     <div className="space-y-6">
+      <ClinicReadOnlyBanner show={readOnly} />
       <V3PageHeader
         title="Gestión de Clientes"
         subtitle="Dueños, contacto y mascotas asociadas."
         action={
-          <button type="button" className={v3PrimaryBtn} onClick={() => setModalNuevo(true)}>
-            <IconPlus />
-            Nuevo Cliente
-          </button>
+          readOnly ? null : (
+            <button type="button" className={v3PrimaryBtn} onClick={() => setModalNuevo(true)}>
+              <IconPlus />
+              Nuevo Cliente
+            </button>
+          )
         }
       />
 

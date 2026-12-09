@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import {
   cardClass,
@@ -14,6 +14,7 @@ import RegistrarClienteMascotaPanel from "@/components/clinica/RegistrarClienteM
 import useClinicaCabeceraOptions from "@/components/clinica/useClinicaCabeceraOptions";
 import MascotaRegistroFields, {
   emptyPetFormConCabecera,
+  especieParaGuardar,
   validateMascotaRegistroForm,
 } from "@/components/mascotas/MascotaRegistroFields";
 import {
@@ -37,6 +38,10 @@ import {
   validarVeterinarioOfreceServicio,
 } from "@/lib/chapitas/clinicas";
 import { DESPARASITACION_TIPOS } from "@/lib/chapitas/desparasitaciones";
+import {
+  MASCOTA_MAX_PHOTO_BYTES,
+  MASCOTA_PHOTO_TYPES,
+} from "@/lib/chapitas/mascotasTutor";
 import {
   VET_SEGUN_DISPONIBILIDAD,
   elegirVeterinarioSegunDisponibilidad,
@@ -155,7 +160,47 @@ export default function CitaForm({
   const [showNuevaMascota, setShowNuevaMascota] = useState(false);
   const [petForm, setPetForm] = useState(() => emptyPetFormConCabecera(clinicaId));
   const [savingPet, setSavingPet] = useState(false);
+  const [foto, setFoto] = useState(null);
+  const [preview, setPreview] = useState(null);
+  const previewRef = useRef(null);
   const clinicasCabecera = useClinicaCabeceraOptions(clinicaId);
+
+  useEffect(() => {
+    return () => {
+      if (previewRef.current) URL.revokeObjectURL(previewRef.current);
+    };
+  }, []);
+
+  function clearFoto() {
+    if (previewRef.current) URL.revokeObjectURL(previewRef.current);
+    previewRef.current = null;
+    setFoto(null);
+    setPreview(null);
+  }
+
+  function handlePhoto(event) {
+    const file = event.target.files?.[0] ?? null;
+    if (!file) {
+      clearFoto();
+      return;
+    }
+    if (!MASCOTA_PHOTO_TYPES.has(file.type)) {
+      setError("La foto tiene que ser JPG, PNG o WebP.");
+      event.target.value = "";
+      return;
+    }
+    if (file.size > MASCOTA_MAX_PHOTO_BYTES) {
+      setError("La foto no puede superar 4 MB.");
+      event.target.value = "";
+      return;
+    }
+    setError("");
+    if (previewRef.current) URL.revokeObjectURL(previewRef.current);
+    const url = URL.createObjectURL(file);
+    previewRef.current = url;
+    setFoto(file);
+    setPreview(url);
+  }
 
   useEffect(() => {
     setPetForm((f) =>
@@ -455,11 +500,12 @@ export default function CitaForm({
       const creado = await crearPaciente(clinicaId, {
         cliente_id: form.cliente_id,
         nombre: petForm.nombre_mascota,
-        especie: petForm.especie,
+        especie: especieParaGuardar(petForm),
         raza: petForm.raza,
         sexo: petForm.sexo,
         castrado: petForm.castrado,
         temperamento: petForm.temperamento,
+        color: petForm.color,
         fecha_nacimiento: petForm.fecha_nacimiento,
         peso: petForm.peso,
         nro_chip: petForm.nro_chip,
@@ -470,6 +516,7 @@ export default function CitaForm({
         clinica_ref_nombre: petForm.clinica_ref_nombre,
         clinica_ref_direccion: petForm.clinica_ref_direccion,
         clinica_ref_telefono: petForm.clinica_ref_telefono,
+        foto,
       });
       const nextList = [creado, ...pacientesLocal.filter((p) => p.id !== creado.id)];
       setPacientesLocal(nextList);
@@ -477,6 +524,7 @@ export default function CitaForm({
       setForm((f) => ({ ...f, paciente_id: creado.id }));
       setShowNuevaMascota(false);
       setPetForm(emptyPetFormConCabecera(clinicaId));
+      clearFoto();
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo crear la mascota.");
     } finally {
@@ -828,6 +876,8 @@ export default function CitaForm({
               fotoInputId="cita-nueva-mascota"
               showTitle={false}
               clinicas={clinicasCabecera}
+              preview={preview}
+              onPhoto={handlePhoto}
             />
             <button
               type="button"

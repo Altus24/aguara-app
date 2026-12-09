@@ -115,6 +115,10 @@ export default function PerfilSection({ tutor, onSolicitudesChange, compactHeade
         setMascotaElegida((prev) => {
           const next = { ...prev };
           for (const sol of shares) {
+            if (sol.mascota_id) {
+              next[sol.id] = sol.mascota_id;
+              continue;
+            }
             if (!next[sol.id] && pets.mascotas?.[0]?.chapita_id) {
               next[sol.id] = pets.mascotas[0].chapita_id;
             } else if (!next[sol.id] && pets.mascotas?.[0]?.key) {
@@ -249,8 +253,9 @@ export default function PerfilSection({ tutor, onSolicitudesChange, compactHeade
                 </p>
               </div>
               <p className="mt-1 text-sm text-amber-900/80">
-                Quiere ver tus datos de contacto y una mascota que elijas. Sin aceptar solo ven tu
-                nombre y los nombres de tus mascotas.
+                {sol.mascota_id
+                  ? "Pide acceso solo a una mascota concreta. Si aceptás, la clínica verá únicamente esa mascota."
+                  : "Quiere ver tus datos de contacto y una mascota que elijas."}
               </p>
               {sol.mensaje ? <p className="mt-2 text-sm text-amber-900">{sol.mensaje}</p> : null}
               <div className="mt-3">
@@ -260,7 +265,8 @@ export default function PerfilSection({ tutor, onSolicitudesChange, compactHeade
                 <select
                   id={`share-pet-${sol.id}`}
                   className={fieldClass}
-                  value={mascotaElegida[sol.id] || ""}
+                  value={mascotaElegida[sol.id] || sol.mascota_id || ""}
+                  disabled={Boolean(sol.mascota_id)}
                   onChange={(e) =>
                     setMascotaElegida((prev) => ({ ...prev, [sol.id]: e.target.value }))
                   }
@@ -268,6 +274,7 @@ export default function PerfilSection({ tutor, onSolicitudesChange, compactHeade
                   <option value="">Seleccionar mascota…</option>
                   {mascotas
                     .filter((m) => m.chapita_id)
+                    .filter((m) => !sol.mascota_id || String(m.chapita_id) === String(sol.mascota_id))
                     .map((m) => (
                       <option key={m.key} value={m.chapita_id}>
                         {m.nombre}
@@ -275,7 +282,11 @@ export default function PerfilSection({ tutor, onSolicitudesChange, compactHeade
                       </option>
                     ))}
                 </select>
-                {mascotas.filter((m) => m.chapita_id).length === 0 ? (
+                {sol.mascota_id ? (
+                  <p className="mt-1 text-xs text-amber-800">
+                    La clínica pidió esta mascota por su identificador; no se puede cambiar.
+                  </p>
+                ) : mascotas.filter((m) => m.chapita_id).length === 0 ? (
                   <p className="mt-1 text-xs text-amber-800">
                     Necesitás una mascota con identificador QR para compartir.
                   </p>
@@ -293,9 +304,11 @@ export default function PerfilSection({ tutor, onSolicitudesChange, compactHeade
                       await aceptarCompartirPerfilTutor(
                         tutor.id,
                         sol.id,
-                        mascotaElegida[sol.id],
+                        mascotaElegida[sol.id] || sol.mascota_id,
                       );
-                      setMessage("Compartiste tu perfil y la mascota elegida con la clínica.");
+                      setMessage(
+                        "Compartiste esa mascota con la clínica. Solo verán esa ficha.",
+                      );
                       await loadSolicitudes();
                     } catch (err) {
                       setError(err instanceof Error ? err.message : "No se pudo aceptar.");

@@ -24,8 +24,13 @@ import {
   PanelBackButton,
   PanelNavProvider,
 } from "@/components/shared/PanelNavContext";
+import { ClinicAccessProvider } from "@/context/ClinicAccessContext";
 import { useClinicAuth } from "@/context/ClinicAuthContext";
 import { useBindPanelView, usePanelView } from "@/context/PanelViewContext";
+import {
+  DIAS_PRUEBA_AL_APROBAR,
+  resolveClinicaAcceso,
+} from "@/lib/chapitas/clinicaAcceso";
 import {
   listarCitasPendientes,
   listarNotificacionesClinica,
@@ -33,12 +38,12 @@ import {
 } from "@/lib/chapitas/clinicaOps";
 import {
   PLAZO_APROBACION_DIAS,
-  clinicaEstaAprobada,
   clinicaEstaPendiente,
   clinicaEstaRechazada,
 } from "@/lib/chapitas/clinicaRegistro";
 import { panelShellClassName } from "@/lib/chapitas/panelViewPrefs";
 import { usePanelShellMode } from "@/lib/chapitas/usePanelShellMode";
+import { formatDate } from "@/lib/dateFormat";
 
 function SectionLoading() {
   return <p className="p-4 text-sm text-slate-500">Cargando…</p>;
@@ -85,6 +90,9 @@ const NAV = [
   { id: "tutores", label: "Red Aguará", icon: IconUsers },
   { id: "config", label: "Configuración", icon: IconSettings },
 ];
+
+/** Mientras Aguará no da el alta, solo pueden completar su ficha/configuración. */
+const NAV_PENDIENTE = NAV.filter((item) => item.id === "config");
 
 const TAB_STORAGE_KEY = "aguara_clinica_v3_panel_tab";
 const NAV_IDS = new Set(NAV.map((item) => item.id));
@@ -138,8 +146,19 @@ export default function ClinicaPanelV3() {
   const [alertDismissed, setAlertDismissed] = useState(false);
   const [mascotasClienteFiltro, setMascotasClienteFiltro] = useState(null);
   const [mascotasPacienteFocusId, setMascotasPacienteFocusId] = useState(null);
-  /** Remonta la sección al re-clickear la misma pestaña / volver al inicio. */
-  const [tabInstanceKey, setTabInstanceKey] = useState(0);
+  /** Pide reset de vista anidada sin remount (keep-alive de secciones). */
+  const [nestedResetTick, setNestedResetTick] = useState(0);
+  /** Tabs ya visitadas: se mantienen montadas ocultas para no re-descargar chunk ni re-fetch. */
+  const [mountedTabs, setMountedTabs] = useState(() => new Set([readStoredTab()]));
+
+  useEffect(() => {
+    setMountedTabs((prev) => {
+      if (prev.has(tab)) return prev;
+      const next = new Set(prev);
+      next.add(tab);
+      return next;
+    });
+  }, [tab]);
 
   function clearTabDrilldowns() {
     setMascotasClienteFiltro(null);
@@ -151,7 +170,16 @@ export default function ClinicaPanelV3() {
   function selectTab(next, opts = {}) {
     const mapped = TAB_ALIASES[next] || next;
     if (!NAV_IDS.has(mapped)) return;
+    const accesoNow = resolveClinicaAcceso(clinica);
+    // Pendiente de alta: solo configuración.
+    if (accesoNow.modo === "config" && mapped !== "config") return;
+    if (accesoNow.modo === "bloqueado") return;
     const sameTab = mapped === tab;
+    const hasFocus =
+      Boolean(opts.mascotaFocusId) ||
+      Boolean(opts.clienteFiltro) ||
+      Boolean(opts.historialFocusId) ||
+      Boolean(opts.focusPendientes);
 
     if (opts.mascotaFocusId) {
       setMascotasClienteFiltro(null);
@@ -179,11 +207,10 @@ export default function ClinicaPanelV3() {
 
     setMenuOpen(false);
     if (sameTab) {
-      // Re-click / drill-down en la misma pestaña → remonta la sección.
-      setTabInstanceKey((k) => k + 1);
+      // Re-click sin foco: volver al listado de la pestaña (sin remount/refetch).
+      if (!hasFocus) setNestedResetTick((k) => k + 1);
     } else {
       setTab(mapped);
-      setTabInstanceKey(0);
     }
     try {
       window.sessionStorage.setItem(TAB_STORAGE_KEY, mapped);
@@ -193,9 +220,9 @@ export default function ClinicaPanelV3() {
   }
 
   function goBack() {
-    // Fallback si no hay vista anidada registrada: remonta al inicio de la pestaña.
+    // Fallback si no hay vista anidada: limpiar drilldowns de props, sin remount.
     clearTabDrilldowns();
-    setTabInstanceKey((k) => k + 1);
+    setNestedResetTick((k) => k + 1);
   }
 
   const panelNavValue = useMemo(
@@ -240,14 +267,37 @@ export default function ClinicaPanelV3() {
     selectTab(next);
   }
 
+  const pendienteRegistro = clinicaEstaPendiente(clinica);
+  const rechazada = clinicaEstaRechazada(clinica);
+  const acceso = resolveClinicaAcceso(clinica);
+  const navItems = acceso.canViewOps ? NAV : NAV_PENDIENTE;
+  const readOnly = acceso.modo === "lectura";
+
   useEffect(() => {
     if (!authLoading && !isAuthenticated) {
       router.replace("/clinica/login?from=/clinica");
     }
   }, [authLoading, isAuthenticated, router]);
 
+  // Pendiente de alta: forzar pestaña Configuración (único acceso permitido).
   useEffect(() => {
-    if (!clinica?.id) return;
+    if (!clinica || acceso.modo !== "config") return;
+    if (tab !== "config") {
+      setTab("config");
+      try {
+        window.sessionStorage.setItem(TAB_STORAGE_KEY, "config");
+      } catch {
+        /* ignore */
+      }
+    }
+  }, [clinica, acceso.modo, tab]);
+
+  useEffect(() => {
+    if (!clinica?.id || !acceso.canViewOps) {
+      setPendientes(0);
+      setNotifs([]);
+      return undefined;
+    }
     let cancelled = false;
     async function loadAlerts() {
       try {
@@ -272,7 +322,33 @@ export default function ClinicaPanelV3() {
       cancelled = true;
       clearInterval(timer);
     };
-  }, [clinica?.id, tab]);
+  }, [clinica?.id, tab, acceso.canViewOps]);
+
+  // Si el superadmin da el alta o renueva acceso mientras la clínica está logueada.
+  useEffect(() => {
+    if (!clinica?.id) return undefined;
+    if (!(pendienteRegistro || readOnly)) return undefined;
+    let cancelled = false;
+    async function pollEstado() {
+      try {
+        const { obtenerClinica } = await import("@/lib/chapitas/clinicas");
+        const fresh = await obtenerClinica(clinica.id);
+        if (cancelled || !fresh) return;
+        const next = resolveClinicaAcceso(fresh);
+        const prev = resolveClinicaAcceso(clinica);
+        if (next.modo !== prev.modo || fresh.acceso_hasta !== clinica.acceso_hasta) {
+          refreshClinica(fresh);
+        }
+      } catch {
+        /* ignore */
+      }
+    }
+    const timer = setInterval(pollEstado, 20000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [clinica, pendienteRegistro, readOnly, refreshClinica]);
 
   if (authLoading) {
     return (
@@ -290,30 +366,17 @@ export default function ClinicaPanelV3() {
     );
   }
 
-  if (!clinicaEstaAprobada(clinica)) {
-    const pendiente = clinicaEstaPendiente(clinica);
-    const rechazada = clinicaEstaRechazada(clinica);
+  if (rechazada) {
     return (
       <section className="mx-auto w-full max-w-lg px-4 py-16">
         <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-          <p className="text-sm font-medium text-[#f37021]">Aguará · Clínica v3</p>
+          <p className="text-sm font-medium text-[#f37021]">Aguará · Clínica</p>
           <h1 className="mt-2 text-2xl font-semibold text-slate-900">{clinica.nombre}</h1>
           <p className="mt-1 text-sm text-slate-500">{clinica.email}</p>
-          {pendiente ? (
-            <div className="mt-5 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
-              <p className="font-semibold">Perfil pendiente de aprobación</p>
-              <p className="mt-1 leading-6">
-                Aguará App revisará tu perfil en los siguientes {PLAZO_APROBACION_DIAS} días. Solo
-                veterinarios matriculados pueden operar.
-              </p>
-            </div>
-          ) : null}
-          {rechazada ? (
-            <div className="mt-5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-              <p className="font-semibold">Perfil rechazado</p>
-              <p className="mt-1">Si creés que es un error, contactá a Aguará.</p>
-            </div>
-          ) : null}
+          <div className="mt-5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+            <p className="font-semibold">Perfil rechazado</p>
+            <p className="mt-1">Si creés que es un error, contactá a Aguará.</p>
+          </div>
           <button
             type="button"
             className="mt-6 text-sm text-slate-500 underline"
@@ -413,12 +476,18 @@ export default function ClinicaPanelV3() {
             <p className="truncate text-sm font-semibold text-slate-900">
               {clinica.nombre || "Aguará Clínica"}
             </p>
-            <p className="text-[11px] text-slate-400">Sistema de Gestión · v3</p>
+            <p className="text-[11px] text-slate-400">
+              {pendienteRegistro
+                ? "Pendiente de alta · solo configuración"
+                : readOnly
+                  ? "Solo lectura · renovar acceso"
+                  : "Sistema de Gestión · v3"}
+            </p>
           </div>
         </div>
 
         <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4" aria-label="Navegación v3">
-          {NAV.map((item) => {
+          {navItems.map((item) => {
             const Icon = item.icon;
             const active = tab === item.id;
             return (
@@ -466,22 +535,49 @@ export default function ClinicaPanelV3() {
     );
   }
 
+  const pendienteBanner = pendienteRegistro ? (
+    <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+      <p className="font-semibold">Perfil pendiente de aprobación</p>
+      <p className="mt-1 leading-6">
+        Aguará App revisará tu alta en los siguientes {PLAZO_APROBACION_DIAS} días. Mientras tanto
+        solo podés completar y modificar la <strong>configuración</strong> de la clínica. Al
+        aprobarse tenés {DIAS_PRUEBA_AL_APROBAR} días de uso completo gratis.
+      </p>
+    </div>
+  ) : null;
+
+  const lecturaBanner = readOnly ? (
+    <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+      <p className="font-semibold">Acceso vencido — solo lectura</p>
+      <p className="mt-1 leading-6">
+        Podés consultar tutores, mascotas, turnos e historias ya cargados, pero no crear ni
+        gestionar. Renová el plan desde Configuración → Pagos (Aguará registra el pago).
+        {acceso.accesoHasta
+          ? ` Venció el ${formatDate(acceso.accesoHasta)}.`
+          : ""}
+      </p>
+    </div>
+  ) : null;
+
   const panelContent = (
     <>
       {!useMobileShell ? <PanelBackBar /> : null}
-      {alertsBanner}
+      {pendienteBanner}
+      {lecturaBanner}
+      {acceso.canViewOps ? alertsBanner : null}
 
-      {tab === "dashboard" ? (
-        <DashboardSectionV3
-          key={`dashboard-${tabInstanceKey}`}
-          clinicaId={clinica.id}
-          onNavigate={onNavigateFromDashboard}
-        />
+      {acceso.canViewOps && mountedTabs.has("dashboard") ? (
+        <div hidden={tab !== "dashboard"}>
+          <DashboardSectionV3
+            clinicaId={clinica.id}
+            onNavigate={onNavigateFromDashboard}
+          />
+        </div>
       ) : null}
 
-      {tab === "tutores" ? (
+      {acceso.canViewOps && mountedTabs.has("tutores") ? (
         <div
-          key={`tutores-${tabInstanceKey}`}
+          hidden={tab !== "tutores"}
           className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
         >
           <TutoresDirectorySection
@@ -493,23 +589,25 @@ export default function ClinicaPanelV3() {
         </div>
       ) : null}
 
-      {tab === "mascotas" ? (
-        <MascotasSectionV3
-          key={`mascotas-${tabInstanceKey}`}
-          clinicaId={clinica.id}
-          clinicaNombre={clinica.nombre}
-          onIrClientes={() => selectTab("clientes")}
-          clienteFiltroId={mascotasClienteFiltro?.clienteId || null}
-          clienteFiltroNombre={mascotasClienteFiltro?.nombre || ""}
-          onClearClienteFiltro={() => setMascotasClienteFiltro(null)}
-          initialPacienteId={mascotasPacienteFocusId}
-          onInitialPacienteConsumed={() => setMascotasPacienteFocusId(null)}
-        />
+      {acceso.canViewOps && mountedTabs.has("mascotas") ? (
+        <div hidden={tab !== "mascotas"}>
+          <MascotasSectionV3
+            clinicaId={clinica.id}
+            clinicaNombre={clinica.nombre}
+            isActive={tab === "mascotas"}
+            clienteFiltroId={mascotasClienteFiltro?.clienteId || null}
+            clienteFiltroNombre={mascotasClienteFiltro?.nombre || ""}
+            onClearClienteFiltro={() => setMascotasClienteFiltro(null)}
+            initialPacienteId={mascotasPacienteFocusId}
+            onInitialPacienteConsumed={() => setMascotasPacienteFocusId(null)}
+            readOnly={readOnly}
+          />
+        </div>
       ) : null}
 
-      {tab === "citas" ? (
+      {acceso.canViewOps && mountedTabs.has("citas") ? (
         <div
-          key={`citas-${tabInstanceKey}`}
+          hidden={tab !== "citas"}
           id="clinica-v3-agenda"
           className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
         >
@@ -520,46 +618,54 @@ export default function ClinicaPanelV3() {
             onFocusPendientesConsumed={() => setAgendaFocusPendientes(false)}
             onConsultaCreada={(consultaId) => goHistorial(consultaId)}
             onOpenPaciente={goPaciente}
+            readOnly={readOnly}
           />
         </div>
       ) : null}
 
-      {tab === "historiales" ? (
-        <HistorialesSectionV3
-          key={`historiales-${tabInstanceKey}`}
-          clinicaId={clinica.id}
-          focusConsultaId={historialFocusId}
-          onFocusConsultaConsumed={() => setHistorialFocusId(null)}
-          onOpenPaciente={goPaciente}
-        />
+      {acceso.canViewOps && mountedTabs.has("historiales") ? (
+        <div hidden={tab !== "historiales"}>
+          <HistorialesSectionV3
+            clinicaId={clinica.id}
+            isActive={tab === "historiales"}
+            focusConsultaId={historialFocusId}
+            onFocusConsultaConsumed={() => setHistorialFocusId(null)}
+            onOpenPaciente={goPaciente}
+            readOnly={readOnly}
+          />
+        </div>
       ) : null}
 
-      {tab === "clientes" ? (
-        <ClientesSectionV3
-          key={`clientes-${tabInstanceKey}`}
-          clinicaId={clinica.id}
-          clinicaNombre={clinica.nombre}
-          onVerMascotasCliente={({ clienteId, nombre }) => {
-            selectTab("mascotas", { clienteFiltro: { clienteId, nombre } });
-          }}
-        />
+      {acceso.canViewOps && mountedTabs.has("clientes") ? (
+        <div hidden={tab !== "clientes"}>
+          <ClientesSectionV3
+            clinicaId={clinica.id}
+            clinicaNombre={clinica.nombre}
+            isActive={tab === "clientes"}
+            onVerMascotasCliente={({ clienteId, nombre }) => {
+              selectTab("mascotas", { clienteFiltro: { clienteId, nombre } });
+            }}
+            readOnly={readOnly}
+          />
+        </div>
       ) : null}
 
-      {tab === "pagos" ? (
-        <PagosSectionV3 key={`pagos-${tabInstanceKey}`} clinicaId={clinica.id} />
+      {acceso.canViewOps && mountedTabs.has("pagos") ? (
+        <div hidden={tab !== "pagos"}>
+          <PagosSectionV3 clinicaId={clinica.id} readOnly={readOnly} />
+        </div>
       ) : null}
 
-      {tab === "inventario" ? (
-        <InventarioSectionV3 key={`inventario-${tabInstanceKey}`} clinicaId={clinica.id} />
+      {acceso.canViewOps && mountedTabs.has("inventario") ? (
+        <div hidden={tab !== "inventario"}>
+          <InventarioSectionV3 clinicaId={clinica.id} readOnly={readOnly} />
+        </div>
       ) : null}
 
-      {tab === "config" ? (
-        <ConfigSection
-          key={`config-${tabInstanceKey}`}
-          clinica={clinica}
-          onSaved={refreshClinica}
-          compactHeader
-        />
+      {mountedTabs.has("config") || acceso.modo === "config" ? (
+        <div hidden={tab !== "config" && acceso.modo !== "config"}>
+          <ConfigSection clinica={clinica} onSaved={refreshClinica} compactHeader />
+        </div>
       ) : null}
     </>
   );
@@ -602,7 +708,9 @@ export default function ClinicaPanelV3() {
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-semibold text-slate-900">{clinica.nombre}</p>
             <p className="truncate text-xs text-slate-500">
-              {NAV.find((n) => n.id === tab)?.label || "Panel"}
+              {navItems.find((n) => n.id === tab)?.label ||
+                NAV.find((n) => n.id === tab)?.label ||
+                "Panel"}
             </p>
           </div>
           <button
@@ -630,5 +738,11 @@ export default function ClinicaPanelV3() {
     </div>
   );
 
-  return <PanelNavProvider value={panelNavValue}>{shell}</PanelNavProvider>;
+  return (
+    <ClinicAccessProvider clinica={clinica}>
+      <PanelNavProvider value={panelNavValue} resetTick={nestedResetTick}>
+        {shell}
+      </PanelNavProvider>
+    </ClinicAccessProvider>
+  );
 }

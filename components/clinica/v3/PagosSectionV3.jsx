@@ -35,7 +35,7 @@ function etiquetaMetodo(m) {
   return map[m] || m || "—";
 }
 
-export default function PagosSectionV3({ clinicaId }) {
+export default function PagosSectionV3({ clinicaId, readOnly = false }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [pagos, setPagos] = useState([]);
@@ -115,10 +115,12 @@ export default function PagosSectionV3({ clinicaId }) {
         title="Gestión de Pagos"
         subtitle="Cobros, ingresos e historial financiero"
         action={
-          <button type="button" className={v3PrimaryBtn} onClick={() => setModalOpen(true)}>
-            <IconPlus />
-            Nuevo Pago
-          </button>
+          readOnly ? null : (
+            <button type="button" className={v3PrimaryBtn} onClick={() => setModalOpen(true)}>
+              <IconPlus />
+              Nuevo Pago
+            </button>
+          )
         }
       />
 

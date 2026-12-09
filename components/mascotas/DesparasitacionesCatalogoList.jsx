@@ -111,7 +111,7 @@ export default function DesparasitacionesCatalogoList({
                 {!editing ? (
                   <button
                     type="button"
-                    className="inline-flex h-7 shrink-0 items-center rounded-lg border border-stone-300 bg-white px-2.5 text-[11px] font-medium text-stone-700 hover:border-stone-400 disabled:opacity-60"
+                    className="inline-flex h-7 shrink-0 items-center rounded-lg border border-aguara-orange/25 bg-[#fff4eb] px-2.5 text-[11px] font-medium text-aguara-orange hover:bg-[#ffe8d6] disabled:opacity-60"
                     disabled={trabajando}
                     onClick={() => {
                       setEditProducto(fila.producto);
@@ -124,7 +124,7 @@ export default function DesparasitacionesCatalogoList({
                       setMessage("");
                     }}
                   >
-                    Actualizar fecha
+                    Actualizar
                   </button>
                 ) : null}
               </div>

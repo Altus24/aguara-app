@@ -15,22 +15,55 @@ export function ChapitasAuthProvider({ children }) {
       setIsAdmin(false);
       return;
     }
-    const { data, error } = await supabase.rpc('check_is_superadmin');
-    setIsAdmin(!error && data === true);
+    try {
+      const result = await Promise.race([
+        supabase.rpc('check_is_superadmin'),
+        new Promise((_, reject) =>
+          setTimeout(() => reject(new Error('timeout')), 8000),
+        ),
+      ]);
+      const { data, error } = result;
+      setIsAdmin(!error && data === true);
+    } catch {
+      setIsAdmin(false);
+    }
   }, []);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session);
-      refreshAdminStatus(data.session).finally(() => setAuthLoading(false));
-    });
+    let cancelled = false;
+    const bootTimeout = setTimeout(() => {
+      if (!cancelled) setAuthLoading(false);
+    }, 10000);
+
+    supabase.auth
+      .getSession()
+      .then(async ({ data }) => {
+        if (cancelled) return;
+        setSession(data.session);
+        try {
+          await refreshAdminStatus(data.session);
+        } finally {
+          if (!cancelled) setAuthLoading(false);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setSession(null);
+          setIsAdmin(false);
+          setAuthLoading(false);
+        }
+      });
 
     const { data: listener } = supabase.auth.onAuthStateChange((_event, newSession) => {
       setSession(newSession);
       refreshAdminStatus(newSession);
     });
 
-    return () => listener.subscription.unsubscribe();
+    return () => {
+      cancelled = true;
+      clearTimeout(bootTimeout);
+      listener.subscription.unsubscribe();
+    };
   }, [refreshAdminStatus]);
 
   const signIn = async (email, password) => {

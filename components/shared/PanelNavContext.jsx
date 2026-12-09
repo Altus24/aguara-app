@@ -53,7 +53,7 @@ export function useTabHistory(homeTab = "dashboard") {
   };
 }
 
-export function PanelNavProvider({ value, children }) {
+export function PanelNavProvider({ value, children, resetTick = 0 }) {
   const nestedResetRef = useRef(null);
   const [hasNestedView, setHasNestedView] = useState(false);
 
@@ -76,6 +76,12 @@ export function PanelNavProvider({ value, children }) {
     if (typeof reset !== "function") return false;
     return Boolean(reset());
   }, []);
+
+  // Re-click de la misma pestaña / “inicio”: resetear ficha sin remount ni refetch.
+  useEffect(() => {
+    if (!resetTick) return;
+    resetNestedView();
+  }, [resetTick, resetNestedView]);
 
   const goBack = useCallback(() => {
     if (resetNestedView()) return;

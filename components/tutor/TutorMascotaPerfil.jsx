@@ -32,16 +32,23 @@ import {
 import { confirmAccion, confirmEliminar, confirmGuardar } from "@/lib/confirmAction";
 import {
   CLINICA_AGREGAR_VALUE,
+  ESPECIE_AVE,
   ESPECIES_MASCOTA,
   SEXOS_MASCOTA,
   TEMPERAMENTOS_MASCOTA,
+  composeEspecie,
+  esEspecieAve,
+  especieSelectValue,
 } from "@/components/mascotas/MascotaRegistroFields";
+import { especieDetalleFromValue } from "@/lib/chapitas/especiesMascota";
 import MedicacionExtrasFields, {
   formatHorariosLabel,
   normalizeHorarios,
 } from "@/components/mascotas/MedicacionExtrasFields";
+import AntirrabicaComprobanteSection from "@/components/mascotas/AntirrabicaComprobanteSection";
 import DesparasitacionesCatalogoList from "@/components/mascotas/DesparasitacionesCatalogoList";
 import VacunasCatalogoList from "@/components/mascotas/VacunasCatalogoList";
+import { esVacunaAntirrabica } from "@/lib/chapitas/vacunas";
 import {
   diasHastaFecha,
   enVentanaRecordatorio,
@@ -63,7 +70,6 @@ import {
   IconEspecie,
   IconId,
   IconMedicacion,
-  IconNacimiento,
   IconNotas,
   IconPencil,
   IconPeso,
@@ -93,7 +99,8 @@ export default function TutorMascotaPerfil() {
   const [error, setError] = useState("");
   const [editing, setEditing] = useState(false);
   const [nombre, setNombre] = useState("");
-  const [especie, setEspecie] = useState("Perro");
+  const [especie, setEspecie] = useState("Canino");
+  const [especieDetalle, setEspecieDetalle] = useState("");
   const [raza, setRaza] = useState("");
   const [sexo, setSexo] = useState("");
   const [nroChip, setNroChip] = useState("");
@@ -164,7 +171,8 @@ export default function TutorMascotaPerfil() {
       }
       setPerfil(data);
       setNombre(data.nombre || "");
-      setEspecie(data.especie || "Perro");
+      setEspecie(especieSelectValue(data.especie || "Canino"));
+      setEspecieDetalle(especieDetalleFromValue(data.especie));
       setRaza(data.raza || "");
       setSexo(data.sexo || "");
       setNroChip(data.nro_chip || "");
@@ -226,7 +234,7 @@ export default function TutorMascotaPerfil() {
     try {
       await actualizarDatosBasicosMascota(chapitaId, {
         nombre_mascota: nombre,
-        especie,
+        especie: composeEspecie(especieSelectValue(especie), especieDetalle),
         raza,
         sexo,
         nro_chip: nroChip,
@@ -437,7 +445,7 @@ export default function TutorMascotaPerfil() {
     return rows.sort((a, b) => String(a.sort).localeCompare(String(b.sort)));
   }, [perfil, hoy]);
 
-  const razasDisponibles = useMemo(() => razasParaEspecie(especie || "Perro"), [especie]);
+  const razasDisponibles = useMemo(() => razasParaEspecie(especie || "Canino"), [especie]);
   const razaFueraDeLista = Boolean(raza) && !razasDisponibles.includes(raza);
   const razaSelectValue = esRazaOtra(raza) || razaFueraDeLista ? RAZA_OTRA : raza;
   const mostrarRazaLibre = razaSelectValue === RAZA_OTRA;
@@ -448,7 +456,8 @@ export default function TutorMascotaPerfil() {
       return;
     }
     setNombre(perfil.nombre || "");
-    setEspecie(perfil.especie || "Perro");
+    setEspecie(especieSelectValue(perfil.especie || "Canino"));
+    setEspecieDetalle(especieDetalleFromValue(perfil.especie));
     setRaza(perfil.raza || "");
     setSexo(perfil.sexo || "");
     setNroChip(perfil.nro_chip || "");
@@ -500,12 +509,14 @@ export default function TutorMascotaPerfil() {
     perfil.castrado === true ? "Sí" : perfil.castrado === false ? "No" : "N/S";
   const clinicaAsignada =
     perfil.clinica_cabecera?.nombre || perfil.clinica_ref_nombre || null;
-  const clinicaDetalle = [
-    clinicaAsignada,
-    perfil.clinica_cabecera?.ciudad || null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const clinicaUbicacion =
+    perfil.clinica_cabecera?.ciudad ||
+    perfil.clinica_ref_direccion ||
+    perfil.clinica_cabecera?.direccion ||
+    null;
+  const identificadorQr =
+    formatIdentificadorPublico(perfil.chapitaId || chapitaId) ||
+    (sinChapita ? null : perfil.chapitaId || chapitaId);
   const recordatoriosSinCita = recordatoriosPerfil.filter((item) => item.tipo !== "Turno");
   const reloadPerfilFicha = async () => {
     const next = await cargarPerfilClinicoMascota(chapitaId);
@@ -618,9 +629,11 @@ export default function TutorMascotaPerfil() {
                   <span className="mb-1 block font-medium text-stone-700">Especie</span>
                   <select
                     required
-                    value={especie}
+                    value={especieSelectValue(especie)}
                     onChange={(e) => {
-                      setEspecie(e.target.value);
+                      const next = e.target.value;
+                      setEspecie(next);
+                      if (next !== ESPECIE_AVE) setEspecieDetalle("");
                       setRaza("");
                     }}
                     className={fieldClass}
@@ -630,7 +643,20 @@ export default function TutorMascotaPerfil() {
                         {item}
                       </option>
                     ))}
+                    {especie && !ESPECIES_MASCOTA.includes(especieSelectValue(especie)) ? (
+                      <option value={especie}>{especie}</option>
+                    ) : null}
                   </select>
+                  {esEspecieAve(especie) ? (
+                    <input
+                      className={`${fieldClass} mt-2`}
+                      value={especieDetalle}
+                      onChange={(e) => setEspecieDetalle(e.target.value)}
+                      placeholder="¿Qué ave? Ej.: loro, canario…"
+                      required
+                      aria-label="Especificar ave"
+                    />
+                  ) : null}
                 </label>
                 <label className="block text-sm">
                   <span className="mb-1 block font-medium text-stone-700">Raza</span>
@@ -826,171 +852,244 @@ export default function TutorMascotaPerfil() {
             </button>
           </form>
         ) : (
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:gap-4">
-            <div className="mx-auto w-[7.5rem] shrink-0 text-center sm:mx-0 sm:text-left">
-              {perfil.foto_url ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={perfil.foto_url}
-                  alt=""
-                  className="mx-auto size-[7.5rem] rounded-xl object-cover ring-1 ring-stone-200"
-                />
-              ) : (
-                <span className="mx-auto grid size-[7.5rem] place-items-center rounded-xl bg-[#FFF1E8] text-3xl font-semibold text-[#F26419]">
-                  {perfil.nombre?.charAt(0)?.toUpperCase() || "·"}
-                </span>
-              )}
-              <input
-                ref={fotoInputRef}
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                className="hidden"
-                onChange={handleFotoChange}
-              />
-              <h1 className="mt-2 text-lg font-semibold leading-tight tracking-tight text-aguara-ink">
-                {perfil.nombre}
-              </h1>
-              <div className="mt-1 flex flex-wrap items-center justify-center gap-1 sm:justify-start">
-                {perfil.fallecido ? (
-                  <span className="inline-flex rounded-full bg-stone-200 px-2 py-0.5 text-[11px] font-semibold text-stone-700">
-                    Fallecido/a
-                  </span>
-                ) : null}
-                {perfil.perdida ? (
-                  <span className="inline-flex rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-semibold text-red-800">
-                    Perdida
-                    {perfil.perdida_desde
-                      ? ` · ${formatDateTime(perfil.perdida_desde)}`
-                      : ""}
-                  </span>
-                ) : null}
-              </div>
-              <button
-                type="button"
-                disabled={uploadingFoto}
-                className="mt-1.5 w-full text-center text-[11px] font-medium text-[#F26419] underline disabled:opacity-60"
-                onClick={() => fotoInputRef.current?.click()}
-              >
-                {uploadingFoto ? "Subiendo…" : perfil.foto_url ? "Cambiar foto" : "Agregar foto"}
-              </button>
-            </div>
-
-            <div className="relative min-w-0 flex-1 rounded-xl border border-stone-200 bg-stone-50/40 px-3 py-2.5 sm:px-3.5">
-              <div className="mb-2 flex flex-wrap items-center gap-1.5 pr-9">
-                {sinChapita ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setLinkMsg("");
-                      setError("");
-                      setShowVincularModal(true);
-                    }}
-                    className="inline-flex items-center justify-center gap-1 rounded-full bg-[#FFF1E8] px-2.5 py-1 text-[11px] font-semibold text-[#F26419] transition hover:bg-[#ffe4d1]"
-                  >
-                    <IconIdBadge className="h-3 w-3" />
-                    Sin identificador
-                  </button>
+          <div className="space-y-5">
+            <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:gap-6">
+              <div className="mx-auto w-full max-w-[12rem] shrink-0 text-center lg:mx-0 lg:max-w-[10.5rem] lg:text-left">
+                {perfil.foto_url ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={perfil.foto_url}
+                    alt=""
+                    className="mx-auto aspect-square w-full rounded-xl object-cover ring-1 ring-stone-200"
+                  />
                 ) : (
-                  <span className="inline-flex items-center justify-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800">
-                    <IconIdBadge className="h-3 w-3" />
-                    QR activo
+                  <span className="mx-auto grid aspect-square w-full place-items-center rounded-xl bg-[#FFF1E8] text-4xl font-semibold text-[#F26419]">
+                    {perfil.nombre?.charAt(0)?.toUpperCase() || "·"}
                   </span>
                 )}
-                <button
-                  type="button"
-                  disabled={busyPerdida}
-                  onClick={handleTogglePerdida}
-                  className={
-                    perfil.perdida
-                      ? "inline-flex h-7 items-center justify-center rounded-lg border border-stone-200 bg-white px-2.5 text-[11px] font-medium text-stone-700 hover:bg-stone-50 disabled:opacity-60"
-                      : "inline-flex h-7 items-center justify-center rounded-lg bg-red-600 px-2.5 text-[11px] font-medium text-white hover:bg-red-700 disabled:opacity-60"
-                  }
-                >
-                  {busyPerdida
-                    ? "…"
-                    : perfil.perdida
-                      ? "Ya la encontré"
-                      : "Perdida"}
-                </button>
-              </div>
-
-              <button
-                type="button"
-                title="Editar"
-                aria-label="Editar datos de la mascota"
-                className="absolute right-2 top-2 inline-flex size-8 items-center justify-center rounded-lg text-[#F26419] transition hover:bg-[#FFF1E8]"
-                onClick={() => setEditing(true)}
-              >
-                <IconPencil className="h-4 w-4" />
-              </button>
-
-              <div className="grid gap-x-5 gap-y-1.5 pr-8 sm:grid-cols-2">
-                <ReadField label="Especie" value={perfil.especie} icon={<IconEspecie />} />
-                <ReadField label="Chip" value={perfil.nro_chip} icon={<IconChip />} />
-                <ReadField label="Raza" value={perfil.raza} icon={<IconRaza />} />
-                <ReadField
-                  label="N° sistema"
-                  value={perfil.nro_sistema}
-                  icon={<IconSistema />}
+                <input
+                  ref={fotoInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="hidden"
+                  onChange={handleFotoChange}
                 />
-                <ReadField label="Sexo" value={perfil.sexo} icon={<IconSexo />} />
-                <ReadField
-                  label="Identificador"
-                  value={
-                    formatIdentificadorPublico(perfil.chapitaId || chapitaId) ||
-                    (sinChapita ? null : perfil.chapitaId || chapitaId)
-                  }
-                  icon={<IconId />}
-                />
-                <ReadField
-                  label="Castrado/a"
-                  value={castradoValor}
-                  icon={<IconCastrado />}
-                />
-                <ReadField label="Clínica" value={clinicaDetalle} icon={<IconClinica />} />
-                <ReadField
-                  label="Fecha de nacimiento"
-                  value={perfil.fecha_nacimiento ? formatDate(perfil.fecha_nacimiento) : null}
-                  icon={<IconNacimiento />}
-                />
-                <ReadField label="Edad" value={perfil.edad} icon={<IconEdad />} />
-              </div>
-
-              {(perfil.temperamento ||
-                perfil.peso != null ||
-                perfil.enfermedad ||
-                perfil.medicacion ||
-                perfil.datos_adicionales) && (
-                <div className="mt-2 grid gap-x-5 gap-y-1.5 border-t border-stone-200/80 pt-2 pr-8 sm:grid-cols-2">
-                  <ReadField
-                    label="Temperamento"
-                    value={perfil.temperamento}
-                    icon={<IconTemperamento />}
-                  />
-                  <ReadField
-                    label="Peso"
-                    value={perfil.peso != null ? `${perfil.peso} kg` : null}
-                    icon={<IconPeso />}
-                  />
-                  <ReadField
-                    label="Enfermedad"
-                    value={perfil.enfermedad}
-                    icon={<IconEnfermedad />}
-                  />
-                  <ReadField
-                    label="Medicación"
-                    value={perfil.medicacion}
-                    icon={<IconMedicacion />}
-                  />
-                  {perfil.datos_adicionales ? (
-                    <ReadField
-                      label="Datos adicionales"
-                      value={perfil.datos_adicionales}
-                      icon={<IconNotas />}
-                    />
+                <div className="mt-3 flex items-center justify-center gap-1.5 lg:justify-start">
+                  <h1 className="text-xl font-semibold leading-tight tracking-tight text-slate-900">
+                    {perfil.nombre}
+                  </h1>
+                  <button
+                    type="button"
+                    disabled={uploadingFoto}
+                    title={perfil.foto_url ? "Cambiar foto" : "Agregar foto"}
+                    aria-label={perfil.foto_url ? "Cambiar foto" : "Agregar foto"}
+                    className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg text-[#F26419] transition hover:bg-[#FFF1E8] disabled:opacity-60"
+                    onClick={() => fotoInputRef.current?.click()}
+                  >
+                    <IconCamera className="h-4 w-4" />
+                  </button>
+                </div>
+                <div className="mt-1.5 flex flex-wrap items-center justify-center gap-1.5 lg:justify-start">
+                  {sinChapita ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLinkMsg("");
+                        setError("");
+                        setShowVincularModal(true);
+                      }}
+                      className="inline-flex items-center justify-center gap-1 rounded-full bg-[#FFF1E8] px-2.5 py-1 text-[11px] font-semibold text-[#F26419] transition hover:bg-[#ffe4d1]"
+                    >
+                      <IconIdBadge className="h-3 w-3" />
+                      Sin identificador
+                    </button>
+                  ) : (
+                    <span className="inline-flex items-center justify-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800">
+                      <IconIdBadge className="h-3 w-3" />
+                      QR activo
+                    </span>
+                  )}
+                  {perfil.perdida ? (
+                    <span
+                      className="inline-flex items-center rounded-full bg-red-100 px-2.5 py-1 text-[11px] font-semibold text-red-800"
+                      title={
+                        perfil.perdida_desde
+                          ? `Desde ${formatDateTime(perfil.perdida_desde)}`
+                          : undefined
+                      }
+                    >
+                      Perdida
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={busyPerdida}
+                      onClick={handleTogglePerdida}
+                      className="inline-flex h-7 items-center justify-center rounded-full bg-red-600 px-2.5 text-[11px] font-semibold text-white hover:bg-red-700 disabled:opacity-60"
+                    >
+                      {busyPerdida ? "…" : "Perdida"}
+                    </button>
+                  )}
+                  {perfil.perdida ? (
+                    <button
+                      type="button"
+                      disabled={busyPerdida}
+                      onClick={handleTogglePerdida}
+                      className="inline-flex h-7 items-center justify-center rounded-full border border-stone-200 bg-white px-2.5 text-[11px] font-medium text-stone-700 hover:bg-stone-50 disabled:opacity-60"
+                    >
+                      {busyPerdida ? "…" : "Ya la encontré"}
+                    </button>
+                  ) : null}
+                  {perfil.fallecido ? (
+                    <span className="inline-flex items-center rounded-full bg-stone-200 px-2 py-0.5 text-[11px] font-semibold text-stone-700">
+                      Fallecido/a
+                    </span>
                   ) : null}
                 </div>
-              )}
+              </div>
+
+              <div className="grid min-w-0 flex-1 gap-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(15rem,0.85fr)] lg:gap-6">
+                <section className="min-w-0">
+                  <div className="mb-3 flex items-center justify-between gap-2">
+                    <h3 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-stone-400">
+                      Datos de la mascota
+                    </h3>
+                    <button
+                      type="button"
+                      title="Editar"
+                      aria-label="Editar datos de la mascota"
+                      className="inline-flex size-8 items-center justify-center rounded-lg text-[#F26419] transition hover:bg-[#FFF1E8]"
+                      onClick={() => setEditing(true)}
+                    >
+                      <IconPencil className="h-4 w-4" />
+                    </button>
+                  </div>
+                  <div className="grid gap-x-5 gap-y-3 sm:grid-cols-2 xl:grid-cols-3">
+                    <ReadField label="Especie" value={perfil.especie} icon={<IconEspecie />} />
+                    <ReadField label="Raza" value={perfil.raza} icon={<IconRaza />} />
+                    <ReadField label="Sexo" value={perfil.sexo} icon={<IconSexo />} />
+                    <ReadField
+                      label="Castrado"
+                      value={castradoValor}
+                      icon={<IconCastrado />}
+                    />
+                    <ReadField
+                      label="Edad"
+                      value={perfil.edad || perfil.fecha_nacimiento || null}
+                      icon={<IconEdad />}
+                    >
+                      {perfil.edad || perfil.fecha_nacimiento ? (
+                        <p className="text-sm text-aguara-ink">
+                          {perfil.edad ? (
+                            <>
+                              {perfil.edad}
+                              {perfil.fecha_nacimiento ? (
+                                <span className="ml-1 text-[11px] text-stone-500">
+                                  {formatDate(perfil.fecha_nacimiento)}
+                                </span>
+                              ) : null}
+                            </>
+                          ) : (
+                            <span className="text-[11px] text-stone-500">
+                              {formatDate(perfil.fecha_nacimiento)}
+                            </span>
+                          )}
+                        </p>
+                      ) : null}
+                    </ReadField>
+                    <ReadField
+                      label="Peso"
+                      value={
+                        perfil.peso != null && perfil.peso !== ""
+                          ? `${perfil.peso} kg`
+                          : null
+                      }
+                      icon={<IconPeso />}
+                    />
+                    <ReadField
+                      label="Temperamento"
+                      value={perfil.temperamento}
+                      icon={<IconTemperamento />}
+                    />
+                    <ReadField
+                      label="Enfermedad"
+                      value={perfil.enfermedad || null}
+                      icon={<IconEnfermedad />}
+                    />
+                    <ReadField
+                      label="Medicación"
+                      value={perfil.medicacion || null}
+                      icon={<IconMedicacion />}
+                    />
+                    {perfil.datos_adicionales ? (
+                      <ReadField
+                        label="Datos adicionales"
+                        value={perfil.datos_adicionales}
+                        icon={<IconNotas />}
+                      />
+                    ) : null}
+                  </div>
+                </section>
+
+                <div className="space-y-4">
+                  <section className="rounded-xl border border-stone-200 bg-stone-50/80 p-3.5 sm:p-4">
+                    <h3 className="mb-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-stone-400">
+                      Identificadores
+                    </h3>
+                    <div className="space-y-2">
+                      <div className="rounded-lg bg-white px-3 py-2 ring-1 ring-stone-200/80">
+                        <ReadField
+                          label="ID de Sistema"
+                          value={perfil.nro_sistema}
+                          icon={<IconSistema />}
+                        />
+                      </div>
+                      <div className="rounded-lg bg-white px-3 py-2 ring-1 ring-stone-200/80">
+                        <ReadField
+                          label="Identificador QR"
+                          value={identificadorQr}
+                          icon={<IconId />}
+                        />
+                      </div>
+                      <div className="rounded-lg bg-white px-3 py-2 ring-1 ring-stone-200/80">
+                        <ReadField label="Chip" value={perfil.nro_chip} icon={<IconChip />} />
+                      </div>
+                    </div>
+                  </section>
+
+                  <section className="rounded-xl border border-stone-200 bg-white p-3.5 sm:p-4">
+                    <div className="mb-2 flex items-center justify-between gap-2">
+                      <h3 className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-stone-400">
+                        <IconClinica className="h-3.5 w-3.5 text-[#F26419]" />
+                        Clínica de cabecera
+                      </h3>
+                      <button
+                        type="button"
+                        title="Editar clínica"
+                        aria-label="Editar clínica de cabecera"
+                        className="inline-flex size-7 items-center justify-center rounded-lg text-[#F26419] transition hover:bg-[#FFF1E8]"
+                        onClick={openClinicaRefModal}
+                      >
+                        <IconPencil className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                    {clinicaAsignada ? (
+                      <div>
+                        <p className="text-sm font-semibold text-slate-900">
+                          Clínica: {clinicaAsignada}
+                        </p>
+                        {clinicaUbicacion ? (
+                          <p className="mt-1 text-xs leading-relaxed text-stone-500">
+                            {clinicaUbicacion}
+                          </p>
+                        ) : null}
+                      </div>
+                    ) : (
+                      <p className="text-sm text-stone-500">Sin clínica de cabecera</p>
+                    )}
+                  </section>
+                </div>
+              </div>
             </div>
           </div>
         )}
@@ -1110,7 +1209,7 @@ export default function TutorMascotaPerfil() {
                 chapitaId={chapitaId}
                 onChanged={reloadPerfilFicha}
               />
-              <div className="border-t border-stone-100 pt-5">
+              <div className="border-t border-stone-300 pt-5">
                 <DesparasitacionesPerfilSection
                   embedded
                   tutor={tutor}
@@ -1344,7 +1443,7 @@ function VacunasPerfilSection({ tutor, perfil, chapitaId, onChanged, embedded = 
         secondaryBtnClass={secondaryBtnClass}
         busy={busy}
         canUpdateVacuna={(v) => v.origen === "tutor" && Boolean(tutor?.id)}
-        onRegistrar={async ({ nombre, fecha, proxima_fecha, imagen_url }) => {
+        onRegistrar={async ({ nombre, fecha, proxima_fecha }) => {
           if (!tutor?.id) throw new Error("Sesión de tutor no disponible.");
           setBusy(true);
           try {
@@ -1354,35 +1453,74 @@ function VacunasPerfilSection({ tutor, perfil, chapitaId, onChanged, embedded = 
               nombre,
               fecha,
               proxima_fecha,
-              imagen_url: imagen_url || null,
             });
             await onChanged();
           } finally {
             setBusy(false);
           }
         }}
-        onActualizarFecha={async (vacuna, { fecha, proxima_fecha, imagen_url }) => {
+        onActualizarFecha={async (vacuna, { fecha, proxima_fecha }) => {
           if (!tutor?.id) throw new Error("Sesión de tutor no disponible.");
           if (vacuna.origen !== "tutor") {
             throw new Error("Las vacunas de la clínica las actualiza la clínica.");
           }
           setBusy(true);
           try {
-            const patch = {
+            await actualizarVacunaTutor(tutor.id, vacuna.id, {
               nombre: vacuna.nombre,
               fecha,
               proxima_fecha,
-            };
-            if (imagen_url !== undefined) {
-              patch.imagen_url = imagen_url || null;
-            }
-            await actualizarVacunaTutor(tutor.id, vacuna.id, patch);
+            });
             await onChanged();
           } finally {
             setBusy(false);
           }
         }}
       />
+      {(() => {
+        const antirrabicas = (perfil.vacunas || []).filter((v) =>
+          esVacunaAntirrabica(v.nombre),
+        );
+        const ultimaAntirrabica = antirrabicas.reduce((best, v) => {
+          if (!best) return v;
+          return new Date(v.fecha || 0) > new Date(best.fecha || 0) ? v : best;
+        }, null);
+        const puedeEditar =
+          ultimaAntirrabica &&
+          ultimaAntirrabica.origen === "tutor" &&
+          Boolean(tutor?.id);
+        return (
+          <AntirrabicaComprobanteSection
+            imagenUrl={ultimaAntirrabica?.imagen_url || null}
+            busy={busy}
+            disabled={!ultimaAntirrabica || !puedeEditar}
+            disabledHint={
+              !ultimaAntirrabica
+                ? "Registrá primero la fecha de la antirrábica."
+                : !puedeEditar
+                  ? "El comprobante de la clínica lo gestiona la clínica."
+                  : ""
+            }
+            onSaveUrls={async (imagen_url) => {
+              if (!tutor?.id || !ultimaAntirrabica || !puedeEditar) {
+                throw new Error("Registrá primero la fecha de la antirrábica.");
+              }
+              setBusy(true);
+              try {
+                await actualizarVacunaTutor(tutor.id, ultimaAntirrabica.id, {
+                  nombre: ultimaAntirrabica.nombre,
+                  fecha: ultimaAntirrabica.fecha,
+                  proxima_fecha: ultimaAntirrabica.proxima_fecha,
+                  imagen_url,
+                });
+                await onChanged();
+              } finally {
+                setBusy(false);
+              }
+            }}
+          />
+        );
+      })()}
     </section>
   );
 }
@@ -1545,10 +1683,7 @@ function TratamientosPerfilSection({
                   </span>
                 )}
                 {t.detalle ? (
-                  <span className="block text-stone-600">
-                    <span className="text-stone-400">Dosis: </span>
-                    {t.detalle}
-                  </span>
+                  <span className="block text-stone-600">{t.detalle}</span>
                 ) : null}
                 <span className="mt-1 block text-stone-500">
                   Desde {formatDate(t.fecha_inicio)}
@@ -1620,7 +1755,7 @@ function TratamientosPerfilSection({
               placeholder="Opcional"
             />
           </Field>
-          <Field label="Inicio" id="perf-tx-ini" className="sm:col-span-2">
+          <Field label="Fecha de inicio" id="perf-tx-ini">
             <input
               id="perf-tx-ini"
               type="date"
@@ -1630,6 +1765,19 @@ function TratamientosPerfilSection({
               onChange={(e) => setForm((f) => ({ ...f, fecha_inicio: e.target.value }))}
             />
           </Field>
+          {!form.de_por_vida ? (
+            <Field label="Fecha de fin" id="perf-tx-fin">
+              <input
+                id="perf-tx-fin"
+                type="date"
+                className={fieldClass}
+                value={form.fecha_fin}
+                onChange={(e) => setForm((f) => ({ ...f, fecha_fin: e.target.value }))}
+              />
+            </Field>
+          ) : (
+            <div className="hidden sm:block" />
+          )}
           <div className="sm:col-span-2">
             <MedicacionExtrasFields
               fieldClass={fieldClass}
@@ -1643,9 +1791,7 @@ function TratamientosPerfilSection({
                   fecha_fin: de_por_vida ? "" : f.fecha_fin,
                 }))
               }
-              fechaFin={form.fecha_fin}
-              onFechaFinChange={(fecha_fin) => setForm((f) => ({ ...f, fecha_fin }))}
-              fechaFinLabel="Fecha de finalización"
+              showFechaFin={false}
             />
           </div>
           <div className="sm:col-span-2">
@@ -1670,6 +1816,25 @@ function IconIdBadge({ className = "h-3.5 w-3.5" }) {
   return (
     <svg viewBox="0 0 20 20" fill="currentColor" className={className} aria-hidden>
       <path d="M3.5 4.5A2.5 2.5 0 0 1 6 2h8a2.5 2.5 0 0 1 2.5 2.5v11A2.5 2.5 0 0 1 14 18H6a2.5 2.5 0 0 1-2.5-2.5v-11ZM10 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm-3.5 7.25c0-1.1 1.57-1.75 3.5-1.75s3.5.65 3.5 1.75V14h-7v-.75Z" />
+    </svg>
+  );
+}
+
+function IconCamera({ className = "h-4 w-4" }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      className={className}
+      aria-hidden
+    >
+      <path
+        d="M4.5 8.5A2.5 2.5 0 0 1 7 6h1.2l1.1-1.6A1.5 1.5 0 0 1 10.5 4h3a1.5 1.5 0 0 1 1.2.6L15.8 6H17a2.5 2.5 0 0 1 2.5 2.5v8A2.5 2.5 0 0 1 17 19H7a2.5 2.5 0 0 1-2.5-2.5v-8Z"
+        strokeLinejoin="round"
+      />
+      <circle cx="12" cy="12.5" r="3.2" />
     </svg>
   );
 }

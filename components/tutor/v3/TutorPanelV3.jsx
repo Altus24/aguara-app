@@ -131,7 +131,17 @@ export default function TutorPanelV3() {
   const [escaneoDismissedId, setEscaneoDismissedId] = useState(null);
   const [perfilAlertDismissed, setPerfilAlertDismissed] = useState(false);
   const [agendaPrefill, setAgendaPrefill] = useState(null);
-  const [tabInstanceKey, setTabInstanceKey] = useState(0);
+  const [nestedResetTick, setNestedResetTick] = useState(0);
+  const [mountedTabs, setMountedTabs] = useState(() => new Set([readStoredTab()]));
+
+  useEffect(() => {
+    setMountedTabs((prev) => {
+      if (prev.has(tab)) return prev;
+      const next = new Set(prev);
+      next.add(tab);
+      return next;
+    });
+  }, [tab]);
 
   function selectTab(next, opts = {}) {
     const mapped = TAB_ALIASES[next] || next;
@@ -144,10 +154,9 @@ export default function TutorPanelV3() {
       setAgendaPrefill(null);
     }
     if (sameTab) {
-      setTabInstanceKey((k) => k + 1);
+      if (!opts.agendaPrefill) setNestedResetTick((k) => k + 1);
     } else {
       setTab(mapped);
-      setTabInstanceKey(0);
     }
     try {
       window.sessionStorage.setItem(TAB_STORAGE_KEY, mapped);
@@ -158,7 +167,7 @@ export default function TutorPanelV3() {
 
   function goBack() {
     setAgendaPrefill(null);
-    setTabInstanceKey((k) => k + 1);
+    setNestedResetTick((k) => k + 1);
   }
 
   const panelNavValue = useMemo(
@@ -543,45 +552,46 @@ export default function TutorPanelV3() {
       {!useMobileShell ? <PanelBackBar /> : null}
       {alertsBanner}
 
-      {tab === "dashboard" ? (
-        <DashboardSectionV3
-          key={`dashboard-${tabInstanceKey}`}
-          tutor={tutor}
-          onNavigate={selectTab}
-        />
+      {mountedTabs.has("dashboard") ? (
+        <div hidden={tab !== "dashboard"}>
+          <DashboardSectionV3 tutor={tutor} onNavigate={selectTab} />
+        </div>
       ) : null}
 
-      {tab === "recordatorios" ? (
-        <RecordatoriosSection key={`recordatorios-${tabInstanceKey}`} tutor={tutor} />
+      {mountedTabs.has("recordatorios") ? (
+        <div hidden={tab !== "recordatorios"}>
+          <RecordatoriosSection tutor={tutor} />
+        </div>
       ) : null}
 
-      {tab === "mascotas" ? (
-        <div key={`mascotas-${tabInstanceKey}`}>{sectionCard(<MascotasSection tutor={tutor} />)}</div>
+      {mountedTabs.has("mascotas") ? (
+        <div hidden={tab !== "mascotas"}>{sectionCard(<MascotasSection tutor={tutor} />)}</div>
       ) : null}
 
-      {tab === "agenda" ? (
-        <AgendaSection
-          key={`agenda-${tabInstanceKey}`}
-          tutor={tutor}
-          prefill={agendaPrefill}
-          onPrefillConsumed={() => setAgendaPrefill(null)}
-        />
+      {mountedTabs.has("agenda") ? (
+        <div hidden={tab !== "agenda"}>
+          <AgendaSection
+            tutor={tutor}
+            prefill={agendaPrefill}
+            onPrefillConsumed={() => setAgendaPrefill(null)}
+          />
+        </div>
       ) : null}
 
-      {tab === "historial" ? (
-        <div key={`historial-${tabInstanceKey}`}>
+      {mountedTabs.has("historial") ? (
+        <div hidden={tab !== "historial"}>
           {sectionCard(<HistorialSection tutor={tutor} />)}
         </div>
       ) : null}
 
-      {tab === "permisos" ? (
-        <div key={`permisos-${tabInstanceKey}`}>
+      {mountedTabs.has("permisos") ? (
+        <div hidden={tab !== "permisos"}>
           {sectionCard(<PermisosSection tutor={tutor} />)}
         </div>
       ) : null}
 
-      {tab === "perfil" ? (
-        <div key={`perfil-${tabInstanceKey}`}>
+      {mountedTabs.has("perfil") ? (
+        <div hidden={tab !== "perfil"}>
           {sectionCard(
             <PerfilSection
               tutor={tutor}
@@ -662,5 +672,9 @@ export default function TutorPanelV3() {
     </div>
   );
 
-  return <PanelNavProvider value={panelNavValue}>{shell}</PanelNavProvider>;
+  return (
+    <PanelNavProvider value={panelNavValue} resetTick={nestedResetTick}>
+      {shell}
+    </PanelNavProvider>
+  );
 }

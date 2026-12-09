@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import CitaForm from "@/components/clinica/CitaForm";
 import { ConsultaForm } from "@/components/clinica/HistoriasSection";
@@ -19,16 +19,18 @@ import {
 } from "@/components/clinica/ui";
 import MascotaRegistroFields, {
   EMPTY_PET_FORM,
+  especieParaGuardar,
   validateMascotaRegistroForm,
 } from "@/components/mascotas/MascotaRegistroFields";
 import {
   asociarMascotaExistenteACliente,
+  buscarClienteCoincidentePorContacto,
   buscarMascotaPorIdentificador,
   crearCliente,
   crearPaciente,
   crearPago,
   listarClientes,
-  listarConsultas,
+  listarConsultasRecientesPorPacientes,
   listarPacientes,
   listarPacientesDeCliente,
   listarPagos,
@@ -39,7 +41,11 @@ import {
   proponerOActualizarDatosTutor,
 } from "@/lib/chapitas/clinicaOps";
 import { listarServiciosActivos } from "@/lib/chapitas/clinicas";
-import { confirmGuardar } from "@/lib/confirmAction";
+import {
+  MASCOTA_MAX_PHOTO_BYTES,
+  MASCOTA_PHOTO_TYPES,
+} from "@/lib/chapitas/mascotasTutor";
+import { confirmAccion, confirmGuardar } from "@/lib/confirmAction";
 
 export default function ClientesSection({ clinicaId, clinicaNombre, compactHeader = false }) {
   const [q, setQ] = useState("");
@@ -171,8 +177,44 @@ export function NuevoClienteForm({ clinicaId, clinicaNombre, onCreated }) {
   const [buscando, setBuscando] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [foto, setFoto] = useState(null);
+  const [preview, setPreview] = useState(null);
+  const previewRef = useRef(null);
 
   const clinicasCabecera = useClinicaCabeceraOptions(clinicaId);
+
+  useEffect(() => {
+    return () => {
+      if (previewRef.current) URL.revokeObjectURL(previewRef.current);
+    };
+  }, []);
+
+  function handlePhoto(event) {
+    const file = event.target.files?.[0] ?? null;
+    if (!file) {
+      if (previewRef.current) URL.revokeObjectURL(previewRef.current);
+      previewRef.current = null;
+      setFoto(null);
+      setPreview(null);
+      return;
+    }
+    if (!MASCOTA_PHOTO_TYPES.has(file.type)) {
+      setError("La foto tiene que ser JPG, PNG o WebP.");
+      event.target.value = "";
+      return;
+    }
+    if (file.size > MASCOTA_MAX_PHOTO_BYTES) {
+      setError("La foto no puede superar 4 MB.");
+      event.target.value = "";
+      return;
+    }
+    setError("");
+    if (previewRef.current) URL.revokeObjectURL(previewRef.current);
+    const url = URL.createObjectURL(file);
+    previewRef.current = url;
+    setFoto(file);
+    setPreview(url);
+  }
 
   useEffect(() => {
     if (mascotaModo !== "asociar") return;
@@ -231,6 +273,30 @@ export function NuevoClienteForm({ clinicaId, clinicaNombre, onCreated }) {
       }
     }
 
+    const coincidencia = await buscarClienteCoincidentePorContacto(clinicaId, {
+      email: form.email,
+      telefono: form.telefono,
+    });
+    if (coincidencia?.cliente) {
+      const motivos = [];
+      if (coincidencia.coincideEmail) motivos.push("email");
+      if (coincidencia.coincideTelefono) motivos.push("teléfono");
+      const existente = coincidencia.cliente;
+      const detalle = [
+        `Ya existe otro cliente con el mismo ${motivos.join(" y ")}.`,
+        "",
+        `Cliente encontrado: ${existente.nombre_completo || "Sin nombre"}`,
+        existente.email ? `Email: ${existente.email}` : null,
+        existente.telefono ? `Teléfono: ${existente.telefono}` : null,
+        "",
+        "Si es la misma persona, cancelá este alta y usá el cliente existente.",
+        "¿Querés continuar igual creando un cliente nuevo?",
+      ]
+        .filter(Boolean)
+        .join("\n");
+      if (!(await confirmAccion(detalle))) return;
+    }
+
     const confirmLabel =
       mascotaModo === "crear"
         ? `el cliente “${form.nombre_completo.trim()}” y la mascota “${petForm.nombre_mascota.trim()}”`
@@ -246,11 +312,12 @@ export function NuevoClienteForm({ clinicaId, clinicaNombre, onCreated }) {
         await crearPaciente(clinicaId, {
           cliente_id: cliente.id,
           nombre: petForm.nombre_mascota,
-          especie: petForm.especie,
+          especie: especieParaGuardar(petForm),
           raza: petForm.raza,
           sexo: petForm.sexo,
           castrado: petForm.castrado,
           temperamento: petForm.temperamento,
+          color: petForm.color,
           fecha_nacimiento: petForm.fecha_nacimiento,
           peso: petForm.peso,
           nro_chip: petForm.nro_chip,
@@ -261,6 +328,7 @@ export function NuevoClienteForm({ clinicaId, clinicaNombre, onCreated }) {
           clinica_ref_nombre: petForm.clinica_ref_nombre,
           clinica_ref_direccion: petForm.clinica_ref_direccion,
           clinica_ref_telefono: petForm.clinica_ref_telefono,
+          foto,
         });
       } else if (mascotaModo === "asociar") {
         await asociarMascotaExistenteACliente(clinicaId, cliente.id, {
@@ -376,6 +444,8 @@ export function NuevoClienteForm({ clinicaId, clinicaNombre, onCreated }) {
             fotoInputId="nuevo-cli-mascota"
             showTitle={false}
             clinicas={clinicasCabecera}
+            preview={preview}
+            onPhoto={handlePhoto}
           />
         ) : null}
 
@@ -474,8 +544,44 @@ function NuevaMascotaEnClienteForm({
   const [chapitaCodigo, setChapitaCodigo] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [foto, setFoto] = useState(null);
+  const [preview, setPreview] = useState(null);
+  const previewRef = useRef(null);
 
   const clinicasCabecera = useClinicaCabeceraOptions(clinicaId);
+
+  useEffect(() => {
+    return () => {
+      if (previewRef.current) URL.revokeObjectURL(previewRef.current);
+    };
+  }, []);
+
+  function handlePhoto(event) {
+    const file = event.target.files?.[0] ?? null;
+    if (!file) {
+      if (previewRef.current) URL.revokeObjectURL(previewRef.current);
+      previewRef.current = null;
+      setFoto(null);
+      setPreview(null);
+      return;
+    }
+    if (!MASCOTA_PHOTO_TYPES.has(file.type)) {
+      setError("La foto tiene que ser JPG, PNG o WebP.");
+      event.target.value = "";
+      return;
+    }
+    if (file.size > MASCOTA_MAX_PHOTO_BYTES) {
+      setError("La foto no puede superar 4 MB.");
+      event.target.value = "";
+      return;
+    }
+    setError("");
+    if (previewRef.current) URL.revokeObjectURL(previewRef.current);
+    const url = URL.createObjectURL(file);
+    previewRef.current = url;
+    setFoto(file);
+    setPreview(url);
+  }
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -496,11 +602,12 @@ function NuevaMascotaEnClienteForm({
       await crearPaciente(clinicaId, {
         cliente_id: clienteId,
         nombre,
-        especie: petForm.especie,
+        especie: especieParaGuardar(petForm),
         raza: petForm.raza,
         sexo: petForm.sexo,
         castrado: petForm.castrado,
         temperamento: petForm.temperamento,
+        color: petForm.color,
         fecha_nacimiento: petForm.fecha_nacimiento,
         peso: petForm.peso,
         nro_chip: petForm.nro_chip,
@@ -512,6 +619,7 @@ function NuevaMascotaEnClienteForm({
         clinica_ref_nombre: petForm.clinica_ref_nombre,
         clinica_ref_direccion: petForm.clinica_ref_direccion,
         clinica_ref_telefono: petForm.clinica_ref_telefono,
+        foto,
       });
       await onCreated(nombre);
     } catch (err) {
@@ -530,6 +638,8 @@ function NuevaMascotaEnClienteForm({
         fieldClass={fieldClass}
         fotoInputId="ficha-cli-foto"
         clinicas={clinicasCabecera}
+        preview={preview}
+        onPhoto={handlePhoto}
       />
       <Field label="Código identificador (opcional)" id="ficha-cli-chapita">
         <input
@@ -626,10 +736,13 @@ export function FichaCliente({
         dni: c.dni || "",
         notas: c.notas || "",
       });
-      const allConsultas = await Promise.all(
-        m.map((mascota) => listarConsultas(clinicaId, { pacienteId: mascota.id })),
+      setVisitas(
+        await listarConsultasRecientesPorPacientes(
+          clinicaId,
+          (m || []).map((mascota) => mascota.id),
+          { limit: 10 },
+        ),
       );
-      setVisitas(allConsultas.flat().sort((a, b) => new Date(b.fecha) - new Date(a.fecha)).slice(0, 10));
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo cargar el cliente.");
     } finally {

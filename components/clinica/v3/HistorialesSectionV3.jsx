@@ -89,6 +89,8 @@ export default function HistorialesSectionV3({
   focusConsultaId = null,
   onFocusConsultaConsumed,
   onOpenPaciente,
+  readOnly = false,
+  isActive = true,
 }) {
   const [consultas, setConsultas] = useState([]);
   const [archivos, setArchivos] = useState([]);
@@ -145,8 +147,14 @@ export default function HistorialesSectionV3({
     if (!focusConsultaId) return;
     let cancelled = false;
     setTab("pendientes");
+    setVistaFecha("todos");
     setStartEditingDetalle(true);
     setSelectedId(focusConsultaId);
+    const yaEsta = consultas.some((c) => String(c.id) === String(focusConsultaId));
+    if (yaEsta) {
+      onFocusConsultaConsumed?.();
+      return undefined;
+    }
     void load().finally(() => {
       if (!cancelled) onFocusConsultaConsumed?.();
     });
@@ -257,7 +265,7 @@ export default function HistorialesSectionV3({
     setStartEditingDetalle(false);
   }
 
-  usePanelNestedView(Boolean(selectedId), () => {
+  usePanelNestedView(isActive && Boolean(selectedId), () => {
     if (!selectedId) return false;
     closeDetalle();
     return true;
@@ -283,6 +291,11 @@ export default function HistorialesSectionV3({
         title="Historias clínicas"
         subtitle="Diagnósticos, evolución y documentación"
       />
+      {readOnly ? (
+        <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
+          Modo solo lectura: podés consultar, pero no crear ni modificar.
+        </p>
+      ) : null}
 
       {error ? (
         <p className="text-sm text-red-600" role="alert">
@@ -347,15 +360,17 @@ export default function HistorialesSectionV3({
           />
         </label>
 
-        <button
-          type="button"
-          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#f37021] text-white shadow-sm transition hover:bg-[#d85a12] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f37021]"
-          aria-label="Nueva historia clínica"
-          title="Nueva historia clínica"
-          onClick={() => setNuevoOpen(true)}
-        >
-          <IconPlus className="h-5 w-5" />
-        </button>
+        {readOnly ? null : (
+          <button
+            type="button"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#f37021] text-white shadow-sm transition hover:bg-[#d85a12] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f37021]"
+            aria-label="Nueva historia clínica"
+            title="Nueva historia clínica"
+            onClick={() => setNuevoOpen(true)}
+          >
+            <IconPlus className="h-5 w-5" />
+          </button>
+        )}
       </div>
 
       <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">

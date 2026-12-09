@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-import { confirmEliminar, confirmGuardar } from "@/lib/confirmAction";
+import { confirmAprobarClinica, confirmRechazarClinica } from "@/lib/confirmAction";
 import { formatDateTime } from "@/lib/dateFormat";
 import {
   aprobarClinica,
@@ -89,7 +89,7 @@ export default function AdminClinicaDetalleModal({
 
   async function handleAprobar() {
     if (!clinica) return;
-    if (!(await confirmGuardar(`la aprobación de “${clinica.nombre}”`))) return;
+    if (!(await confirmAprobarClinica(clinica.nombre))) return;
     setBusy(true);
     setError("");
     try {
@@ -105,9 +105,7 @@ export default function AdminClinicaDetalleModal({
 
   async function handleRechazar() {
     if (!clinica) return;
-    if (!(await confirmEliminar(`la solicitud de “${clinica.nombre}” (rechazar alta)`))) {
-      return;
-    }
+    if (!(await confirmRechazarClinica(clinica.nombre))) return;
     setBusy(true);
     setError("");
     try {
@@ -238,7 +236,6 @@ export default function AdminClinicaDetalleModal({
                   <dl>
                     <Row label="Nombre">{director.nombre}</Row>
                     <Row label="Matrícula">{director.matricula || "—"}</Row>
-                    <Row label="Especialidad">{director.especialidad || "—"}</Row>
                     <Row label="Email">{director.email || "—"}</Row>
                     <Row label="Firma">
                       {director.firma_digital ? (
@@ -317,7 +314,7 @@ export default function AdminClinicaDetalleModal({
                 type="button"
                 disabled={busy || !clinica}
                 onClick={handleRechazar}
-                className="rounded-md border border-amber-300 bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-60"
+                className="rounded-md bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60"
               >
                 Rechazar
               </button>

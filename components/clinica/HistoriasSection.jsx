@@ -15,8 +15,10 @@ import RegistrarClienteMascotaPanel from "@/components/clinica/RegistrarClienteM
 import useClinicaCabeceraOptions from "@/components/clinica/useClinicaCabeceraOptions";
 import { V3Badge, v3PrimaryBtn, v3SecondaryBtn } from "@/components/clinica/v3/ui";
 import { IconArrowLeft } from "@/components/shared/BackButton";
+import { IconPencil } from "@/components/shared/petProfileIcons";
 import MascotaRegistroFields, {
   emptyPetFormConCabecera,
+  especieParaGuardar,
   validateMascotaRegistroForm,
 } from "@/components/mascotas/MascotaRegistroFields";
 import { normalizeHorarios } from "@/components/mascotas/MedicacionExtrasFields";
@@ -54,6 +56,10 @@ import {
 } from "@/lib/chapitas/clinicaOps";
 import { obtenerClinica } from "@/lib/chapitas/clinicas";
 import { crearTratamiento } from "@/lib/chapitas/mascotaPerfil";
+import {
+  MASCOTA_MAX_PHOTO_BYTES,
+  MASCOTA_PHOTO_TYPES,
+} from "@/lib/chapitas/mascotasTutor";
 import { confirmGuardar } from "@/lib/confirmAction";
 import { formatDate, parseAppDate } from "@/lib/dateFormat";
 
@@ -251,7 +257,47 @@ export function ConsultaForm({
   const [showNuevaMascota, setShowNuevaMascota] = useState(false);
   const [petForm, setPetForm] = useState(() => emptyPetFormConCabecera(clinicaId));
   const [savingPet, setSavingPet] = useState(false);
+  const [foto, setFoto] = useState(null);
+  const [preview, setPreview] = useState(null);
+  const previewRef = useRef(null);
   const clinicasCabecera = useClinicaCabeceraOptions(clinicaId);
+
+  useEffect(() => {
+    return () => {
+      if (previewRef.current) URL.revokeObjectURL(previewRef.current);
+    };
+  }, []);
+
+  function clearFoto() {
+    if (previewRef.current) URL.revokeObjectURL(previewRef.current);
+    previewRef.current = null;
+    setFoto(null);
+    setPreview(null);
+  }
+
+  function handlePhoto(event) {
+    const file = event.target.files?.[0] ?? null;
+    if (!file) {
+      clearFoto();
+      return;
+    }
+    if (!MASCOTA_PHOTO_TYPES.has(file.type)) {
+      setError("La foto tiene que ser JPG, PNG o WebP.");
+      event.target.value = "";
+      return;
+    }
+    if (file.size > MASCOTA_MAX_PHOTO_BYTES) {
+      setError("La foto no puede superar 4 MB.");
+      event.target.value = "";
+      return;
+    }
+    setError("");
+    if (previewRef.current) URL.revokeObjectURL(previewRef.current);
+    const url = URL.createObjectURL(file);
+    previewRef.current = url;
+    setFoto(file);
+    setPreview(url);
+  }
 
   useEffect(() => {
     setPetForm((f) =>
@@ -328,11 +374,12 @@ export function ConsultaForm({
       const creado = await crearPaciente(clinicaId, {
         cliente_id: clienteId,
         nombre: petForm.nombre_mascota,
-        especie: petForm.especie,
+        especie: especieParaGuardar(petForm),
         raza: petForm.raza,
         sexo: petForm.sexo,
         castrado: petForm.castrado,
         temperamento: petForm.temperamento,
+        color: petForm.color,
         fecha_nacimiento: petForm.fecha_nacimiento,
         peso: petForm.peso,
         nro_chip: petForm.nro_chip,
@@ -343,6 +390,7 @@ export function ConsultaForm({
         clinica_ref_nombre: petForm.clinica_ref_nombre,
         clinica_ref_direccion: petForm.clinica_ref_direccion,
         clinica_ref_telefono: petForm.clinica_ref_telefono,
+        foto,
       });
       const nextList = [creado, ...pacientesLocal.filter((p) => p.id !== creado.id)];
       setPacientesLocal(nextList);
@@ -350,6 +398,7 @@ export function ConsultaForm({
       setForm((f) => ({ ...f, paciente_id: creado.id }));
       setShowNuevaMascota(false);
       setPetForm(emptyPetFormConCabecera(clinicaId));
+      clearFoto();
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo crear la mascota.");
     } finally {
@@ -457,21 +506,23 @@ export function ConsultaForm({
       } else {
         saved = await crearConsulta(clinicaId, payload);
         // También deja cada medicamento en la ficha (tratamiento activo).
+        // Mapeo alineado al formulario de tratamiento (titulo + detalle + fechas),
+        // sin etiquetas "Tiempo" de la receta (ahí es duración/frecuencia).
         const itemsOk = parseHcMedicacion(medicacionTexto).filter((i) => i.medicamento);
         if (itemsOk.length && form.paciente_id) {
           const hoy = new Date().toISOString().slice(0, 10);
           for (const item of itemsOk) {
             try {
-              const detalleParts = [];
-              if (item.dosis) detalleParts.push(`Dosis: ${item.dosis}`);
-              if (item.tiempo) detalleParts.push(`Tiempo: ${item.tiempo}`);
-              if (item.indicaciones) detalleParts.push(`Indicaciones: ${item.indicaciones}`);
+              const detalle = [item.dosis, item.tiempo, item.indicaciones]
+                .map((part) => String(part || "").trim())
+                .filter(Boolean)
+                .join(" · ");
               await crearTratamiento(clinicaId, {
                 paciente_id: form.paciente_id,
                 titulo: item.medicamento,
-                detalle: detalleParts.length ? detalleParts.join(" · ") : null,
+                detalle: detalle || null,
                 fecha_inicio: hoy,
-                fecha_fin: null,
+                fecha_fin: item.fecha_fin || null,
                 de_por_vida: false,
                 horarios: [],
               });
@@ -502,7 +553,7 @@ export function ConsultaForm({
         meta = {
           finalizada: true,
           abrirReceta: docs.includes("receta"),
-          abrirPedido: docs.includes("pedido"),
+          abrirPedido: docs.some((d) => String(d).startsWith("pedido")),
           abrirDocs: docs,
         };
       }
@@ -670,6 +721,8 @@ export function ConsultaForm({
               fotoInputId="hc-nueva-mascota"
               showTitle={false}
               clinicas={clinicasCabecera}
+              preview={preview}
+              onPhoto={handlePhoto}
             />
             <button
               type="button"
@@ -874,21 +927,23 @@ export function ConsultaForm({
                   </button>
                 </div>
                 <div className="grid gap-2 sm:grid-cols-2">
-                  <Field label="Medicamento" id={`hc-med-nombre-${index}`}>
-                    <input
-                      id={`hc-med-nombre-${index}`}
-                      className={fieldClass}
-                      value={item.medicamento}
-                      onChange={(e) =>
-                        setMedItems((rows) =>
-                          rows.map((r, i) =>
-                            i === index ? { ...r, medicamento: e.target.value } : r,
-                          ),
-                        )
-                      }
-                      placeholder="Ej. Prednisolona 20 mg"
-                    />
-                  </Field>
+                  <div className="sm:col-span-2">
+                    <Field label="Medicamento" id={`hc-med-nombre-${index}`}>
+                      <input
+                        id={`hc-med-nombre-${index}`}
+                        className={fieldClass}
+                        value={item.medicamento}
+                        onChange={(e) =>
+                          setMedItems((rows) =>
+                            rows.map((r, i) =>
+                              i === index ? { ...r, medicamento: e.target.value } : r,
+                            ),
+                          )
+                        }
+                        placeholder="Ej. Prednisolona 20 mg"
+                      />
+                    </Field>
+                  </div>
                   <Field label="Dosis" id={`hc-med-dosis-${index}`}>
                     <input
                       id={`hc-med-dosis-${index}`}
@@ -902,7 +957,7 @@ export function ConsultaForm({
                       placeholder="Ej. 1 comprimido"
                     />
                   </Field>
-                  <Field label="Tiempo (duración y frecuencia)" id={`hc-med-tiempo-${index}`}>
+                  <Field label="Duración / frecuencia" id={`hc-med-tiempo-${index}`}>
                     <input
                       id={`hc-med-tiempo-${index}`}
                       className={fieldClass}
@@ -915,19 +970,36 @@ export function ConsultaForm({
                       placeholder="Ej. 1 vez al día por 10 días"
                     />
                   </Field>
-                  <Field label="Indicaciones" id={`hc-med-ind-${index}`}>
+                  <div className="sm:col-span-2">
+                    <Field label="Indicaciones" id={`hc-med-ind-${index}`}>
+                      <input
+                        id={`hc-med-ind-${index}`}
+                        className={fieldClass}
+                        value={item.indicaciones}
+                        onChange={(e) =>
+                          setMedItems((rows) =>
+                            rows.map((r, i) =>
+                              i === index ? { ...r, indicaciones: e.target.value } : r,
+                            ),
+                          )
+                        }
+                        placeholder="Ej. con comida"
+                      />
+                    </Field>
+                  </div>
+                  <Field label="Fecha de fin" id={`hc-med-fin-${index}`}>
                     <input
-                      id={`hc-med-ind-${index}`}
+                      id={`hc-med-fin-${index}`}
+                      type="date"
                       className={fieldClass}
-                      value={item.indicaciones}
+                      value={item.fecha_fin || ""}
                       onChange={(e) =>
                         setMedItems((rows) =>
                           rows.map((r, i) =>
-                            i === index ? { ...r, indicaciones: e.target.value } : r,
+                            i === index ? { ...r, fecha_fin: e.target.value } : r,
                           ),
                         )
                       }
-                      placeholder="Ej. con comida"
                     />
                   </Field>
                 </div>
@@ -1099,12 +1171,18 @@ export function DetalleConsulta({
     return items[pedidoActivoIdx] || items[0] || null;
   }
 
+  function nombreMascotaDocumento() {
+    return (
+      (paciente?.nombre || consulta?.clinica_pacientes?.nombre || "la mascota")
+        .replace(/[^\w\-áéíóúñÁÉÍÓÚÑ ]+/gi, "")
+        .trim()
+        .replace(/\s+/g, " ")
+        .slice(0, 60) || "la mascota"
+    );
+  }
+
   function nombreArchivoDocumento(prefijo) {
-    const mascotaNombre = (paciente?.nombre || consulta?.clinica_pacientes?.nombre || "paciente")
-      .replace(/[^\w\-áéíóúñÁÉÍÓÚÑ ]+/gi, "")
-      .trim()
-      .replace(/\s+/g, "-")
-      .slice(0, 40);
+    const mascotaNombre = nombreMascotaDocumento().replace(/\s+/g, "-");
     const ahora = new Date();
     const fecha = formatDate(ahora).replace(/\//g, "-");
     const hora = `${String(ahora.getHours()).padStart(2, "0")}${String(ahora.getMinutes()).padStart(2, "0")}${String(ahora.getSeconds()).padStart(2, "0")}`;
@@ -1112,11 +1190,11 @@ export function DetalleConsulta({
   }
 
   function nombreArchivoReceta() {
-    return nombreArchivoDocumento("receta");
+    return `Receta de ${nombreMascotaDocumento()}.jpg`;
   }
 
   function nombreArchivoPedido() {
-    return nombreArchivoDocumento("pedido-estudio");
+    return `Pedido de estudio de ${nombreMascotaDocumento()}.jpg`;
   }
 
   function descargarBlobLocal(blob, filename) {
@@ -1172,19 +1250,25 @@ export function DetalleConsulta({
     setLoading(true);
     setError("");
     try {
-      const [c, pList] = await Promise.all([
-        obtenerConsulta(consultaId),
-        listarPacientes(clinicaId),
-      ]);
+      const c = await obtenerConsulta(consultaId);
       setConsulta(c);
-      setPacientes(pList);
       setFirmaVetId(c.veterinario_id || "");
 
       if (c.paciente_id) {
-        const pac = await obtenerPaciente(c.paciente_id);
+        const clienteIdHint = c.cliente_id || null;
+        const [pac, clienteHint, archivosRows] = await Promise.all([
+          obtenerPaciente(c.paciente_id),
+          clienteIdHint
+            ? obtenerCliente(clienteIdHint).catch(() => null)
+            : Promise.resolve(null),
+          listarArchivos(c.paciente_id).catch(() => []),
+        ]);
         setPaciente(pac);
-        const clienteId = c.cliente_id || pac.cliente_id || pac.clinica_clientes?.id || null;
-        if (clienteId) {
+        const clienteId =
+          clienteIdHint || pac.cliente_id || pac.clinica_clientes?.id || null;
+        if (clienteHint) {
+          setClienteTutor(clienteHint);
+        } else if (clienteId && String(clienteId) !== String(clienteIdHint || "")) {
           try {
             setClienteTutor(await obtenerCliente(clienteId));
           } catch {
@@ -1193,7 +1277,9 @@ export function DetalleConsulta({
         } else {
           setClienteTutor(pac.clinica_clientes || null);
         }
-        await loadArchivosConsulta(pac.id, c.id);
+        setArchivosConsulta(
+          (archivosRows || []).filter((a) => a.consulta_id === c.id),
+        );
       } else {
         setPaciente(null);
         setClienteTutor(null);
@@ -1263,6 +1349,11 @@ export function DetalleConsulta({
         files: [file],
       });
       await loadArchivosConsulta(paciente.id, consulta.id);
+      try {
+        await onChanged?.();
+      } catch {
+        // La receta ya quedó guardada; el listado puede refrescarse al volver.
+      }
       if (closeOnSuccess) cerrarRecetaModal();
       setFichaMsg("Receta guardada por separado en esta historia.");
       return true;
@@ -1342,6 +1433,11 @@ export function DetalleConsulta({
         files: [file],
       });
       await loadArchivosConsulta(paciente.id, consulta.id);
+      try {
+        await onChanged?.();
+      } catch {
+        // El pedido ya quedó guardado; el listado puede refrescarse al volver.
+      }
       if (closeOnSuccess) cerrarPedidoModal();
       setFichaMsg("Pedido de estudio guardado por separado en esta historia.");
       return true;
@@ -1363,6 +1459,20 @@ export function DetalleConsulta({
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [consultaId, clinicaId]);
+
+  // Pacientes solo al editar (evita listarPacientes en cada apertura de detalle).
+  useEffect(() => {
+    if (!editing || pacientes.length) return;
+    let cancelled = false;
+    listarPacientes(clinicaId)
+      .then((rows) => {
+        if (!cancelled) setPacientes(rows || []);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [editing, clinicaId, pacientes.length]);
 
   useEffect(() => {
     if (!autoOpenDoc) return;
@@ -1480,17 +1590,20 @@ export function DetalleConsulta({
     clienteTutor ||
     paciente?.clinica_clientes ||
     null;
+  const pesoHeader =
+    consulta.peso != null
+      ? `${consulta.peso}kg`
+      : paciente?.peso != null
+        ? `${paciente.peso}kg`
+        : "";
   const pacienteMeta = [
     hcFormatEspecie(paciente?.especie),
     hcFormatSexo(paciente?.sexo),
-    paciente?.raza?.trim() || "",
-    hcFormatEdad(paciente?.fecha_nacimiento),
-    consulta.peso != null
-      ? `${consulta.peso} kg`
-      : paciente?.peso != null
-        ? `${paciente.peso} kg`
-        : "",
+    hcFormatEdadCompact(paciente?.fecha_nacimiento),
+    pesoHeader,
   ].filter(Boolean);
+  const fotoUrl = paciente?.foto_url || consulta.clinica_pacientes?.foto_url || "";
+  const tutorDni = tutor?.dni || "";
   const medicacionTxt = formatHcMedicacionDisplay(consulta.medicacion) || "";
   const propia = consulta.clinica_id === clinicaId;
   const porCompletar = consultaPendienteCompletar(consulta);
@@ -1501,8 +1614,11 @@ export function DetalleConsulta({
     ["pedido_estudio", "estudio"].includes(String(a.tipo || "").toLowerCase()),
   );
   const pedidosConsulta = parsePedidosEstudio(consulta);
-  const mostrarCrearReceta = true;
-  const mostrarCrearPedido = pedidosConsulta.length > 0;
+  const tieneMedicacion =
+    formatHcMedicacionLines(consulta.medicacion).length > 0;
+  const mostrarCrearReceta = tieneMedicacion && recetasGuardadas.length === 0;
+  const mostrarCrearPedido =
+    pedidosConsulta.length > 0 && pedidosGuardados.length < pedidosConsulta.length;
   const pesoParam =
     consulta.peso != null
       ? `${consulta.peso} kg`
@@ -1526,84 +1642,115 @@ export function DetalleConsulta({
         </button>
       )}
 
-      <div className={hideBack ? "space-y-5" : `${cardClass} space-y-5`}>
-        {/* Header — mismo patrón visual que la lectura del tutor */}
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-sm font-medium text-[#f37021]">Historia clínica</p>
-            <h2 className="mt-0.5 text-xl font-semibold tracking-tight text-slate-900">
-              {nombrePaciente}
-            </h2>
-            <p className="mt-1 text-sm text-slate-500">
-              {formatDateTime(consulta.fecha)}
-              {consulta.clinicas?.nombre ? ` · ${consulta.clinicas.nombre}` : ""}
-              {consulta.clinica_veterinarios?.nombre
-                ? ` · ${consulta.clinica_veterinarios.nombre}${
-                    consulta.clinica_veterinarios.matricula
-                      ? ` · Mat. ${consulta.clinica_veterinarios.matricula}`
-                      : ""
-                  }`
-                : ""}
-            </p>
-            {(tutor?.nombre_completo || pacienteMeta.length > 0) && (
-              <p className="mt-1 text-xs text-slate-500">
-                {tutor?.nombre_completo ? `Tutor: ${tutor.nombre_completo}` : null}
-                {tutor?.nombre_completo && pacienteMeta.length ? " · " : null}
-                {pacienteMeta.join(" · ")}
-                {paciente?.enfermedad ? ` · Enfermedad: ${paciente.enfermedad}` : ""}
-                {paciente?.alergias ? ` · Alergias: ${paciente.alergias}` : ""}
-              </p>
+      {/* Encabezado HC */}
+      <div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:gap-5">
+          <div className="mx-auto shrink-0 sm:mx-0">
+            {fotoUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={fotoUrl}
+                alt=""
+                className="size-[4.5rem] rounded-full object-cover ring-2 ring-white shadow-sm sm:size-20"
+              />
+            ) : (
+              <span className="grid size-[4.5rem] place-items-center rounded-full bg-stone-100 text-xl font-semibold text-stone-500 ring-2 ring-white shadow-sm sm:size-20">
+                {nombrePaciente?.charAt(0)?.toUpperCase() || "·"}
+              </span>
             )}
           </div>
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
-            <span
-              className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                consulta.cerrada
-                  ? "bg-emerald-50 text-emerald-800"
-                  : porCompletar
-                    ? "bg-orange-100 text-orange-900"
-                    : "bg-amber-100 text-amber-900"
-              }`}
-            >
-              {consulta.cerrada
-                ? "Firmada"
-                : porCompletar
-                  ? "Por completar"
-                  : "Borrador"}
-            </span>
-            {!propia ? (
-              <span className="inline-flex rounded-full bg-stone-100 px-2.5 py-0.5 text-xs font-semibold text-stone-700">
-                Solo lectura
-              </span>
-            ) : (
-              <button
-                type="button"
-                className={porCompletar ? v3PrimaryBtn : v3SecondaryBtn}
-                onClick={() => setEditing(true)}
-              >
-                {porCompletar ? "Completar" : "Editar"}
-              </button>
-            )}
+
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="min-w-0">
+                <h2 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
+                  {nombrePaciente}
+                </h2>
+                {pacienteMeta.length ? (
+                  <p className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-sm text-slate-500">
+                    {pacienteMeta.map((part, idx) => (
+                      <span key={`${part}-${idx}`} className="inline-flex items-center gap-1.5">
+                        {idx > 0 ? (
+                          <span className="text-[#f37021]" aria-hidden>
+                            •
+                          </span>
+                        ) : null}
+                        {part}
+                      </span>
+                    ))}
+                  </p>
+                ) : null}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {consulta.cerrada ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-[#f37021]/25 bg-[#fff4eb] px-3 py-1 text-xs font-semibold text-[#f37021]">
+                    <span className="grid size-4 place-items-center rounded-full border border-[#f37021]">
+                      <HcIconCheck className="h-2.5 w-2.5" />
+                    </span>
+                    Firmada
+                  </span>
+                ) : propia && porCompletar ? (
+                  <span className="inline-flex rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-900">
+                    Por completar
+                  </span>
+                ) : !propia ? (
+                  <span className="inline-flex rounded-full bg-stone-100 px-3 py-1 text-xs font-semibold text-stone-700">
+                    Solo lectura
+                  </span>
+                ) : (
+                  <span className="inline-flex rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-900">
+                    Borrador
+                  </span>
+                )}
+                {propia ? (
+                  <button
+                    type="button"
+                    onClick={() => setEditing(true)}
+                    className="inline-flex size-8 items-center justify-center rounded-lg text-slate-500 transition hover:bg-[#FFF1E8] hover:text-[#F26419]"
+                    aria-label={porCompletar ? "Completar historia" : "Editar historia"}
+                    title={porCompletar ? "Completar historia" : "Editar historia"}
+                  >
+                    <IconPencil className="h-4 w-4" />
+                  </button>
+                ) : null}
+              </div>
+            </div>
+
+            <div className="mt-4 border-t border-stone-100 pt-3">
+              <div className="flex flex-col gap-2.5 text-sm sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-6 sm:gap-y-2">
+                <div className="inline-flex min-w-0 items-center gap-2 text-slate-600">
+                  <HcIconTutor className="h-4 w-4 shrink-0 text-slate-400" />
+                  <span>
+                    Tutor:{" "}
+                    <span className="font-semibold text-slate-900">
+                      {tutor?.nombre_completo || "—"}
+                    </span>
+                  </span>
+                </div>
+                <div className="inline-flex min-w-0 items-center gap-2 text-slate-600">
+                  <HcIconDni className="h-4 w-4 shrink-0 text-slate-400" />
+                  <span>
+                    DNI:{" "}
+                    <span className="font-medium text-slate-800">{tutorDni || "—"}</span>
+                  </span>
+                </div>
+              </div>
+              {propia && porCompletar ? (
+                <p className="mt-2 text-xs text-amber-800">
+                  Completá los datos y usá <strong>Finalizar y firmar</strong> cuando esté lista.
+                </p>
+              ) : !propia ? (
+                <p className="mt-2 text-xs text-slate-500">
+                  Historia de otra clínica ({consulta.clinicas?.nombre || "—"}).
+                </p>
+              ) : null}
+            </div>
           </div>
         </div>
+      </div>
 
-        {propia && porCompletar ? (
-          <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-            Historia creada al finalizar el turno. Completá los datos y usá{" "}
-            <strong>Finalizar y firmar</strong> cuando esté lista.
-          </p>
-        ) : null}
-        {propia && consulta.cerrada ? (
-          <p className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600">
-            Historia clínica firmada. Podés seguir editándola; la firma queda registrada.
-          </p>
-        ) : null}
-        {!propia ? (
-          <p className="text-xs text-amber-800">
-            Historia de otra clínica ({consulta.clinicas?.nombre || "—"}). Solo lectura.
-          </p>
-        ) : null}
-
+      <div className={hideBack ? "space-y-5" : `${cardClass} space-y-5`}>
         {/* Motivo, anamnesis, examen */}
         <section className="space-y-3">
           <h3 className="text-base font-semibold text-slate-900">
@@ -1631,34 +1778,8 @@ export function DetalleConsulta({
           <h3 className="text-base font-semibold text-slate-900">Diagnóstico</h3>
           <HcTextBlock
             label="Diagnóstico"
-            value={
-              consulta.diagnostico
-                ? `${consulta.diagnostico}${
-                    consulta.incluir_diagnostico_receta ? "" : ""
-                  }`
-                : null
-            }
+            value={consulta.diagnostico || null}
           />
-          {consulta.incluir_uso_veterinario_receta ? (
-            <p className="text-xs text-slate-500">Leyenda USO VETERINARIO incluida en la receta.</p>
-          ) : null}
-          {pedidosConsulta.length ? (
-            <div className="space-y-2">
-              {pedidosConsulta.map((pedido, idx) => (
-                <HcTextBlock
-                  key={`pedido-view-${idx}`}
-                  label={
-                    pedidosConsulta.length > 1
-                      ? `Pedido de estudio ${idx + 1}`
-                      : "Pedido de estudio"
-                  }
-                  value={`${pedido.texto}${
-                    pedido.incluir_diagnostico ? " · (incluye diagnóstico)" : ""
-                  }`}
-                />
-              ))}
-            </div>
-          ) : null}
           <div className="grid gap-3 sm:grid-cols-2">
             <HcTextBlock label="Tratamiento" value={consulta.tratamiento} />
             <HcTextBlock
@@ -1828,7 +1949,7 @@ export function DetalleConsulta({
                   {pedidosGuardados.length
                     ? `${pedidosGuardados.length} pedido${pedidosGuardados.length === 1 ? "" : "s"} de estudio`
                     : null}
-                  . Podés crear otra y se guarda por separado.
+                  
                 </p>
               ) : null}
             </div>
@@ -1947,22 +2068,30 @@ export function DetalleConsulta({
             <ul className="space-y-1.5 text-sm">
               {archivosConsulta.map((a) => {
                 const tipo = String(a.tipo || "").toLowerCase();
+                const mascotaNombre =
+                  paciente?.nombre || consulta?.clinica_pacientes?.nombre || "";
+                const nombreLimpio = String(a.nombre || "")
+                  .replace(/\.(jpe?g|png|webp|pdf)$/i, "")
+                  .trim();
                 const etiqueta =
-                  tipo === "receta"
-                    ? "Receta"
-                    : tipo === "pedido_estudio" || tipo === "estudio"
-                      ? "Pedido de estudio"
-                      : a.tipo || "archivo";
+                  tipo === "pedido_estudio" || tipo === "estudio"
+                    ? /^pedido de estudio/i.test(nombreLimpio)
+                      ? nombreLimpio
+                      : `Pedido de estudio de ${mascotaNombre || "la mascota"}`
+                    : tipo === "receta"
+                      ? /^receta de /i.test(nombreLimpio)
+                        ? nombreLimpio
+                        : `Receta de ${mascotaNombre || "la mascota"}`
+                      : nombreLimpio || "Archivo";
                 return (
                   <li key={a.id} className="flex flex-wrap items-center gap-2">
-                    <V3Badge tone="gray">{etiqueta}</V3Badge>
                     <a
                       href={a.url}
                       target="_blank"
                       rel="noreferrer"
                       className="font-medium text-[#f37021] hover:underline"
                     >
-                      {a.nombre}
+                      {etiqueta}
                     </a>
                     <span className="text-xs text-slate-400">{formatDateTime(a.creado_en)}</span>
                   </li>
@@ -2112,6 +2241,7 @@ function hcFormatEspecie(especie) {
   const s = String(especie || "").trim().toLowerCase();
   if (s === "perro" || s === "canino") return "Canino";
   if (s === "gato" || s === "felino") return "Felino";
+  if (s.startsWith("ave")) return String(especie || "").trim();
   return String(especie || "").trim();
 }
 
@@ -2122,7 +2252,8 @@ function hcFormatSexo(sexo) {
   return String(sexo || "").trim();
 }
 
-function hcFormatEdad(fechaNacimiento) {
+/** Edad compacta para el header: "3a 11m". */
+function hcFormatEdadCompact(fechaNacimiento) {
   const birth = parseAppDate(fechaNacimiento);
   if (!birth) return "";
   const now = new Date();
@@ -2135,14 +2266,62 @@ function hcFormatEdad(fechaNacimiento) {
   }
   if (years < 0) return "";
   if (years === 0) {
-    if (months <= 0) return "menos de 1 mes";
-    return months === 1 ? "1 mes" : `${months} meses`;
+    if (months <= 0) return "<1m";
+    return `${months}m`;
   }
-  if (years === 1 && months === 0) return "1 año";
-  if (months === 0) return `${years} años`;
-  const yLabel = years === 1 ? "1 año" : `${years} años`;
-  const mLabel = months === 1 ? "1 mes" : `${months} meses`;
-  return `${yLabel} y ${mLabel}`;
+  if (months === 0) return `${years}a`;
+  return `${years}a ${months}m`;
+}
+
+function HcIconTutor({ className = "h-4 w-4" }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden>
+      <circle cx="12" cy="8" r="3.5" stroke="currentColor" strokeWidth="1.8" />
+      <path
+        d="M5 19.5c1.6-3.2 4-4.8 7-4.8s5.4 1.6 7 4.8"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+function HcIconDni({ className = "h-4 w-4" }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden>
+      <rect
+        x="3.5"
+        y="5.5"
+        width="17"
+        height="13"
+        rx="2"
+        stroke="currentColor"
+        strokeWidth="1.8"
+      />
+      <circle cx="9" cy="12" r="2" stroke="currentColor" strokeWidth="1.6" />
+      <path
+        d="M13.5 10.5h5M13.5 13.5h3.5"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+function HcIconCheck({ className = "h-4 w-4" }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden>
+      <path
+        d="M5 12.5 10 17.5 19 7.5"
+        stroke="currentColor"
+        strokeWidth="2.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
 }
 
 function HcParam({ label, value }) {

@@ -4,8 +4,18 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
+import MapLocationPicker from "@/components/shared/MapLocationPicker";
 import { useClinicAuth } from "@/context/ClinicAuthContext";
+import {
+  coordsDesdeMapsUrl,
+  reverseGeocodeCoords,
+  searchDirecciones,
+} from "@/lib/chapitas/clinicaCercania";
 import { PLAZO_APROBACION_DIAS } from "@/lib/chapitas/clinicaRegistro";
+import {
+  ESPECIALIDADES_VET,
+  opcionesEspecialidad,
+} from "@/lib/chapitas/especialidadesVet";
 import {
   ciudadesDeProvincia,
   provinciaPorDefecto,
@@ -25,10 +35,13 @@ const emptyForm = {
   zonas_cobertura: [],
   ciudad: "",
   provincia: provinciaPorDefecto(),
+  maps_url: "",
   descripcion: "",
+  especialidades: [],
+  especialidad_otra: "",
+  mostrar_otra_especialidad: false,
   director_nombre: "",
   director_matricula: "",
-  director_especialidad: "",
   director_email: "",
 };
 
@@ -41,6 +54,8 @@ export default function ClinicaRegistro({ embedded = false }) {
 
   const provincias = useMemo(() => provinciasDisponibles(), []);
   const ciudades = useMemo(() => ciudadesDeProvincia(form.provincia), [form.provincia]);
+  const especialidadesOpts = useMemo(() => opcionesEspecialidad(), []);
+  const [espAbiertas, setEspAbiertas] = useState(false);
 
   useEffect(() => {
     if (!authLoading && isAuthenticated) {
@@ -81,12 +96,60 @@ export default function ClinicaRegistro({ embedded = false }) {
     });
   }
 
+  function toggleEspecialidad(esp) {
+    setForm((prev) => {
+      const current = prev.especialidades || [];
+      const exists = current.includes(esp);
+      return {
+        ...prev,
+        especialidades: exists
+          ? current.filter((e) => e !== esp)
+          : [...current, esp],
+      };
+    });
+  }
+
   async function handleSubmit(event) {
     event.preventDefault();
     setError("");
     setSubmitting(true);
     try {
-      await register(form);
+      const seleccion = [...(form.especialidades || [])];
+      const otra = String(form.especialidad_otra || "").trim();
+      if (form.mostrar_otra_especialidad && otra) seleccion.push(otra);
+
+      let payload = { ...form, especialidades: seleccion };
+      if (!payload.sin_local_comercial && !String(payload.ciudad || "").trim()) {
+        const coords = coordsDesdeMapsUrl(payload.maps_url);
+        if (coords) {
+          const rev = await reverseGeocodeCoords(coords.lat, coords.lon);
+          if (rev) {
+            payload = {
+              ...payload,
+              direccion: payload.direccion || rev.direccion || rev.label,
+              ciudad: rev.ciudad || payload.ciudad,
+              provincia: rev.provincia || payload.provincia,
+            };
+          }
+        } else if (String(payload.direccion || "").trim()) {
+          const hits = await searchDirecciones(payload.direccion, {
+            limit: 1,
+            provincia: payload.provincia,
+          });
+          const hit = hits[0];
+          if (hit) {
+            payload = {
+              ...payload,
+              direccion: hit.direccion || payload.direccion,
+              ciudad: hit.ciudad || payload.ciudad,
+              provincia: hit.provincia || payload.provincia,
+              maps_url: payload.maps_url || hit.maps_url || "",
+            };
+          }
+        }
+      }
+
+      await register(payload);
       router.replace("/clinica");
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo registrar la clínica.");
@@ -113,7 +176,8 @@ export default function ClinicaRegistro({ embedded = false }) {
         <p className="font-semibold">Aprobación de Aguará</p>
         <p className="mt-1 leading-6">
           Después de registrarte, el perfil deberá ser aprobado por Aguará App en los siguientes{" "}
-          {PLAZO_APROBACION_DIAS} días. Hasta entonces no vas a poder usar el panel completo.
+          {PLAZO_APROBACION_DIAS} días. Mientras tanto solo vas a poder completar la configuración
+          de la clínica; con el alta tendrás acceso al panel completo.
         </p>
       </div>
 
@@ -209,90 +273,80 @@ export default function ClinicaRegistro({ embedded = false }) {
             </span>
           </label>
         </div>
-        {!form.sin_local_comercial ? (
-          <div>
-            <label htmlFor="reg-direccion" className="mb-1 block text-sm font-medium text-stone-800">
-              Dirección
-            </label>
-            <input
-              id="reg-direccion"
-              required
-              value={form.direccion}
-              onChange={updateField("direccion")}
-              className={fieldClass}
-            />
-          </div>
-        ) : null}
-        <div>
-          <label
-            htmlFor="reg-provincia"
-            className="mb-1 block text-sm font-medium text-stone-800"
-          >
-            Provincia
-          </label>
-          <select
-            id="reg-provincia"
-            required
-            value={form.provincia}
-            onChange={updateField("provincia")}
-            className={fieldClass}
-          >
-            {provincias.map((p) => (
-              <option key={p} value={p}>
-                {p}
-              </option>
-            ))}
-          </select>
-        </div>
         {form.sin_local_comercial ? (
-          <div>
-            <p className="mb-1 text-sm font-medium text-stone-800">Zonas de cobertura</p>
-            <p className="mb-2 text-xs text-stone-500">
-              Marcá los departamentos donde ofrecés atención a domicilio.
-            </p>
-            <div className="grid max-h-56 gap-2 overflow-y-auto rounded-xl border border-stone-200 bg-stone-50 p-3 sm:grid-cols-2">
-              {ciudades.map((departamento) => {
-                const checked = (form.zonas_cobertura || []).includes(departamento);
-                return (
-                  <label
-                    key={departamento}
-                    className="flex items-center gap-2 text-sm text-stone-800"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      onChange={() => toggleZona(departamento)}
-                    />
-                    {departamento}
-                  </label>
-                );
-              })}
+          <>
+            <div>
+              <label
+                htmlFor="reg-provincia"
+                className="mb-1 block text-sm font-medium text-stone-800"
+              >
+                Provincia
+              </label>
+              <select
+                id="reg-provincia"
+                required
+                value={form.provincia}
+                onChange={updateField("provincia")}
+                className={fieldClass}
+              >
+                {provincias.map((p) => (
+                  <option key={p} value={p}>
+                    {p}
+                  </option>
+                ))}
+              </select>
             </div>
-            {!form.zonas_cobertura?.length ? (
-              <p className="mt-1.5 text-xs text-amber-800">Elegí al menos un departamento.</p>
-            ) : null}
-          </div>
+            <div>
+              <p className="mb-1 text-sm font-medium text-stone-800">Zonas de cobertura</p>
+              <p className="mb-2 text-xs text-stone-500">
+                Marcá los departamentos donde ofrecés atención a domicilio.
+              </p>
+              <div className="grid max-h-56 gap-2 overflow-y-auto rounded-xl border border-stone-200 bg-stone-50 p-3 sm:grid-cols-2">
+                {ciudades.map((departamento) => {
+                  const checked = (form.zonas_cobertura || []).includes(departamento);
+                  return (
+                    <label
+                      key={departamento}
+                      className="flex items-center gap-2 text-sm text-stone-800"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleZona(departamento)}
+                      />
+                      {departamento}
+                    </label>
+                  );
+                })}
+              </div>
+              {!form.zonas_cobertura?.length ? (
+                <p className="mt-1.5 text-xs text-amber-800">Elegí al menos un departamento.</p>
+              ) : null}
+            </div>
+          </>
         ) : (
-          <div>
-            <label htmlFor="reg-ciudad" className="mb-1 block text-sm font-medium text-stone-800">
-              Ciudad / departamento
-            </label>
-            <select
-              id="reg-ciudad"
-              required
-              value={form.ciudad}
-              onChange={updateField("ciudad")}
-              className={fieldClass}
-              disabled={!ciudades.length}
-            >
-              <option value="">Seleccioná…</option>
-              {ciudades.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-          </div>
+          <MapLocationPicker
+            id="reg-maps"
+            required
+            address={form.direccion}
+            mapsUrl={form.maps_url}
+            provinciaHint={form.provincia}
+            fieldClass={fieldClass}
+            onMapsUrlChange={(maps_url) => setForm((prev) => ({ ...prev, maps_url }))}
+            onAddressChange={(patch) => {
+              setForm((prev) => {
+                const next = { ...prev };
+                if (patch.address != null) next.direccion = patch.address;
+                else if (patch.direccion != null) next.direccion = patch.direccion;
+                if (patch.maps_url != null) next.maps_url = patch.maps_url;
+                if (patch.provincia && provincias.includes(patch.provincia)) {
+                  next.provincia = patch.provincia;
+                }
+                if (patch.ciudad) next.ciudad = patch.ciudad;
+                return next;
+              });
+            }}
+          />
         )}
         <div>
           <label
@@ -308,6 +362,85 @@ export default function ClinicaRegistro({ embedded = false }) {
             onChange={updateField("descripcion")}
             className={fieldClass}
           />
+        </div>
+
+        <div className="relative">
+          <p className="mb-1 text-sm font-medium text-stone-800">
+            Especialidades (opcional)
+          </p>
+          <p className="mb-2 text-xs text-stone-500">
+            Qué ofrece la clínica. Podés marcar más de una.
+          </p>
+          <button
+            type="button"
+            id="reg-especialidades"
+            aria-expanded={espAbiertas}
+            onClick={() => setEspAbiertas((v) => !v)}
+            className={`${fieldClass} flex items-center justify-between text-left`}
+          >
+            <span className="truncate text-slate-700">
+              {(() => {
+                const parts = [...(form.especialidades || [])];
+                const otra = String(form.especialidad_otra || "").trim();
+                if (form.mostrar_otra_especialidad && otra) parts.push(otra);
+                return parts.length ? parts.join(", ") : "Seleccioná especialidades…";
+              })()}
+            </span>
+            <span className="ml-2 shrink-0 text-stone-400" aria-hidden>
+              {espAbiertas ? "▴" : "▾"}
+            </span>
+          </button>
+          {espAbiertas ? (
+            <div className="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-xl border border-stone-200 bg-white p-2 shadow-lg">
+              {(especialidadesOpts.length ? especialidadesOpts : ESPECIALIDADES_VET).map(
+                (esp) => {
+                  const checked = (form.especialidades || []).includes(esp);
+                  return (
+                    <label
+                      key={esp}
+                      className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-stone-800 hover:bg-stone-50"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleEspecialidad(esp)}
+                      />
+                      {esp}
+                    </label>
+                  );
+                },
+              )}
+              <label className="mt-1 flex cursor-pointer items-center gap-2 rounded-lg border-t border-stone-100 px-2 py-1.5 text-sm text-stone-800 hover:bg-stone-50">
+                <input
+                  type="checkbox"
+                  checked={form.mostrar_otra_especialidad}
+                  onChange={(e) => {
+                    const on = e.target.checked;
+                    setForm((prev) => ({
+                      ...prev,
+                      mostrar_otra_especialidad: on,
+                      especialidad_otra: on ? prev.especialidad_otra : "",
+                    }));
+                  }}
+                />
+                Otra (agregar)…
+              </label>
+            </div>
+          ) : null}
+          {form.mostrar_otra_especialidad ? (
+            <input
+              className={`${fieldClass} mt-2`}
+              value={form.especialidad_otra}
+              onChange={(e) =>
+                setForm((prev) => ({
+                  ...prev,
+                  especialidad_otra: e.target.value,
+                }))
+              }
+              placeholder="Escribí la especialidad"
+              aria-label="Nueva especialidad"
+            />
+          ) : null}
         </div>
 
         <div className="border-t border-stone-100 pt-4">
@@ -349,20 +482,6 @@ export default function ClinicaRegistro({ embedded = false }) {
                 onChange={updateField("director_matricula")}
                 className={fieldClass}
                 placeholder="Ej.: MP 12345"
-              />
-            </div>
-            <div>
-              <label
-                htmlFor="reg-dir-esp"
-                className="mb-1 block text-sm font-medium text-stone-800"
-              >
-                Especialidad (opcional)
-              </label>
-              <input
-                id="reg-dir-esp"
-                value={form.director_especialidad}
-                onChange={updateField("director_especialidad")}
-                className={fieldClass}
               />
             </div>
             <div>

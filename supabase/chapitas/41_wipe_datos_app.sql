@@ -44,6 +44,7 @@ select public._wipe_delete('public.chapita_escaneos');
 select public._wipe_delete('public.tutor_notificaciones');
 select public._wipe_delete('public.tutor_perfil_solicitudes');
 select public._wipe_delete('public.tutor_vacunas');
+select public._wipe_delete('public.tutor_desparasitaciones');
 select public._wipe_delete('public.tutor_tratamientos');
 select public._wipe_delete('public.tutor_recordatorios');
 select public._wipe_delete('public.tutor_compartir_clinica');
@@ -52,6 +53,7 @@ select public._wipe_delete('public.tutor_compartir_clinica');
 select public._wipe_delete('public.clinica_notificaciones');
 select public._wipe_delete('public.clinica_archivos');
 select public._wipe_delete('public.clinica_pagos');
+select public._wipe_delete('public.clinica_suscripcion_pagos');
 select public._wipe_delete('public.clinica_vacunas');
 select public._wipe_delete('public.clinica_desparasitaciones');
 select public._wipe_delete('public.clinica_tratamientos');
@@ -78,12 +80,12 @@ select public._wipe_delete('public.tutores');
 select public._wipe_delete('public.patients');
 select public._wipe_delete('public.owners');
 
--- Inventario de tiradas → T1
+-- Inventario de tiradas → vacío (sin tiradas generadas)
 insert into public.chapita_inventario (id, max_id_numerico, tirada_actual)
-values (1, 100, 1)
+values (1, 0, 0)
 on conflict (id) do update
-set max_id_numerico = 100,
-    tirada_actual = 1;
+set max_id_numerico = 0,
+    tirada_actual = 0;
 
 -- Fotos y archivos clínicos en Storage
 do $$
