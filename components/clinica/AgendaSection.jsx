@@ -1054,7 +1054,7 @@ export default function AgendaSection({
           </div>
         </div>
 
-        <div className="relative z-40 rounded-2xl border border-slate-200 bg-white p-2.5 shadow-sm sm:p-3">
+        <div className="relative z-20 rounded-2xl border border-slate-200 bg-white p-2.5 shadow-sm sm:p-3">
           <div className="flex flex-nowrap items-center gap-2 overflow-x-auto sm:gap-3">
             <div className="flex shrink-0 items-center gap-1">
               {[

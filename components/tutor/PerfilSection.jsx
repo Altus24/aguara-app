@@ -84,12 +84,18 @@ export default function PerfilSection({ tutor, onSolicitudesChange, compactHeade
   const [form, setForm] = useState(() => emptyTutorPerfilForm(tutor));
   const [saving, setSaving] = useState(false);
   const [enablingNotif, setEnablingNotif] = useState(false);
+  /** Mientras activa/desactiva, el checkbox refleja la intención (el tilde no “salta”). */
+  const [notifPendingChecked, setNotifPendingChecked] = useState(null);
+  const [notifFeedback, setNotifFeedback] = useState({ type: "", text: "" });
   const [resolvingId, setResolvingId] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [editing, setEditing] = useState(() => !tutorPerfilCompleto(tutor));
   /** Evita que un reload posterior al guardado vuelva a abrir el formulario. */
   const preferViewAfterSaveRef = useRef(false);
+  /** Mientras edita, no pisar el form local con un reload (HMR / re-fetch). */
+  const editingRef = useRef(editing);
+  editingRef.current = editing;
 
   async function loadSolicitudes() {
     const [rows, shares, accesos] = await Promise.all([
@@ -139,12 +145,15 @@ export default function PerfilSection({ tutor, onSolicitudesChange, compactHeade
           }
           return next;
         });
-        setForm(emptyTutorPerfilForm(profile));
-        const completo = tutorPerfilCompleto(profile);
-        if (preferViewAfterSaveRef.current || completo) {
-          setEditing(false);
-        } else {
-          setEditing(true);
+        // No pisar dirección/datos que el tutor está cargando en el formulario.
+        if (!editingRef.current) {
+          setForm(emptyTutorPerfilForm(profile));
+          const completo = tutorPerfilCompleto(profile);
+          if (preferViewAfterSaveRef.current || completo) {
+            setEditing(false);
+          } else {
+            setEditing(true);
+          }
         }
         refreshTutor({ ...tutor, ...profile });
       } catch (err) {
@@ -189,23 +198,34 @@ export default function PerfilSection({ tutor, onSolicitudesChange, compactHeade
 
   async function handleToggleNotifMobile(checked) {
     setError("");
-    setMessage("");
+    setNotifFeedback({ type: "", text: "" });
+    setNotifPendingChecked(checked);
     setEnablingNotif(true);
     try {
       if (!checked) {
         const { disablePushNotifications } = await import("@/lib/chapitas/pushClient");
         await disablePushNotifications();
         setForm((f) => ({ ...f, notif_push_mobile: false }));
-        setMessage("Notificaciones push desactivadas. Guardá el perfil para confirmar.");
+        setNotifFeedback({
+          type: "ok",
+          text: "Notificaciones push desactivadas. Guardá el perfil para confirmar.",
+        });
         return;
       }
       await pedirPermisoNotificacionesMobile(tutor.id);
       setForm((f) => ({ ...f, notif_push_mobile: true }));
-      setMessage("Notificaciones push activadas. Guardá el perfil para confirmar.");
+      setNotifFeedback({
+        type: "ok",
+        text: "Notificaciones push activadas. Guardá el perfil para confirmar.",
+      });
     } catch (err) {
       setForm((f) => ({ ...f, notif_push_mobile: false }));
-      setError(err instanceof Error ? err.message : "No se pudieron activar las notificaciones.");
+      setNotifFeedback({
+        type: "error",
+        text: err instanceof Error ? err.message : "No se pudieron activar las notificaciones.",
+      });
     } finally {
+      setNotifPendingChecked(null);
       setEnablingNotif(false);
     }
   }
@@ -796,23 +816,46 @@ export default function PerfilSection({ tutor, onSolicitudesChange, compactHeade
 
           <div className="space-y-3 border-t border-stone-100 pt-4">
             <h3 className="text-sm font-semibold text-aguara-ink">Notificaciones</h3>
-            <label className="flex items-start gap-3 rounded-xl border border-stone-200 bg-stone-50/60 p-3 text-sm text-aguara-ink">
-              <input
-                type="checkbox"
-                className="mt-0.5"
-                checked={form.notif_push_mobile}
-                disabled={enablingNotif}
-                onChange={(e) => handleToggleNotifMobile(e.target.checked)}
-              />
-              <span>
-                <span className="font-medium">Activar notificaciones push</span>
-                <span className="mt-0.5 block text-stone-500">
-                  Avisos con sonido aunque la app esté cerrada (turnos, escaneos, recordatorios).
-                  En iPhone hace falta instalar Aguará en Inicio.
-                  {enablingNotif ? " Activando…" : ""}
+            <div className="space-y-2">
+              <label className="flex items-start gap-3 rounded-xl border border-stone-200 bg-stone-50/60 p-3 text-sm text-aguara-ink">
+                <input
+                  type="checkbox"
+                  className="mt-0.5"
+                  checked={
+                    notifPendingChecked !== null
+                      ? notifPendingChecked
+                      : Boolean(form.notif_push_mobile)
+                  }
+                  disabled={enablingNotif}
+                  onChange={(e) => handleToggleNotifMobile(e.target.checked)}
+                />
+                <span>
+                  <span className="font-medium">Activar notificaciones push</span>
+                  <span className="mt-0.5 block text-stone-500">
+                    Avisos con sonido aunque la app esté cerrada (turnos, escaneos, recordatorios).
+                    En iPhone hace falta instalar Aguará en Inicio.
+                    {enablingNotif ? " Activando…" : ""}
+                  </span>
                 </span>
-              </span>
-            </label>
+              </label>
+              {enablingNotif ? (
+                <p className="text-xs text-stone-500">
+                  Si el navegador pide permiso, aceptalo. Si no aparece nada, recargá la página.
+                </p>
+              ) : null}
+              {notifFeedback.text ? (
+                <p
+                  className={
+                    notifFeedback.type === "error"
+                      ? "text-sm text-red-700"
+                      : "text-sm text-emerald-700"
+                  }
+                  role={notifFeedback.type === "error" ? "alert" : "status"}
+                >
+                  {notifFeedback.text}
+                </p>
+              ) : null}
+            </div>
           </div>
 
           <div className="space-y-3 border-t border-stone-100 pt-4">

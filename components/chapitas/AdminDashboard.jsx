@@ -26,6 +26,10 @@ import {
   generateChapitaQrSvg,
   getA4QrGrid,
 } from '@/lib/chapitas/chapitaQr';
+import {
+  hydrateAdminQrConfig,
+  persistAdminQrConfig,
+} from '@/lib/chapitas/adminQrConfig';
 import { loadQrEstilo, loadQrPlantillas, normalizeQrEstilo } from '@/lib/chapitas/qrEstilo';
 import { formatDateTime } from '@/lib/dateFormat';
 import {
@@ -150,10 +154,42 @@ export default function AdminDashboard() {
   const [nuevaTiradaCantidad, setNuevaTiradaCantidad] = useState(DEFAULT_TIRADA_CANTIDAD);
   const [nuevaTiradaPlantillaId, setNuevaTiradaPlantillaId] = useState('');
 
-  useEffect(() => {
+  const refreshLocalQrState = useCallback(() => {
+    setQrEstilo(loadQrEstilo());
     setQrPlantillas(loadQrPlantillas());
     setTiradaConfigs(loadAllTiradaConfigs());
-  }, [tab]);
+  }, []);
+
+  useEffect(() => {
+    refreshLocalQrState();
+  }, [tab, refreshLocalQrState]);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const result = await hydrateAdminQrConfig();
+        if (cancelled) return;
+        refreshLocalQrState();
+        if (result?.missingTable) {
+          setMessage(
+            'Falta sincronizar la config del admin entre PCs. Ejecutá supabase/chapitas/83_admin_qr_config.sql en Supabase.',
+          );
+        } else if (result?.source === 'migrated') {
+          setSuccessMessage(
+            'Config local (QR / tiradas) migrada a la nube: ya se comparte entre computadoras.',
+          );
+        }
+      } catch (err) {
+        if (!cancelled) {
+          console.error('[admin] hydrate qr config', err);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [refreshLocalQrState]);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -681,6 +717,9 @@ export default function AdminDashboard() {
   function updateTiradaConfigLocal(tirada, patch) {
     const next = setTiradaConfig(tirada, patch);
     setTiradaConfigs((prev) => ({ ...prev, [String(tirada)]: next }));
+    void persistAdminQrConfig().catch((err) => {
+      console.error('[admin] persist tirada config', err);
+    });
     return next;
   }
 
@@ -820,6 +859,11 @@ export default function AdminDashboard() {
       deleteTiradaConfig(tirada);
       setTiradaConfigs(loadAllTiradaConfigs());
     }
+    try {
+      await persistAdminQrConfig();
+    } catch (err) {
+      console.error('[admin] persist after delete tirada', err);
+    }
     setSuccessMessage(
       data?.reinicio || Number(data?.tirada_actual) === 0
         ? 'Inventario vacío. Ya podés crear T1 con la config nueva.'
@@ -849,6 +893,11 @@ export default function AdminDashboard() {
     }
     clearAllTiradaConfigs();
     setTiradaConfigs({});
+    try {
+      await persistAdminQrConfig();
+    } catch (err) {
+      console.error('[admin] persist after reset inventario', err);
+    }
     setSuccessMessage('Inventario reiniciado. Creá una tirada nueva cuando quieras.');
     await loadData();
   };
@@ -957,7 +1006,7 @@ export default function AdminDashboard() {
             <QrEstiloSection
               onSaved={(estilo) => {
                 setQrEstilo(normalizeQrEstilo(estilo));
-                refreshPlantillas();
+                refreshLocalQrState();
               }}
             />
           ) : null}

@@ -8,6 +8,7 @@ import {
   marcarNotificacionLeida,
   marcarTodasNotificacionesLeidas,
 } from "@/lib/chapitas/clinicaOps";
+import { mensajeNotificacionVisible } from "@/lib/chapitas/notificacionMensaje";
 import {
   listarNotificacionesTutor,
   marcarNotificacionTutorLeida,
@@ -235,7 +236,7 @@ export default function NotifBellDropdown({
                           </p>
                           {item.mensaje ? (
                             <p className="mt-0.5 line-clamp-2 text-xs text-slate-600">
-                              {item.mensaje}
+                              {mensajeNotificacionVisible(item.mensaje)}
                             </p>
                           ) : null}
                           <p className="mt-1 text-[10px] text-slate-400">

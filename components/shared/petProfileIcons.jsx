@@ -1,6 +1,6 @@
 /** Iconos minimalistas para la ficha de mascota. */
 
-function Svg({ children, className = "h-3.5 w-3.5" }) {
+function Svg({ children, className = "h-5 w-5" }) {
   return (
     <svg
       viewBox="0 0 24 24"

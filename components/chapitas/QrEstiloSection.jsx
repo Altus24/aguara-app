@@ -5,6 +5,10 @@ import { confirmAccion, confirmEliminar, confirmGuardar } from '@/lib/confirmAct
 import { formatDateTime } from '@/lib/dateFormat';
 import { generateChapitaQrSvg } from '@/lib/chapitas/chapitaQr';
 import {
+  hydrateAdminQrConfig,
+  persistAdminQrConfig,
+} from '@/lib/chapitas/adminQrConfig';
+import {
   DEFAULT_QR_ESTILO,
   NOMBRE_ESPACIO_PX_MAX,
   NOMBRE_ESPACIO_PX_MIN,
@@ -45,7 +49,7 @@ export default function QrEstiloSection({ onSaved }) {
   const [savedMsg, setSavedMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
-  useEffect(() => {
+  function applyLocalState() {
     const estilo = loadQrEstilo();
     setForm(estilo);
     setPlantillas(loadQrPlantillas());
@@ -54,8 +58,38 @@ export default function QrEstiloSection({ onSaved }) {
     if (activeId) {
       const active = loadQrPlantillas().find((p) => p.id === activeId);
       if (active) setNombrePlantilla(active.nombre);
+    } else {
+      setNombrePlantilla('');
     }
+  }
+
+  useEffect(() => {
+    let cancelled = false;
+    applyLocalState();
+    (async () => {
+      try {
+        await hydrateAdminQrConfig();
+        if (!cancelled) applyLocalState();
+      } catch {
+        /* seguir con local */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, []);
+
+  async function syncSharedConfig() {
+    try {
+      await persistAdminQrConfig();
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : 'Se guardó en esta PC, pero no se pudo sincronizar con las demás.',
+      );
+    }
+  }
 
   useEffect(() => {
     if (!previewLive || subTab !== 'editar') return undefined;
@@ -108,31 +142,37 @@ export default function QrEstiloSection({ onSaved }) {
     if (!(await confirmGuardar('el estilo activo del QR'))) return;
     const next = saveQrEstilo(form);
     setForm(next);
-    setSavedMsg('Estilo activo guardado. Los ZIP y descargas nuevas usarán estos valores.');
+    await syncSharedConfig();
+    setSavedMsg(
+      'Estilo activo guardado (sincronizado). Los ZIP y descargas nuevas usarán estos valores.',
+    );
     onSaved?.(next);
   }
 
-  function handleReset() {
+  async function handleReset() {
     const next = saveQrEstilo(DEFAULT_QR_ESTILO);
     setForm(next);
     setActivePlantillaId(null);
     setActiveId(null);
     setEditingPlantillaId(null);
     setNombrePlantilla('');
+    await syncSharedConfig();
     setSavedMsg('Estilo restablecido a los valores por defecto.');
     onSaved?.(next);
   }
 
-  function handleAplicarPlantilla(plantilla) {
+  async function handleAplicarPlantilla(plantilla) {
     const next = normalizeQrEstilo(plantilla.estilo);
     setForm(next);
     setActivePlantillaId(plantilla.id);
     setActiveId(plantilla.id);
     setEditingPlantillaId(null);
     setNombrePlantilla(plantilla.nombre);
+    const saved = saveQrEstilo(next);
+    await syncSharedConfig();
     setSavedMsg(`Plantilla “${plantilla.nombre}” aplicada como estilo activo.`);
     setErrorMsg('');
-    onSaved?.(saveQrEstilo(next));
+    onSaved?.(saved);
   }
 
   function handleEditarPlantilla(plantilla) {
@@ -180,6 +220,7 @@ export default function QrEstiloSection({ onSaved }) {
       try {
         const saved = saveQrPlantilla(name, form, sameName.id);
         const nextEstilo = saveQrEstilo(form);
+        await syncSharedConfig();
         refreshPlantillas();
         setActiveId(saved.id);
         setEditingPlantillaId(null);
@@ -198,6 +239,7 @@ export default function QrEstiloSection({ onSaved }) {
     try {
       const saved = saveQrPlantilla(name, form, null);
       const nextEstilo = saveQrEstilo(form);
+      await syncSharedConfig();
       refreshPlantillas();
       setActiveId(saved.id);
       setEditingPlantillaId(null);
@@ -236,6 +278,7 @@ export default function QrEstiloSection({ onSaved }) {
     try {
       const saved = saveQrPlantilla(name, form, editingPlantillaId);
       const nextEstilo = saveQrEstilo(form);
+      await syncSharedConfig();
       refreshPlantillas();
       setActiveId(saved.id);
       setEditingPlantillaId(null);
@@ -255,6 +298,7 @@ export default function QrEstiloSection({ onSaved }) {
     if (!item) return;
     if (!(await confirmEliminar(`la plantilla “${item.nombre}”`))) return;
     const next = deleteQrPlantilla(id);
+    await syncSharedConfig();
     setPlantillas(next);
     if (activePlantillaId === id) {
       setActiveId(null);

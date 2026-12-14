@@ -700,7 +700,7 @@ export default function ClinicaPanel() {
         </div>
       ) : null}
 
-      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/90 px-4 py-3 backdrop-blur">
+      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/90 px-4 py-3 backdrop-blur">
         <div className="flex items-center gap-3">
           <button
             type="button"

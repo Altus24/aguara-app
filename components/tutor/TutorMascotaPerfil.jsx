@@ -21,8 +21,12 @@ import {
 } from "@/lib/chapitas/mascotasTutor";
 import BackButton, { IconArrowLeft } from "@/components/shared/BackButton";
 import EscaneosMascotaSection from "@/components/tutor/EscaneosMascotaSection";
+import { IconEdit, IconPlus, IconTrash } from "@/components/panel/icons";
+import { PanelModal } from "@/components/panel/ui";
+import { IconMedicacionRec } from "@/components/tutor/recordatorioIcons";
 import {
   actualizarDesparasitacionTutor,
+  actualizarTratamientoTutor,
   actualizarVacunaTutor,
   crearDesparasitacionTutor,
   crearTratamientoTutor,
@@ -1041,12 +1045,12 @@ export default function TutorMascotaPerfil({
                       }}
                       className="inline-flex items-center justify-center gap-1 rounded-full bg-[#FFF1E8] px-2.5 py-1 text-[11px] font-semibold text-[#F26419] transition hover:bg-[#ffe4d1]"
                     >
-                      <IconIdBadge className="h-3 w-3" />
+                      <IconIdBadge className="h-4 w-4" />
                       Sin identificador
                     </button>
                   ) : (
                     <span className="inline-flex items-center justify-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800">
-                      <IconIdBadge className="h-3 w-3" />
+                      <IconIdBadge className="h-4 w-4" />
                       QR activo
                     </span>
                   )}
@@ -1201,7 +1205,7 @@ export default function TutorMascotaPerfil({
                   <section className="rounded-xl border border-stone-200 bg-white p-3.5 sm:p-4">
                     <div className="mb-2 flex items-center justify-between gap-2">
                       <h3 className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-stone-400">
-                        <IconClinica className="h-3.5 w-3.5 text-[#F26419]" />
+                        <IconClinica className="h-5 w-5 text-[#F26419]" />
                         Clínica de cabecera
                       </h3>
                       <button
@@ -1245,65 +1249,76 @@ export default function TutorMascotaPerfil({
       {perdidaMsg ? <p className="mb-4 text-sm text-emerald-700">{perdidaMsg}</p> : null}
       {linkMsg ? <p className="mb-4 text-sm text-emerald-700">{linkMsg}</p> : null}
 
-      <section className={`${cardClass} mb-5`}>
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h2 className="text-lg font-semibold text-aguara-ink">Próximo turno y recordatorios</h2>
-            <p className="text-sm text-stone-500">
+      <section className={`${cardClass} mb-5 !p-4 sm:!p-4`}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0">
+            <h2 className="text-base font-semibold text-aguara-ink">
+              Próximo turno y recordatorios
+            </h2>
+            <p className="text-xs text-stone-500">
               Turnos próximos y vencimientos de la semana
             </p>
           </div>
-          <Link href={sacarTurnoHref} className={primaryBtnClass}>
+          <Link
+            href={sacarTurnoHref}
+            className={`${primaryBtnClass} !px-3 !py-1.5 text-xs`}
+          >
             Sacar turno
           </Link>
         </div>
 
         {perfil.proximaCita ? (
-          <div className="mt-4 rounded-xl border border-stone-100 bg-aguara-cream/40 px-3 py-3 text-sm">
-            <p className="text-xs font-medium uppercase tracking-wide text-aguara-orange">
-              Próximo turno
-            </p>
-            <p className="mt-1 font-medium text-aguara-ink">
-              {formatDateTime(perfil.proximaCita.inicio)}
-            </p>
-            <p className="text-stone-600">
-              {perfil.proximaCita.clinicas?.nombre || "Clínica"}
-              {perfil.proximaCita.clinicas?.ciudad
-                ? ` · ${perfil.proximaCita.clinicas.ciudad}`
-                : ""}
-            </p>
-            {perfil.proximaCita.motivo ? (
-              <p className="text-stone-600">Motivo: {perfil.proximaCita.motivo}</p>
-            ) : null}
-            <p className="mt-1 text-stone-500">
-              Estado: {etiquetaEstado(perfil.proximaCita.estado)}
+          <div className="mt-2.5 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 rounded-lg border border-stone-100 bg-aguara-cream/40 px-2.5 py-2 text-xs">
+            <div className="min-w-0">
+              <p className="font-medium text-aguara-ink">
+                <span className="mr-1.5 text-[10px] font-semibold uppercase tracking-wide text-aguara-orange">
+                  Turno
+                </span>
+                {formatDateTime(perfil.proximaCita.inicio)}
+              </p>
+              <p className="truncate text-stone-600">
+                {perfil.proximaCita.clinicas?.nombre || "Clínica"}
+                {perfil.proximaCita.clinicas?.ciudad
+                  ? ` · ${perfil.proximaCita.clinicas.ciudad}`
+                  : ""}
+                {perfil.proximaCita.motivo
+                  ? ` · ${perfil.proximaCita.motivo}`
+                  : ""}
+              </p>
+            </div>
+            <p className="shrink-0 text-stone-500">
+              {etiquetaEstado(perfil.proximaCita.estado)}
             </p>
           </div>
         ) : null}
 
         {!perfil.proximaCita && recordatoriosSinCita.length === 0 ? (
-          <p className="mt-4 text-sm text-stone-500">
+          <p className="mt-2.5 text-xs text-stone-500">
             No hay turnos ni recordatorios cargados por ahora.
           </p>
         ) : recordatoriosSinCita.length > 0 ? (
-          <ul className="mt-3 divide-y divide-stone-100">
+          <ul className="mt-2 divide-y divide-stone-100">
             {recordatoriosSinCita.map((item) => (
               <li
                 key={item.id}
-                className="flex flex-wrap items-start justify-between gap-2 py-3 text-sm"
+                className="flex items-start justify-between gap-3 py-1.5 text-xs"
               >
-                <div>
-                  <p className="text-xs font-medium uppercase tracking-wide text-aguara-orange">
-                    {item.tipo}
+                <div className="min-w-0">
+                  <p className="truncate font-medium text-aguara-ink">
+                    <span className="mr-1.5 text-[10px] font-semibold uppercase tracking-wide text-aguara-orange">
+                      {item.tipo}
+                    </span>
+                    {item.title}
                   </p>
-                  <p className="font-medium text-aguara-ink">{item.title}</p>
-                  {item.detail ? <p className="text-stone-500">{item.detail}</p> : null}
+                  {item.detail ? (
+                    <p className="truncate text-stone-500">{item.detail}</p>
+                  ) : null}
                 </div>
-                <div className="shrink-0 text-right">
+                <div className="shrink-0 text-right leading-tight">
                   {item.diasLabel ? (
                     <p className="font-medium text-aguara-ink">{item.diasLabel}</p>
                   ) : null}
-                  <p className="text-stone-600">
+                  <p className="text-stone-500">
                     {item.dateLabel || (item.date ? formatDate(item.date) : "—")}
                   </p>
                 </div>
@@ -1837,6 +1852,36 @@ function DesparasitacionesPerfilSection({
   );
 }
 
+function emptyTratamientoForm() {
+  return {
+    titulo: "",
+    detalle: "",
+    fecha_inicio: new Date().toISOString().slice(0, 10),
+    fecha_fin: "",
+    de_por_vida: false,
+    horarios: [""],
+  };
+}
+
+function formatFechaCortaTratamiento(value) {
+  if (!value) return "—";
+  const raw = String(value).slice(0, 10);
+  const d = new Date(`${raw}T12:00:00`);
+  if (Number.isNaN(d.getTime())) return formatDate(raw);
+  return d.toLocaleDateString("es-AR", {
+    day: "2-digit",
+    month: "short",
+    year: "2-digit",
+  });
+}
+
+const tratamientoCardClass =
+  "rounded-lg border border-slate-200/80 bg-white px-3 py-2.5 shadow-sm";
+const tratamientoActionBtnClass =
+  "inline-flex size-7 items-center justify-center rounded-md text-slate-400 transition hover:bg-slate-100 hover:text-[#F26419]";
+const tratamientoActionDangerBtnClass =
+  "inline-flex size-7 items-center justify-center rounded-md text-slate-400 transition hover:bg-red-50 hover:text-red-600";
+
 function TratamientosPerfilSection({
   tutor,
   perfil,
@@ -1848,43 +1893,77 @@ function TratamientosPerfilSection({
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [showAdd, setShowAdd] = useState(false);
-  const [form, setForm] = useState({
-    titulo: "",
-    detalle: "",
-    fecha_inicio: new Date().toISOString().slice(0, 10),
-    fecha_fin: "",
-    de_por_vida: false,
-    horarios: [""],
-  });
+  const [editing, setEditing] = useState(null);
+  const [form, setForm] = useState(emptyTratamientoForm);
+
+  const isEdit = Boolean(editing?.id);
+  const modalOpen = Boolean(showAdd || isEdit);
+  const tratamientos = perfil.tratamientos || [];
+  const mascotaNombre = perfil.nombre || "Mascota";
+
+  function resetForm() {
+    setForm(emptyTratamientoForm());
+  }
+
+  function closeModal() {
+    setShowAdd(false);
+    setEditing(null);
+    resetForm();
+  }
+
+  function openCreate() {
+    setEditing(null);
+    resetForm();
+    setShowAdd(true);
+    setError("");
+    setMessage("");
+  }
+
+  function openEdit(t) {
+    setShowAdd(false);
+    setEditing(t);
+    setForm({
+      titulo: t.titulo || "",
+      detalle: t.detalle || "",
+      fecha_inicio: t.fecha_inicio
+        ? String(t.fecha_inicio).slice(0, 10)
+        : new Date().toISOString().slice(0, 10),
+      fecha_fin: t.fecha_fin ? String(t.fecha_fin).slice(0, 10) : "",
+      de_por_vida: Boolean(t.de_por_vida),
+      horarios:
+        Array.isArray(t.horarios) && t.horarios.length ? t.horarios : [""],
+    });
+    setError("");
+    setMessage("");
+  }
 
   async function handleSubmit(event) {
     event.preventDefault();
     if (!tutor?.id) return;
-    if (!(await confirmGuardar(`el tratamiento “${form.titulo.trim()}”`))) return;
+    const titulo = form.titulo.trim();
+    if (!(await confirmGuardar(`el tratamiento “${titulo}”`))) return;
     setSaving(true);
     setError("");
     setMessage("");
     try {
-      await crearTratamientoTutor(tutor.id, {
+      const payload = {
         mascota_id: chapitaId,
         paciente_id: perfil.pacienteIds?.[0] || null,
-        titulo: form.titulo,
+        titulo,
         detalle: form.detalle,
         fecha_inicio: form.fecha_inicio,
         fecha_fin: form.fecha_fin,
         de_por_vida: form.de_por_vida,
         horarios: normalizeHorarios(form.horarios),
-      });
-      setForm({
-        titulo: "",
-        detalle: "",
-        fecha_inicio: new Date().toISOString().slice(0, 10),
-        fecha_fin: "",
-        de_por_vida: false,
-        horarios: [""],
-      });
-      setMessage("Tratamiento agregado.");
-      setShowAdd(false);
+      };
+      if (isEdit) {
+        await actualizarTratamientoTutor(tutor.id, editing.id, payload);
+        setMessage("Tratamiento actualizado.");
+      } else {
+        await crearTratamientoTutor(tutor.id, payload);
+        setMessage("Tratamiento agregado.");
+      }
+      closeModal();
       await onChanged();
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo guardar el tratamiento.");
@@ -1894,89 +1973,170 @@ function TratamientosPerfilSection({
   }
 
   return (
-    <section className={embedded ? undefined : cardClass}>
-      <h3
-        className={
-          embedded
-            ? "text-base font-semibold text-aguara-ink"
-            : "text-lg font-semibold text-aguara-ink"
-        }
-      >
-        Tratamientos activos
-      </h3>
+    <section className={embedded ? "space-y-2" : `${cardClass} space-y-2`}>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <h3 className="flex items-center gap-1.5 text-sm font-semibold text-slate-900">
+            <IconMedicacionRec className="h-3.5 w-3.5 text-[#F26419]" />
+            Tratamientos activos
+          </h3>
+          <p className="mt-0.5 text-xs text-slate-500">
+            Medicamentos y tratamientos en curso.
+          </p>
+        </div>
+      </div>
 
-      {(perfil.tratamientos || []).length === 0 ? (
-        <p className="mt-3 text-sm text-stone-500">Sin tratamientos activos.</p>
+      {!tratamientos.length ? (
+        <div className="flex flex-col items-center rounded-lg border border-dashed border-slate-200 bg-slate-50/80 px-4 py-6 text-center">
+          <span className="mb-2 inline-flex size-10 items-center justify-center rounded-full bg-white text-slate-400 shadow-sm ring-1 ring-slate-200">
+            <IconMedicacionRec className="h-5 w-5" />
+          </span>
+          <p className="text-sm font-semibold text-slate-800">Sin tratamientos activos</p>
+          <p className="mt-0.5 max-w-md text-xs text-slate-500">
+            Cuando agregues un tratamiento, aparecerá acá.
+          </p>
+          <button
+            type="button"
+            className={`${primaryBtnClass} mt-3`}
+            onClick={openCreate}
+          >
+            <IconPlus className="h-4 w-4" />
+            Agregar tratamiento
+          </button>
+        </div>
       ) : (
-        <ul className="mt-3 space-y-2 text-sm">
-          {(perfil.tratamientos || []).map((t) => (
-            <li
-              key={`${t.origen || "clinica"}-${t.id}`}
-              className="flex flex-wrap items-start justify-between gap-2 rounded-xl bg-aguara-cream/40 px-3 py-2"
-            >
-              <div>
-                <strong>{t.titulo}</strong>
-                {t.origen === "tutor" ? (
-                  <span className="ml-1 text-xs text-aguara-orange">(cargado por vos)</span>
-                ) : (
-                  <span className="ml-1 text-xs text-stone-500">
-                    (cargado por {t.clinica_nombre || "la clínica"})
+        <ul className="space-y-1.5">
+          {tratamientos.map((t) => {
+            const meta = [
+              t.de_por_vida
+                ? "De por vida"
+                : t.fecha_fin
+                  ? `${etiquetaDiasVencimiento(diasHastaFecha(t.fecha_fin))} · ${formatFechaCortaTratamiento(t.fecha_fin)}`
+                  : null,
+              t.fecha_inicio
+                ? `Desde ${formatFechaCortaTratamiento(t.fecha_inicio)}`
+                : null,
+              formatHorariosLabel(t.horarios)
+                ? `Horarios: ${formatHorariosLabel(t.horarios)}`
+                : null,
+              t.detalle || null,
+            ]
+              .filter(Boolean)
+              .join(" · ");
+
+            return (
+              <li
+                key={`${t.origen || "clinica"}-${t.id}`}
+                className={tratamientoCardClass}
+              >
+                <div className="flex items-center gap-2.5">
+                  <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-violet-50 text-violet-700">
+                    <IconMedicacionRec className="h-4 w-4" />
                   </span>
-                )}
-                {t.detalle ? (
-                  <span className="block text-stone-600">{t.detalle}</span>
-                ) : null}
-                <span className="mt-1 block text-stone-500">
-                  Desde {formatDate(t.fecha_inicio)}
-                  {t.de_por_vida
-                    ? " · De por vida"
-                    : t.fecha_fin
-                      ? ` · Hasta ${formatDate(t.fecha_fin)}`
-                      : ""}
-                </span>
-                {formatHorariosLabel(t.horarios) ? (
-                  <span className="mt-0.5 block text-stone-500">
-                    Horarios: {formatHorariosLabel(t.horarios)}
-                  </span>
-                ) : null}
-              </div>
-              {t.origen === "tutor" && tutor?.id ? (
-                <button
-                  type="button"
-                  className="text-xs text-stone-500 underline"
-                  onClick={async () => {
-                    if (!(await confirmEliminar(`el tratamiento “${t.titulo}”`))) return;
-                    try {
-                      await eliminarTratamientoTutor(tutor.id, t.id);
-                      await onChanged();
-                    } catch (err) {
-                      setError(err instanceof Error ? err.message : "No se pudo eliminar.");
-                    }
-                  }}
-                >
-                  Finalizar
-                </button>
-              ) : null}
-            </li>
-          ))}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                      <p className="truncate text-sm font-semibold text-slate-900">
+                        {mascotaNombre} · {t.titulo}
+                      </p>
+                      <span className="inline-flex rounded-full bg-violet-50 px-1.5 py-px text-[10px] font-semibold text-violet-700 ring-1 ring-inset ring-violet-600/15">
+                        {t.origen === "tutor"
+                          ? "Tutor"
+                          : t.clinica_nombre || "Clínica"}
+                      </span>
+                    </div>
+                    {meta ? (
+                      <p className="truncate text-xs text-slate-500">{meta}</p>
+                    ) : null}
+                  </div>
+                  {t.origen === "tutor" && tutor?.id ? (
+                    <div className="flex shrink-0 items-center">
+                      <button
+                        type="button"
+                        className={tratamientoActionBtnClass}
+                        aria-label="Editar tratamiento"
+                        title="Editar"
+                        onClick={() => openEdit(t)}
+                      >
+                        <IconEdit className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        className={tratamientoActionDangerBtnClass}
+                        aria-label="Finalizar tratamiento"
+                        title="Finalizar"
+                        onClick={async () => {
+                          if (!(await confirmEliminar(`el tratamiento “${t.titulo}”`))) {
+                            return;
+                          }
+                          try {
+                            await eliminarTratamientoTutor(tutor.id, t.id);
+                            if (editing?.id === t.id) closeModal();
+                            await onChanged();
+                          } catch (err) {
+                            setError(
+                              err instanceof Error
+                                ? err.message
+                                : "No se pudo eliminar.",
+                            );
+                          }
+                        }}
+                      >
+                        <IconTrash className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
+              </li>
+            );
+          })}
         </ul>
       )}
 
-      <button
-        type="button"
-        className="mt-4 inline-flex items-center gap-1.5 text-sm font-medium text-aguara-orange hover:underline"
-        aria-expanded={showAdd}
-        onClick={() => {
-          setShowAdd((v) => !v);
-          setError("");
-          setMessage("");
-        }}
-      >
-        {showAdd ? "Ocultar formulario" : "+ Agregar tratamiento"}
-      </button>
+      {tratamientos.length > 0 ? (
+        <button
+          type="button"
+          className={`${primaryBtnClass} w-full sm:w-auto`}
+          onClick={openCreate}
+        >
+          <IconPlus className="h-4 w-4" />
+          Agregar tratamiento
+        </button>
+      ) : null}
 
-      {showAdd ? (
-        <form onSubmit={handleSubmit} className="mt-3 grid gap-3 sm:grid-cols-2">
+      {error ? (
+        <p className="text-sm text-red-700" role="alert">
+          {error}
+        </p>
+      ) : null}
+      {message ? <p className="text-sm text-emerald-700">{message}</p> : null}
+
+      <PanelModal
+        open={modalOpen}
+        onClose={closeModal}
+        title={isEdit ? "Editar tratamiento" : "Agregar tratamiento"}
+        size="md"
+        footer={
+          <>
+            <button
+              type="button"
+              className={secondaryBtnClass}
+              onClick={closeModal}
+              disabled={saving}
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              form="perf-tx-form"
+              disabled={saving}
+              className={primaryBtnClass}
+            >
+              {saving ? "…" : isEdit ? "Guardar cambios" : "Agregar tratamiento"}
+            </button>
+          </>
+        }
+      >
+        <form id="perf-tx-form" onSubmit={handleSubmit} className="grid gap-3 sm:grid-cols-2">
           <Field label="Tratamiento / medicación" id="perf-tx-titulo" className="sm:col-span-2">
             <input
               id="perf-tx-titulo"
@@ -2035,20 +2195,8 @@ function TratamientosPerfilSection({
               showFechaFin={false}
             />
           </div>
-          <div className="sm:col-span-2">
-            <button type="submit" disabled={saving} className={primaryBtnClass}>
-              {saving ? "…" : "Agregar tratamiento"}
-            </button>
-          </div>
         </form>
-      ) : null}
-
-      {error ? (
-        <p className="mt-2 text-sm text-red-700" role="alert">
-          {error}
-        </p>
-      ) : null}
-      {message ? <p className="mt-2 text-sm text-emerald-700">{message}</p> : null}
+      </PanelModal>
     </section>
   );
 }

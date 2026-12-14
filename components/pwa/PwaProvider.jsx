@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 
+import { startDevSwCleanup } from "@/lib/chapitas/devServiceWorker";
+
 function isIos() {
   if (typeof navigator === "undefined") return false;
   return /iphone|ipad|ipod/i.test(navigator.userAgent);
@@ -25,15 +27,9 @@ export default function PwaProvider() {
     if (!("serviceWorker" in navigator)) return;
 
     // En desarrollo el SW cachea mal los chunks de Turbopack y rompe la hidratación.
+    // Limpieza awaitable (pushClient espera esta promesa antes de registrar).
     if (process.env.NODE_ENV === "development") {
-      navigator.serviceWorker.getRegistrations().then((regs) => {
-        regs.forEach((reg) => reg.unregister());
-      });
-      if (typeof caches !== "undefined") {
-        caches.keys().then((keys) => {
-          keys.filter((k) => k.startsWith("aguara-shell")).forEach((k) => caches.delete(k));
-        });
-      }
+      startDevSwCleanup().catch(() => {});
       return;
     }
 

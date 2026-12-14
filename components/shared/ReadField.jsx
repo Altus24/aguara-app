@@ -8,7 +8,7 @@ export default function ReadField({ label, value, icon = null, className = "", c
   return (
     <div className={`flex items-start gap-2 ${className}`}>
       {icon ? (
-        <span className="mt-0.5 grid size-5 shrink-0 place-items-center text-[#F26419]">
+        <span className="mt-0.5 grid size-6 shrink-0 place-items-center text-[#F26419]">
           {icon}
         </span>
       ) : null}
