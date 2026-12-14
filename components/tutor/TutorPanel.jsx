@@ -151,16 +151,25 @@ export default function TutorPanel() {
     const mapped = TAB_ALIASES[next] || next;
     if (!NAV_IDS.has(mapped)) return;
     const sameTab = mapped === tab;
+    const hasFocus = Boolean(opts.agendaPrefill) || Boolean(opts.mascotaFocusId);
     setMenuOpen(false);
     if (opts.agendaPrefill) {
       setAgendaPrefill(opts.agendaPrefill);
     } else if (!opts.keepPrefill) {
       setAgendaPrefill(null);
     }
+    if (opts.mascotaFocusId) {
+      setMascotaPerfilId(String(opts.mascotaFocusId));
+    }
     if (sameTab) {
-      if (!opts.agendaPrefill) setNestedResetTick((k) => k + 1);
+      if (!hasFocus) setNestedResetTick((k) => k + 1);
     } else {
       setTab(mapped);
+      // Keep-alive: al entrar sin foco a un ítem, listado principal (no la última ficha).
+      if (!hasFocus) {
+        if (mapped === "mascotas") setMascotaPerfilId(null);
+        setNestedResetTick((k) => k + 1);
+      }
     }
     try {
       window.sessionStorage.setItem(TAB_STORAGE_KEY, mapped);
@@ -216,8 +225,7 @@ export default function TutorPanel() {
         },
       });
     } else if (mascota) {
-      selectTab("mascotas");
-      setMascotaPerfilId(mascota);
+      selectTab("mascotas", { mascotaFocusId: mascota });
     }
 
     if (sacar || mascota || escaneoFlag || NAV_IDS.has(mapped)) {

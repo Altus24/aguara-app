@@ -65,6 +65,7 @@ import {
   prepareImageFileForUpload,
 } from "@/lib/compressImage";
 import ConfigPagosPanel from "@/components/clinica/ConfigPagosPanel";
+import EsquemaVacunacionConfig from "@/components/clinica/EsquemaVacunacionConfig";
 import RecetaConfigPanel from "@/components/clinica/RecetaConfigPanel";
 import { useClinicAccess } from "@/context/ClinicAccessContext";
 
@@ -73,6 +74,7 @@ const SUBTABS = [
   { id: "receta", label: "Receta" },
   { id: "horarios", label: "Horario" },
   { id: "servicios", label: "Servicios" },
+  { id: "esquemas", label: "Esquemas" },
   { id: "vets", label: "Veterinarios" },
   { id: "pagos", label: "Pagos" },
 ];
@@ -116,6 +118,7 @@ export default function ConfigSection({ clinica, onSaved, compactHeader = false 
         {tab === "receta" ? <RecetaConfigPanel clinica={clinica} onSaved={onSaved} /> : null}
         {tab === "vets" ? <Veterinarios clinicaId={clinica.id} /> : null}
         {tab === "servicios" ? <Servicios clinicaId={clinica.id} /> : null}
+        {tab === "esquemas" ? <EsquemaVacunacionConfig clinicaId={clinica.id} /> : null}
         {tab === "horarios" ? <Horarios clinicaId={clinica.id} /> : null}
       </div>
       {tab === "pagos" ? <ConfigPagosPanel clinica={clinica} /> : null}
@@ -1306,6 +1309,33 @@ function toTimeInput(value) {
   return String(value).slice(0, 5);
 }
 
+/** Opciones cada 15 min — evita el picker nativo (azul del SO). */
+const HORAS_QUARTERS = Array.from({ length: 24 * 4 }, (_, i) => {
+  const h = String(Math.floor(i / 4)).padStart(2, "0");
+  const m = String((i % 4) * 15).padStart(2, "0");
+  return `${h}:${m}`;
+});
+
+function HorarioTimeSelect({ value, onChange, className, "aria-label": ariaLabel }) {
+  const v = toTimeInput(value) || "09:00";
+  const options =
+    v && !HORAS_QUARTERS.includes(v) ? [v, ...HORAS_QUARTERS] : HORAS_QUARTERS;
+  return (
+    <select
+      className={className}
+      value={v}
+      aria-label={ariaLabel}
+      onChange={(e) => onChange(e.target.value)}
+    >
+      {options.map((t) => (
+        <option key={t} value={t}>
+          {t}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 function HorarioFranjaForm({
   confirmLabel,
   onSave,
@@ -1369,6 +1399,13 @@ function HorarioFranjaForm({
       : [Number(diaSemana)];
   const labelDias = etiquetaRangoDias(dias);
 
+  // Cajas chicas a ancho fijo para caber en una sola fila (sin bajar text-sm).
+  const boxBase = `${fieldClass} !h-9 !min-h-9 !py-1.5 !px-2 min-w-0`;
+  const dayBox = `${boxBase} !w-[7rem]`;
+  const timeBox = `${boxBase} !w-[5.25rem]`;
+  const addBtnClass = `${primaryBtnClass} !h-9 !w-9 !min-w-9 !px-0 shrink-0`;
+  const rowClass = "flex flex-wrap items-end gap-1.5";
+
   return (
     <form
       className="space-y-2"
@@ -1418,9 +1455,9 @@ function HorarioFranjaForm({
       )}
 
       {editing || modo === "dia" ? (
-        <div className="grid gap-2 sm:grid-cols-[1fr_1fr_1fr_auto]">
+        <div className={rowClass}>
           <select
-            className={fieldClass}
+            className={dayBox}
             value={diaSemana}
             onChange={(e) => setDiaSemana(e.target.value)}
             aria-label="Día"
@@ -1431,24 +1468,22 @@ function HorarioFranjaForm({
               </option>
             ))}
           </select>
-          <input
-            type="time"
-            className={fieldClass}
+          <HorarioTimeSelect
+            className={timeBox}
             value={horaInicio}
-            onChange={(e) => setHoraInicio(e.target.value)}
+            onChange={setHoraInicio}
             aria-label="Hora inicio"
           />
-          <input
-            type="time"
-            className={fieldClass}
+          <HorarioTimeSelect
+            className={timeBox}
             value={horaFin}
-            onChange={(e) => setHoraFin(e.target.value)}
+            onChange={setHoraFin}
             aria-label="Hora fin"
           />
           <div className="flex items-center gap-1">
             <button
               type="submit"
-              className={`${primaryBtnClass} !h-10 !w-10 !px-0`}
+              className={addBtnClass}
               disabled={saving}
               title={saving ? "Guardando…" : editing ? "Guardar cambios" : "Agregar horario"}
               aria-label={saving ? "Guardando…" : editing ? "Guardar cambios" : "Agregar horario"}
@@ -1458,7 +1493,7 @@ function HorarioFranjaForm({
             {editing ? (
               <button
                 type="button"
-                className={`${secondaryBtnClass} !h-10 !px-3`}
+                className={`${secondaryBtnClass} !h-9 !px-3`}
                 disabled={saving}
                 onClick={() => onCancelEdit?.()}
               >
@@ -1468,12 +1503,12 @@ function HorarioFranjaForm({
           </div>
         </div>
       ) : (
-        <div className="space-y-2">
-          <div className="grid gap-2 sm:grid-cols-2">
+        <div className="space-y-1.5">
+          <div className={rowClass}>
             <label className="block text-xs font-medium text-stone-800">
               Desde
               <select
-                className={`${fieldClass} mt-1`}
+                className={`${dayBox} mt-1 block`}
                 value={diaDesde}
                 onChange={(e) => setDiaDesde(e.target.value)}
               >
@@ -1487,7 +1522,7 @@ function HorarioFranjaForm({
             <label className="block text-xs font-medium text-stone-800">
               Hasta
               <select
-                className={`${fieldClass} mt-1`}
+                className={`${dayBox} mt-1 block`}
                 value={diaHasta}
                 onChange={(e) => setDiaHasta(e.target.value)}
               >
@@ -1498,25 +1533,21 @@ function HorarioFranjaForm({
                 ))}
               </select>
             </label>
-          </div>
-          <div className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
-            <input
-              type="time"
-              className={fieldClass}
+            <HorarioTimeSelect
+              className={timeBox}
               value={horaInicio}
-              onChange={(e) => setHoraInicio(e.target.value)}
+              onChange={setHoraInicio}
               aria-label="Hora inicio"
             />
-            <input
-              type="time"
-              className={fieldClass}
+            <HorarioTimeSelect
+              className={timeBox}
               value={horaFin}
-              onChange={(e) => setHoraFin(e.target.value)}
+              onChange={setHoraFin}
               aria-label="Hora fin"
             />
             <button
               type="submit"
-              className={`${primaryBtnClass} !h-10 !w-10 !px-0`}
+              className={addBtnClass}
               disabled={saving}
               title={
                 saving

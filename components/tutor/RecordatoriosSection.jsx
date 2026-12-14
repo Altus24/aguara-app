@@ -38,6 +38,14 @@ import {
   listarCitasTutor,
   listarMascotasTutorCompletas,
 } from "@/lib/chapitas/tutorPortal";
+import { showErrorToast, showSuccessToast } from "@/lib/toastBus";
+
+/** Quita marcas internas `[esquema:…]` del texto visible. */
+function detalleVisible(texto) {
+  return String(texto || "")
+    .replace(/\s*\[esquema:[^\]]*\]/gi, "")
+    .trim();
+}
 
 function fechaSortKey(value) {
   if (!value) return "9999-12-31";
@@ -183,9 +191,11 @@ export default function RecordatoriosSection({ tutor }) {
   const [showAddMed, setShowAddMed] = useState(false);
   const [editingMed, setEditingMed] = useState(null);
 
-  const reload = useCallback(async () => {
-    setLoading(true);
-    setError("");
+  const reload = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) {
+      setLoading(true);
+      setError("");
+    }
     try {
       const [hist, pets, citas] = await Promise.all([
         historialClinicoTutor(tutor.id, tutor.email),
@@ -200,9 +210,19 @@ export default function RecordatoriosSection({ tutor }) {
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudieron cargar recordatorios.");
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [tutor.id, tutor.email]);
+
+  function quitarRecordatorioLocal(recordatorioId) {
+    if (!recordatorioId) return;
+    setData((prev) => ({
+      ...prev,
+      recordatorios: (prev.recordatorios || []).filter(
+        (r) => String(r.id) !== String(recordatorioId),
+      ),
+    }));
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -297,7 +317,7 @@ export default function RecordatoriosSection({ tutor }) {
         mascota: petName(r),
         especie: petEspecie(r, petsByKey),
         title: r.titulo,
-        detail: r.detalle || null,
+        detail: detalleVisible(r.detalle) || null,
         date: r.fecha_proxima,
         dias,
         diasLabel: etiquetaDiasVencimiento(dias),
@@ -415,7 +435,7 @@ export default function RecordatoriosSection({ tutor }) {
         onSaved={async () => {
           setShowAdd(false);
           setEditing(null);
-          await reload();
+          await reload({ silent: true });
         }}
       />
 
@@ -469,12 +489,15 @@ export default function RecordatoriosSection({ tutor }) {
                           if (!(await confirmEliminar(`el recordatorio “${item.title}”`))) {
                             return;
                           }
+                          const id = item.recordatorioId;
                           try {
-                            await eliminarRecordatorioTutor(tutor.id, item.recordatorioId);
-                            if (editing?.id === item.recordatorioId) setEditing(null);
-                            await reload();
+                            quitarRecordatorioLocal(id);
+                            if (editing?.id === id) setEditing(null);
+                            await eliminarRecordatorioTutor(tutor.id, id);
+                            showSuccessToast("Recordatorio eliminado.");
                           } catch (err) {
-                            setError(
+                            await reload({ silent: true });
+                            showErrorToast(
                               err instanceof Error
                                 ? err.message
                                 : "No se pudo eliminar el recordatorio.",
@@ -504,7 +527,8 @@ export default function RecordatoriosSection({ tutor }) {
         }}
         editing={editingMed}
         onEditingChange={setEditingMed}
-        onChanged={reload}
+        onChanged={() => reload({ silent: true })}
+        onRemoveLocal={quitarRecordatorioLocal}
         onError={setError}
       />
 
@@ -772,11 +796,11 @@ function MedicacionCard({
   onShowAddChange,
   editing,
   onEditingChange,
+  onRemoveLocal,
   onChanged,
   onError,
 }) {
   const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState("");
   const [form, setForm] = useState({
     mascota_key: "",
     titulo: "",
@@ -830,7 +854,6 @@ function MedicacionCard({
     onShowAddChange(false);
     onEditingChange(null);
     resetForm();
-    setMessage("");
   }
 
   async function handleSubmit(event) {
@@ -846,7 +869,6 @@ function MedicacionCard({
     const titulo = form.titulo.trim();
     if (!(await confirmGuardar(`la medicación “${titulo}”`))) return;
     setSaving(true);
-    setMessage("");
     onError("");
     try {
       const payload = {
@@ -859,7 +881,6 @@ function MedicacionCard({
         de_por_vida: form.de_por_vida,
         horarios: normalizeHorarios(form.horarios),
       };
-      const okMsg = isEdit ? "Medicación actualizada." : "Medicación agregada.";
       if (isEdit) {
         await actualizarRecordatorioTutor(tutor.id, editing.id, payload);
       } else {
@@ -868,10 +889,13 @@ function MedicacionCard({
       onShowAddChange(false);
       onEditingChange(null);
       resetForm();
-      setMessage(okMsg);
+      showSuccessToast(isEdit ? "Medicación actualizada." : "Medicación agregada.");
       await onChanged();
     } catch (err) {
-      onError(err instanceof Error ? err.message : "No se pudo guardar la medicación.");
+      const msg =
+        err instanceof Error ? err.message : "No se pudo guardar la medicación.";
+      onError(msg);
+      showErrorToast(msg);
     } finally {
       setSaving(false);
     }
@@ -920,7 +944,6 @@ function MedicacionCard({
               onClick={() => {
                 onEditingChange(null);
                 onShowAddChange(true);
-                setMessage("");
                 onError("");
               }}
             >
@@ -977,7 +1000,6 @@ function MedicacionCard({
                         onClick={() => {
                           onShowAddChange(false);
                           onEditingChange(r);
-                          setMessage("");
                           onError("");
                         }}
                       >
@@ -991,15 +1013,18 @@ function MedicacionCard({
                         onClick={async () => {
                           if (!(await confirmEliminar(`la medicación “${r.titulo}”`))) return;
                           try {
-                            await eliminarRecordatorioTutor(tutor.id, r.id);
+                            onRemoveLocal?.(r.id);
                             if (editing?.id === r.id) onEditingChange(null);
-                            await onChanged();
+                            await eliminarRecordatorioTutor(tutor.id, r.id);
+                            showSuccessToast("Medicación eliminada.");
                           } catch (err) {
-                            onError(
+                            await onChanged?.();
+                            const msg =
                               err instanceof Error
                                 ? err.message
-                                : "No se pudo eliminar la medicación.",
-                            );
+                                : "No se pudo eliminar la medicación.";
+                            onError(msg);
+                            showErrorToast(msg);
                           }
                         }}
                       >
@@ -1022,7 +1047,6 @@ function MedicacionCard({
             onEditingChange(null);
             resetForm();
             onShowAddChange(true);
-            setMessage("");
             onError("");
           }}
         >
@@ -1030,8 +1054,6 @@ function MedicacionCard({
           Agregar medicamento
         </button>
       ) : null}
-
-      {message ? <p className="text-sm text-emerald-700">{message}</p> : null}
 
       <PanelModal
         open={modalOpen}

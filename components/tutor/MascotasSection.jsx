@@ -72,11 +72,13 @@ export default function MascotasSection({
     { chromeBack: false },
   );
 
+  // Solo responde a cambios de tick (entrada al tab / atrás). No incluir perfilId/mode
+  // en deps: si no, al abrir una ficha el efecto la cierra de inmediato.
   useEffect(() => {
     if (!listResetTick) return;
-    if (perfilId) setPerfilId(null);
-    if (mode) setMode(null);
-  }, [listResetTick, perfilId, mode]);
+    setPerfilId(null);
+    setMode(null);
+  }, [listResetTick]);
 
   const digitales = mascotas.filter((m) => m.sin_chapita);
 

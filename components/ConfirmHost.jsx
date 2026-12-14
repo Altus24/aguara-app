@@ -59,7 +59,7 @@ export default function ConfirmHost() {
             className={`rounded-md px-4 py-2 text-sm font-medium text-white ${
               state.danger
                 ? 'bg-red-600 hover:bg-red-700'
-                : 'bg-blue-700 hover:bg-blue-800'
+                : 'bg-[#f37021] hover:bg-[#d85a12]'
             }`}
             onClick={() => answerConfirm(true)}
           >

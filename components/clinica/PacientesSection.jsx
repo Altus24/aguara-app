@@ -64,13 +64,10 @@ import AntirrabicaComprobanteSection from "@/components/mascotas/AntirrabicaComp
 import CarnetVacunacionSection, {
   TIPO_CARNET_VACUNACION,
 } from "@/components/mascotas/CarnetVacunacionSection";
-import VacunasCatalogoList from "@/components/mascotas/VacunasCatalogoList";
+import DesparasitacionesCatalogoList from "@/components/mascotas/DesparasitacionesCatalogoList";
+import EsquemaVacunasView from "@/components/mascotas/EsquemaVacunasView";
 import { esVacunaAntirrabica } from "@/lib/chapitas/vacunas";
-import {
-  DESPARASITACION_TIPOS,
-  etiquetaTipoDesparasitacion,
-  normalizarTipoDesparasitacion,
-} from "@/lib/chapitas/desparasitaciones";
+import { DESPARASITACION_VIGENCIA_DIAS } from "@/lib/chapitas/desparasitaciones";
 import { IconArrowLeft } from "@/components/shared/BackButton";
 import ReadField from "@/components/shared/ReadField";
 import {
@@ -97,6 +94,7 @@ import {
   actualizarNotasInternasPaciente,
   actualizarPaciente,
   actualizarVacuna,
+  actualizarDesparasitacion,
   crearArchivosDesdeFiles,
   crearCliente,
   crearDesparasitacion,
@@ -104,6 +102,7 @@ import {
   crearRecordatorio,
   crearVacuna,
   eliminarArchivo,
+  eliminarVacuna,
   listarArchivosPacienteCompletas,
   listarClientes,
   listarConsultasPacienteCompletas,
@@ -125,7 +124,10 @@ import { supabase } from "@/lib/chapitas/supabaseClient";
 import { verificarTutorAntesDeCrear } from "@/lib/chapitas/verificarTutorAlta";
 import { useClinicAuth } from "@/context/ClinicAuthContext";
 import { loadCached } from "@/lib/chapitas/clinicaCatalogCache";
-import { actualizarVacunaTutor } from "@/lib/chapitas/tutorPortal";
+import {
+  actualizarVacunaTutor,
+  eliminarVacunaTutor,
+} from "@/lib/chapitas/tutorPortal";
 import { confirmEliminar, confirmGuardar } from "@/lib/confirmAction";
 import {
   MASCOTA_PHOTO_TYPES,
@@ -1095,16 +1097,9 @@ export function FichaPaciente({
   const [busyFicha, setBusyFicha] = useState(false);
   const [fichaMsg, setFichaMsg] = useState("");
   const [fichaErr, setFichaErr] = useState("");
-  const [despSel, setDespSel] = useState(FICHA_NUEVO);
   const [archivoSel, setArchivoSel] = useState(FICHA_NUEVO);
   const [recordatorioSel, setRecordatorioSel] = useState(FICHA_NUEVO);
   const [tratamientoSel, setTratamientoSel] = useState(FICHA_NUEVO);
-  const [despForm, setDespForm] = useState({
-    tipo: "interna",
-    producto: "",
-    fecha: "",
-    proxima_fecha: "",
-  });
   const [archivoForm, setArchivoForm] = useState({ tipo: "estudio", files: [] });
   const archivoInputRef = useRef(null);
   const [recordatorioForm, setRecordatorioForm] = useState({
@@ -1386,6 +1381,15 @@ export function FichaPaciente({
   useEffect(() => {
     setEditing(Boolean(initialEditing));
   }, [pacienteId, initialEditing]);
+
+  useEffect(() => {
+    if (!fichaMsg && !fichaErr) return undefined;
+    const t = window.setTimeout(() => {
+      setFichaMsg("");
+      setFichaErr("");
+    }, 3200);
+    return () => window.clearTimeout(t);
+  }, [fichaMsg, fichaErr]);
 
   useEffect(() => {
     let cancelled = false;
@@ -2178,8 +2182,23 @@ export function FichaPaciente({
         />
       </PanelModal>
 
-      {fichaMsg ? <p className="text-sm text-emerald-700">{fichaMsg}</p> : null}
-      {fichaErr ? <p className="text-sm text-red-700">{fichaErr}</p> : null}
+      {(fichaMsg || fichaErr) ? (
+        <div
+          className="pointer-events-none fixed inset-x-0 top-3 z-[80] flex justify-center px-3 sm:top-4"
+          aria-live="polite"
+        >
+          <p
+            className={`pointer-events-auto max-w-md rounded-xl border px-3.5 py-2.5 text-sm shadow-lg shadow-stone-900/10 ${
+              fichaErr
+                ? "border-red-200 bg-red-50 text-red-900"
+                : "border-emerald-200 bg-emerald-50 text-emerald-950"
+            }`}
+            role="status"
+          >
+            {fichaErr || fichaMsg}
+          </p>
+        </div>
+      ) : null}
 
       <div className={`${cardClass} !p-0 overflow-hidden`}>
         <div
@@ -2214,22 +2233,28 @@ export function FichaPaciente({
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="font-semibold text-aguara-ink">Vacunas</h3>
-                  <span className="rounded-full bg-stone-100 px-2 py-0.5 text-[11px] font-medium text-stone-600">
-                    Catálogo completo · vencimiento a 1 año
-                  </span>
                 </div>
-                <VacunasCatalogoList
+                <EsquemaVacunasView
+                  compact
+                  strictSerieOrder={false}
                   especie={paciente.especie}
                   vacunas={vacunas}
+                  clinicaId={clinicaId}
                   formatDate={formatDate}
                   fieldClass={fieldClass}
                   primaryBtnClass={primaryBtnClass}
                   secondaryBtnClass={secondaryBtnClass}
                   busy={busyFicha}
-                  canUpdateVacuna={(v) => v.origen !== "tutor"}
+                  canUpdateVacuna={() => true}
+                  recordatorioSync={{
+                    origen: "clinica",
+                    clinicaId,
+                    pacienteId: paciente.id,
+                    clienteId:
+                      paciente.cliente_id || paciente.clinica_clientes?.id || null,
+                  }}
                   onRegistrar={async ({ nombre, fecha, proxima_fecha, imagen_url }) => {
                     setBusyFicha(true);
-                    setFichaMsg("");
                     setFichaErr("");
                     try {
                       await crearVacuna(clinicaId, {
@@ -2239,35 +2264,61 @@ export function FichaPaciente({
                         proxima_fecha,
                         imagen_url: imagen_url || null,
                       });
-                      setFichaMsg("Vacuna registrada.");
                       await reloadFicha();
                     } finally {
                       setBusyFicha(false);
                     }
                   }}
                   onActualizarFecha={async (vacuna, { fecha, proxima_fecha, imagen_url }) => {
-                    if (vacuna.origen === "tutor") {
-                      throw new Error(
-                        "Las vacunas del tutor se actualizan desde el portal del tutor.",
-                      );
-                    }
                     setBusyFicha(true);
-                    setFichaMsg("");
                     setFichaErr("");
                     try {
-                      const patch = {
-                        nombre: vacuna.nombre,
-                        fecha,
-                        proxima_fecha,
-                        lote: vacuna.lote || null,
-                        notas: vacuna.notas || null,
-                        veterinario_id: vacuna.veterinario_id || null,
-                      };
-                      if (imagen_url !== undefined) {
-                        patch.imagen_url = imagen_url || null;
+                      if (vacuna.origen === "tutor") {
+                        if (!vacuna.tutor_id) {
+                          throw new Error("No se pudo identificar al tutor de la vacuna.");
+                        }
+                        const patchTutor = {
+                          nombre: vacuna.nombre,
+                          fecha,
+                          proxima_fecha,
+                          lote: vacuna.lote || null,
+                          notas: vacuna.notas || null,
+                        };
+                        if (imagen_url !== undefined) {
+                          patchTutor.imagen_url = imagen_url || null;
+                        }
+                        await actualizarVacunaTutor(vacuna.tutor_id, vacuna.id, patchTutor);
+                      } else {
+                        const patch = {
+                          nombre: vacuna.nombre,
+                          fecha,
+                          proxima_fecha,
+                          lote: vacuna.lote || null,
+                          notas: vacuna.notas || null,
+                          veterinario_id: vacuna.veterinario_id || null,
+                        };
+                        if (imagen_url !== undefined) {
+                          patch.imagen_url = imagen_url || null;
+                        }
+                        await actualizarVacuna(vacuna.id, patch);
                       }
-                      await actualizarVacuna(vacuna.id, patch);
-                      setFichaMsg("Fecha de vacuna actualizada.");
+                      await reloadFicha();
+                    } finally {
+                      setBusyFicha(false);
+                    }
+                  }}
+                  onEliminar={async (vacuna) => {
+                    setBusyFicha(true);
+                    setFichaErr("");
+                    try {
+                      if (vacuna.origen === "tutor") {
+                        if (!vacuna.tutor_id) {
+                          throw new Error("No se pudo identificar al tutor de la vacuna.");
+                        }
+                        await eliminarVacunaTutor(vacuna.tutor_id, vacuna.id);
+                      } else {
+                        await eliminarVacuna(vacuna.id);
+                      }
                       await reloadFicha();
                     } finally {
                       setBusyFicha(false);
@@ -2375,139 +2426,73 @@ export function FichaPaciente({
                 />
               </div>
 
-              <div className="border-t border-stone-300 pt-5">
-                <FichaColocacionCard
-                  plain
-                  title="Desparasitación"
-                  items={desparas}
-                  selected={despSel}
-                  onSelect={setDespSel}
-                  emptyLabel="Sin desparasitaciones previas."
-                  optionLabel={(d) => {
-                    const tipo = etiquetaTipoDesparasitacion(d.tipo);
-                    const nombre = d.producto || "Sin producto";
-                    const productoEsTipo = Boolean(normalizarTipoDesparasitacion(nombre));
-                    const prefijo =
-                      tipo && !productoEsTipo ? `${tipo} · ${nombre}` : tipo || nombre;
-                    return `${prefijo} · ${formatDate(d.fecha)}`;
+              <div className="space-y-3 border-t border-stone-300 pt-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-base font-semibold text-aguara-ink">
+                    Desparasitaciones
+                  </h3>
+                  <span className="rounded-full bg-stone-100 px-2 py-0.5 text-[11px] font-medium text-stone-600">
+                    Interna / externa · vencimiento a {DESPARASITACION_VIGENCIA_DIAS}{" "}
+                    días
+                  </span>
+                </div>
+                <DesparasitacionesCatalogoList
+                  desparasitaciones={desparas}
+                  formatDate={formatDate}
+                  fieldClass={fieldClass}
+                  primaryBtnClass={primaryBtnClass}
+                  secondaryBtnClass={secondaryBtnClass}
+                  busy={busyFicha}
+                  canUpdateDesparasitacion={() => true}
+                  onRegistrar={async ({ producto, tipo, fecha, proxima_fecha }) => {
+                    setBusyFicha(true);
+                    setFichaMsg("");
+                    setFichaErr("");
+                    try {
+                      await crearDesparasitacion(clinicaId, {
+                        paciente_id: paciente.id,
+                        producto,
+                        tipo: tipo || null,
+                        fecha,
+                        proxima_fecha,
+                      });
+                      setFichaMsg("Desparasitación actualizada.");
+                      await reloadFicha();
+                    } catch (err) {
+                      setFichaErr(
+                        err instanceof Error
+                          ? err.message
+                          : "No se pudo agregar la desparasitación.",
+                      );
+                      throw err;
+                    } finally {
+                      setBusyFicha(false);
+                    }
                   }}
-                  renderDetalle={(d) => {
-                    const tipo = etiquetaTipoDesparasitacion(d.tipo);
-                    const productoEsTipo = Boolean(
-                      normalizarTipoDesparasitacion(d.producto),
-                    );
-                    return (
-                      <div className="space-y-1 text-sm text-stone-700">
-                        <p>
-                          <strong>
-                            {productoEsTipo && tipo ? tipo : d.producto}
-                          </strong>
-                          {tipo && !productoEsTipo ? ` · ${tipo}` : ""}
-                        </p>
-                        <p>Aplicada: {formatDate(d.fecha) || "—"}</p>
-                        <p>Próxima dosis: {formatDate(d.proxima_fecha) || "—"}</p>
-                      </div>
-                    );
+                  onActualizarFecha={async (row, { fecha, proxima_fecha }) => {
+                    setBusyFicha(true);
+                    setFichaMsg("");
+                    setFichaErr("");
+                    try {
+                      await actualizarDesparasitacion(row.id, {
+                        producto: row.producto,
+                        tipo: row.tipo || null,
+                        fecha,
+                        proxima_fecha,
+                      });
+                      setFichaMsg("Desparasitación actualizada.");
+                      await reloadFicha();
+                    } catch (err) {
+                      setFichaErr(
+                        err instanceof Error
+                          ? err.message
+                          : "No se pudo actualizar la desparasitación.",
+                      );
+                      throw err;
+                    } finally {
+                      setBusyFicha(false);
+                    }
                   }}
-                  form={
-                    <form
-                      className="space-y-2"
-                      onSubmit={async (e) => {
-                        e.preventDefault();
-                        if (!despForm.tipo) {
-                          setFichaErr("Elegí si es interna, externa o ambas.");
-                          return;
-                        }
-                        if (
-                          !(await confirmGuardar(
-                            `la desparasitación “${despForm.producto.trim()}”`,
-                          ))
-                        ) {
-                          return;
-                        }
-                        setBusyFicha(true);
-                        setFichaMsg("");
-                        setFichaErr("");
-                        try {
-                          await crearDesparasitacion(clinicaId, {
-                            paciente_id: paciente.id,
-                            ...despForm,
-                          });
-                          setDespForm({
-                            tipo: "interna",
-                            producto: "",
-                            fecha: "",
-                            proxima_fecha: "",
-                          });
-                          setFichaMsg("Desparasitación agregada.");
-                          await reloadFicha();
-                        } catch (err) {
-                          setFichaErr(
-                            err instanceof Error
-                              ? err.message
-                              : "No se pudo agregar la desparasitación.",
-                          );
-                        } finally {
-                          setBusyFicha(false);
-                        }
-                      }}
-                    >
-                      <label className="block text-xs text-stone-500">
-                        Tipo
-                        <select
-                          required
-                          className={`${fieldClass} mt-1`}
-                          value={despForm.tipo}
-                          onChange={(e) =>
-                            setDespForm((v) => ({ ...v, tipo: e.target.value }))
-                          }
-                        >
-                          {DESPARASITACION_TIPOS.map((t) => (
-                            <option key={t.id} value={t.id}>
-                              {t.label}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <input
-                        required
-                        placeholder="Producto y dosis"
-                        className={fieldClass}
-                        value={despForm.producto}
-                        onChange={(e) =>
-                          setDespForm((v) => ({ ...v, producto: e.target.value }))
-                        }
-                      />
-                      <label className="block text-xs text-stone-500">
-                        Fecha de aplicación
-                        <input
-                          type="date"
-                          className={`${fieldClass} mt-1`}
-                          value={despForm.fecha}
-                          onChange={(e) =>
-                            setDespForm((v) => ({ ...v, fecha: e.target.value }))
-                          }
-                        />
-                      </label>
-                      <label className="block text-xs text-stone-500">
-                        Fecha de próxima dosis
-                        <input
-                          type="date"
-                          className={`${fieldClass} mt-1`}
-                          value={despForm.proxima_fecha}
-                          onChange={(e) =>
-                            setDespForm((v) => ({ ...v, proxima_fecha: e.target.value }))
-                          }
-                        />
-                      </label>
-                      <p className="text-xs text-stone-400">
-                        Si cargás la próxima dosis, aparece en los recordatorios del tutor.
-                      </p>
-                      <button type="submit" className={primaryBtnClass} disabled={busyFicha}>
-                        Agregar
-                      </button>
-                    </form>
-                  }
                 />
               </div>
             </div>

@@ -37,7 +37,11 @@ import {
   listarServiciosDeVeterinario,
   validarVeterinarioOfreceServicio,
 } from "@/lib/chapitas/clinicas";
-import { DESPARASITACION_TIPOS } from "@/lib/chapitas/desparasitaciones";
+import {
+  DESPARASITACION_TIPOS,
+  etiquetaTipoDesparasitacion,
+  proximaFechaDesparasitacion,
+} from "@/lib/chapitas/desparasitaciones";
 import {
   MASCOTA_PHOTO_TYPES,
   prepareMascotaPhotoFile,
@@ -594,14 +598,6 @@ export default function CitaForm({
       setError("Elegí si la desparasitación es interna, externa o ambas.");
       return;
     }
-    if (
-      esVacunacion &&
-      form.incluir_desparasitacion &&
-      !form.desparasitacion_producto.trim()
-    ) {
-      setError("Indicá el producto de desparasitación.");
-      return;
-    }
     const confirmLabel =
       form.estado === "lista_espera"
         ? editingId
@@ -707,27 +703,32 @@ export default function CitaForm({
           }
         }
 
-        if (form.incluir_desparasitacion && form.desparasitacion_producto.trim()) {
+        if (form.incluir_desparasitacion && form.desparasitacion_tipo) {
+          const tipoLabel =
+            etiquetaTipoDesparasitacion(form.desparasitacion_tipo) ||
+            form.desparasitacion_tipo;
+          const producto =
+            form.desparasitacion_producto.trim() || tipoLabel;
+          const proximaDesp =
+            form.desparasitacion_proxima_fecha ||
+            proximaFechaDesparasitacion(fechaAplicacion);
           await crearDesparasitacion(clinicaId, {
             paciente_id: form.paciente_id,
             tipo: form.desparasitacion_tipo || null,
-            producto: form.desparasitacion_producto.trim(),
+            producto,
             fecha: fechaAplicacion,
-            proxima_fecha: form.desparasitacion_proxima_fecha || null,
+            proxima_fecha: proximaDesp,
             notas: form.notas || null,
           });
 
-          if (
-            form.programar_recordatorio_desparasitacion &&
-            form.desparasitacion_proxima_fecha
-          ) {
+          if (form.programar_recordatorio_desparasitacion && proximaDesp) {
             await crearRecordatorio(clinicaId, {
               paciente_id: form.paciente_id,
               cliente_id: form.cliente_id || null,
               tipo: "otro",
-              titulo: `Desparasitación: ${form.desparasitacion_producto.trim()}`,
+              titulo: `Desparasitación: ${tipoLabel}`,
               detalle: "Recordatorio de desparasitación",
-              fecha_proxima: form.desparasitacion_proxima_fecha,
+              fecha_proxima: proximaDesp,
             });
           }
         }
@@ -1155,7 +1156,7 @@ export default function CitaForm({
                     ))}
                   </select>
                 </Field>
-                <Field label="Producto *" id="cita-desp-prod">
+                <Field label="Marca / producto (opcional)" id="cita-desp-prod">
                   <input
                     id="cita-desp-prod"
                     className={fieldClass}
@@ -1169,7 +1170,10 @@ export default function CitaForm({
                     }
                   />
                 </Field>
-                <Field label="Próxima desparasitación" id="cita-desp-prox">
+                <Field
+                  label="Próxima (vacío = +90 días)"
+                  id="cita-desp-prox"
+                >
                   <input
                     id="cita-desp-prox"
                     type="date"
@@ -1193,7 +1197,6 @@ export default function CitaForm({
                         programar_recordatorio_desparasitacion: e.target.checked,
                       }))
                     }
-                    disabled={!form.desparasitacion_proxima_fecha}
                   />
                   Programar recordatorio al tutor (desparasitación)
                 </label>

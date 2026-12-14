@@ -208,6 +208,11 @@ export default function ClinicaPanel() {
       if (!hasFocus) setNestedResetTick((k) => k + 1);
     } else {
       setTab(mapped);
+      // Keep-alive: al entrar desde otra pestaña sin foco a un ítem,
+      // volver al listado (no dejar la última ficha abierta).
+      if (!opts.mascotaFocusId && !opts.historialFocusId) {
+        setNestedResetTick((k) => k + 1);
+      }
     }
     try {
       window.sessionStorage.setItem(TAB_STORAGE_KEY, mapped);

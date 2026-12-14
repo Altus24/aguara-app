@@ -55,7 +55,7 @@ import CarnetVacunacionSection, {
   TIPO_CARNET_VACUNACION,
 } from "@/components/mascotas/CarnetVacunacionSection";
 import DesparasitacionesCatalogoList from "@/components/mascotas/DesparasitacionesCatalogoList";
-import VacunasCatalogoList from "@/components/mascotas/VacunasCatalogoList";
+import EsquemaVacunasView from "@/components/mascotas/EsquemaVacunasView";
 import { esVacunaAntirrabica } from "@/lib/chapitas/vacunas";
 import {
   actualizarVacuna,
@@ -1619,19 +1619,26 @@ function VacunasPerfilSection({ tutor, perfil, chapitaId, onChanged, embedded = 
         ) : (
           <h2 className="text-lg font-semibold text-aguara-ink">Vacunas</h2>
         )}
-        <span className="rounded-full bg-stone-100 px-2 py-0.5 text-[11px] font-medium text-stone-600">
-          Catálogo completo · vencimiento a 1 año
-        </span>
       </div>
-      <VacunasCatalogoList
+      <EsquemaVacunasView
+        compact
         especie={perfil.especie}
         vacunas={perfil.vacunas || []}
+        mascota={perfil}
+        tutor={tutor}
+        pacientesVinculados={perfil.pacientesVinculados || []}
         formatDate={formatDate}
         fieldClass={fieldClass}
         primaryBtnClass={primaryBtnClass}
         secondaryBtnClass={secondaryBtnClass}
         busy={busy}
-        canUpdateVacuna={(v) => v.origen === "tutor" && Boolean(tutor?.id)}
+        canUpdateVacuna={() => false}
+        recordatorioSync={{
+          origen: "tutor",
+          tutorId: tutor?.id || null,
+          mascotaId: chapitaId || null,
+          pacienteId: perfil.pacienteIds?.[0] || null,
+        }}
         onRegistrar={async ({ nombre, fecha, proxima_fecha }) => {
           if (!tutor?.id) throw new Error("Sesión de tutor no disponible.");
           setBusy(true);
@@ -1640,23 +1647,6 @@ function VacunasPerfilSection({ tutor, perfil, chapitaId, onChanged, embedded = 
               mascota_id: chapitaId,
               paciente_id: perfil.pacienteIds?.[0] || null,
               nombre,
-              fecha,
-              proxima_fecha,
-            });
-            await onChanged();
-          } finally {
-            setBusy(false);
-          }
-        }}
-        onActualizarFecha={async (vacuna, { fecha, proxima_fecha }) => {
-          if (!tutor?.id) throw new Error("Sesión de tutor no disponible.");
-          if (vacuna.origen !== "tutor") {
-            throw new Error("Las vacunas de la clínica las actualiza la clínica.");
-          }
-          setBusy(true);
-          try {
-            await actualizarVacunaTutor(tutor.id, vacuna.id, {
-              nombre: vacuna.nombre,
               fecha,
               proxima_fecha,
             });

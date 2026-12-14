@@ -35,6 +35,15 @@ body {
   color: #5c2400;
 }
 
+/* Acento naranja en pickers nativos (hora / fecha) y controles. */
+input[type="time"],
+input[type="date"],
+input[type="datetime-local"],
+input[type="week"],
+input[type="month"] {
+  accent-color: var(--aguara-orange);
+}
+
 /* ——— Shell de paneles (clínica / tutor) ——— */
 .panel-shell {
   container-type: inline-size;
