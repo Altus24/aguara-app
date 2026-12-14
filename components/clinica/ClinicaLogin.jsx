@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import PasswordInput from "@/components/shared/PasswordInput";
 import { useClinicAuth } from "@/context/ClinicAuthContext";
 
 const fieldClass =
@@ -83,9 +84,8 @@ export default function ClinicaLogin() {
           >
             Contraseña
           </label>
-          <input
+          <PasswordInput
             id="clinic-password"
-            type="password"
             autoComplete="current-password"
             required
             value={password}

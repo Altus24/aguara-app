@@ -4,15 +4,15 @@ import { useEffect } from "react";
 
 import BackButton from "@/components/shared/BackButton";
 
-/** Panel clínica v3 — acento Aguará naranja #f37021 */
+/** Panel clínica — diseño común — acento Aguará naranja #f37021 */
 
-export const v3PrimaryBtn =
+export const panelPrimaryBtn =
   "inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-[#f37021] px-4 text-sm font-medium text-white shadow-sm transition hover:bg-[#d85a12] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f37021] disabled:pointer-events-none disabled:opacity-50";
 
-export const v3SecondaryBtn =
+export const panelSecondaryBtn =
   "inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 shadow-sm transition hover:border-slate-300 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-400 disabled:pointer-events-none disabled:opacity-50";
 
-export const v3Field =
+export const panelField =
   "w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm placeholder:text-slate-400 outline-none transition focus:border-[#f37021] focus:ring-2 focus:ring-[#f37021]/20";
 
 function merge(...parts) {
@@ -61,7 +61,7 @@ const AVATAR_TONE = {
   orange: "bg-orange-50 text-orange-700",
 };
 
-export function V3PageHeader({ title, subtitle, action, onBack }) {
+export function PanelPageHeader({ title, subtitle, action, onBack }) {
   return (
     <div className="flex flex-wrap items-start justify-between gap-4">
       <div className="flex min-w-0 items-start gap-3">
@@ -78,7 +78,7 @@ export function V3PageHeader({ title, subtitle, action, onBack }) {
   );
 }
 
-export function V3Card({ children, className = "", title, action }) {
+export function PanelCard({ children, className = "", title, action }) {
   return (
     <section
       className={merge(
@@ -97,7 +97,7 @@ export function V3Card({ children, className = "", title, action }) {
   );
 }
 
-export function V3KpiCard({ label, value, hint, tone = "blue", icon, children }) {
+export function PanelKpiCard({ label, value, hint, tone = "blue", icon, children }) {
   const styles = KPI_TONE[tone] || KPI_TONE.blue;
   const iconNode = icon ?? children;
 
@@ -135,7 +135,7 @@ export function V3KpiCard({ label, value, hint, tone = "blue", icon, children })
   );
 }
 
-export function V3Badge({ children, tone = "gray" }) {
+export function PanelBadge({ children, tone = "gray" }) {
   const styles = BADGE_TONE[tone] || BADGE_TONE.gray;
   return (
     <span
@@ -149,13 +149,13 @@ export function V3Badge({ children, tone = "gray" }) {
   );
 }
 
-const V3_MODAL_SIZE = {
+const PANEL_MODAL_SIZE = {
   md: "max-w-lg",
   lg: "max-w-3xl",
   xl: "max-w-5xl",
 };
 
-export function V3Modal({ open, title, onClose, children, footer, size = "md", hideHeader = false }) {
+export function PanelModal({ open, title, onClose, children, footer, size = "md", hideHeader = false }) {
   useEffect(() => {
     if (!open) return undefined;
     function onKey(e) {
@@ -172,7 +172,7 @@ export function V3Modal({ open, title, onClose, children, footer, size = "md", h
 
   if (!open) return null;
 
-  const widthClass = V3_MODAL_SIZE[size] || V3_MODAL_SIZE.md;
+  const widthClass = PANEL_MODAL_SIZE[size] || PANEL_MODAL_SIZE.md;
   const bodyMaxH = size === "md" ? "max-h-[min(70vh,32rem)]" : "max-h-[min(85vh,48rem)]";
   const showHeader = !hideHeader && (title || title === "");
 
@@ -187,7 +187,7 @@ export function V3Modal({ open, title, onClose, children, footer, size = "md", h
       <div
         role="dialog"
         aria-modal="true"
-        aria-labelledby={title ? "v3-modal-title" : undefined}
+        aria-labelledby={title ? "panel-modal-title" : undefined}
         className={merge(
           "relative z-10 w-full rounded-xl border border-slate-200 bg-white shadow-xl",
           widthClass,
@@ -196,7 +196,7 @@ export function V3Modal({ open, title, onClose, children, footer, size = "md", h
         {showHeader ? (
           <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
             {title ? (
-              <h2 id="v3-modal-title" className="text-lg font-semibold text-slate-900">
+              <h2 id="panel-modal-title" className="text-lg font-semibold text-slate-900">
                 {title}
               </h2>
             ) : (
@@ -227,7 +227,7 @@ export function V3Modal({ open, title, onClose, children, footer, size = "md", h
   );
 }
 
-export function V3Avatar({ name, tone = "blue", src = null, className = "" }) {
+export function PanelAvatar({ name, tone = "blue", src = null, className = "" }) {
   const initial = (name?.trim()?.charAt(0) || "?").toUpperCase();
   const styles = AVATAR_TONE[tone] || AVATAR_TONE.blue;
   if (src) {
@@ -259,7 +259,7 @@ export function V3Avatar({ name, tone = "blue", src = null, className = "" }) {
   );
 }
 
-export function V3Empty({ message }) {
+export function PanelEmpty({ message }) {
   return (
     <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/80 px-6 py-12 text-center">
       <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-slate-400">
@@ -276,7 +276,7 @@ export function V3Empty({ message }) {
   );
 }
 
-export function V3Search({ value, onChange, placeholder = "Search…" }) {
+export function PanelSearch({ value, onChange, placeholder = "Search…" }) {
   return (
     <div className="relative">
       <svg
@@ -295,7 +295,7 @@ export function V3Search({ value, onChange, placeholder = "Search…" }) {
         value={value}
         onChange={(e) => onChange?.(e.target.value)}
         placeholder={placeholder}
-        className={merge(v3Field, "pl-9")}
+        className={merge(panelField, "pl-9")}
       />
     </div>
   );

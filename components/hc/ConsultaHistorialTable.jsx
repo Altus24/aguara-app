@@ -1,8 +1,8 @@
 "use client";
 
 import { formatDate, formatTime } from "@/components/clinica/ui";
-import { V3Avatar, V3Badge } from "@/components/clinica/v3/ui";
-import { IconDownload, IconEye } from "@/components/clinica/v3/icons";
+import { PanelAvatar, PanelBadge } from "@/components/panel/ui";
+import { IconDownload, IconEye } from "@/components/panel/icons";
 import { archivosConsultaPorTipo } from "@/components/hc/ConsultaHistorialUi";
 import { estadoConsultaUi } from "@/lib/chapitas/clinicaOps";
 
@@ -44,7 +44,7 @@ function MascotaCell({ consulta }) {
 
   return (
     <div className="flex min-w-0 items-center gap-3">
-      <V3Avatar name={nombre} tone="orange" src={foto || null} />
+      <PanelAvatar name={nombre} tone="orange" src={foto || null} />
       <div className="min-w-0">
         <p className="truncate font-medium text-slate-900">{nombre}</p>
         {sub ? <p className="truncate text-xs text-slate-500">{sub}</p> : null}
@@ -197,7 +197,7 @@ export function ConsultaHistorialTable({
                   </div>
                 </td>
                 <td className="px-4 py-3 sm:px-5">
-                  <V3Badge tone={estado.tone}>{estado.label}</V3Badge>
+                  <PanelBadge tone={estado.tone}>{estado.label}</PanelBadge>
                 </td>
                 <td className="px-4 py-3 sm:px-5">
                   <AccionesConsulta

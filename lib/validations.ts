@@ -3,15 +3,12 @@ import { z } from "zod";
 export const SPECIES = ["Perro", "Gato", "Ave", "Conejo", "Exótico", "Otro"] as const;
 export const SEXES = ["Macho", "Hembra", "Desconocido"] as const;
 
-const MAX_PHOTO_BYTES = 4 * 1024 * 1024;
 const PHOTO_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 
+/** Solo valida tipo; el tamaño se ajusta al subir (véase `compressImage`). */
 export function validatePhoto(file: File) {
   if (!PHOTO_TYPES.has(file.type)) {
     return "La foto tiene que ser JPG, PNG o WebP.";
-  }
-  if (file.size > MAX_PHOTO_BYTES) {
-    return "La foto no puede superar 4 MB.";
   }
   return null;
 }

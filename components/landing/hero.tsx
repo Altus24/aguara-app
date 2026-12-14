@@ -5,12 +5,12 @@ import { PhonePreview } from "@/components/landing/phone-preview";
 import { Reveal } from "@/components/landing/reveal";
 import { primaryButtonClass, secondaryButtonClass } from "@/components/ui/form";
 
-const bullets = [
-  "Contacto inmediato por WhatsApp",
-  "Historial clínico y recordatorios en un solo lugar",
-  "Pago único",
-  "Desde $5.000",
-] as const;
+// const bullets = [
+//   "Contacto inmediato por WhatsApp",
+//   "Historial clínico y recordatorios en un solo lugar",
+//   "Pago único",
+//   "Desde $5.000",
+// ] as const;
 
 export function Hero() {
   return (
@@ -23,16 +23,16 @@ export function Hero() {
         <div>
           <Reveal>
             <h1 className="max-w-xl text-balance text-4xl font-semibold tracking-tight text-aguara-ink sm:text-5xl sm:leading-[1.08]">
-              Que tu mascota siempre tenga cómo volver a casa
+              Identificación inteligente
+              para tu masctota	
             </h1>
           </Reveal>
           <Reveal delay={90}>
             <p className="mt-5 max-w-lg text-pretty text-lg leading-8 text-stone-600">
-              El identificador QR de Aguará + la app veterinaria. Si se pierde, quien la encuentra
-              te contacta al instante. Registrás todo en minutos y no pagás cuotas mensuales.
+              Creá el perfil digital de tu mascota y protegela con el identificador QR pasador.
             </p>
           </Reveal>
-          <Reveal delay={160}>
+          {/* <Reveal delay={160}>
             <ul className="mt-6 space-y-2.5">
               {bullets.map((item) => (
                 <li key={item} className="flex items-start gap-2.5 text-sm text-stone-600 sm:text-[15px]">
@@ -43,20 +43,20 @@ export function Hero() {
                 </li>
               ))}
             </ul>
-          </Reveal>
+          </Reveal> */}
           <Reveal delay={230}>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
               <Link
                 href="/comprar"
                 className={`${primaryButtonClass} landing-cta-primary`}
               >
-                Comprar mi QR
+                Comprar identificador QR
               </Link>
               <Link
                 href="/registro?rol=tutor"
                 className={`${secondaryButtonClass} landing-cta-secondary`}
               >
-                Ya tengo el QR · Registrarme
+                Registrar mascota gratis
               </Link>
             </div>
           </Reveal>

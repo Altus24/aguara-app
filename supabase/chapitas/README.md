@@ -43,6 +43,9 @@ Solo re-ejecutá algo si falta una migración puntual. Orden original:
 37. `37_paciente_enfermedad.sql` ← enfermedad separada de alergias en pacientes de clínica
 38. `38_mascota_clinica_referencia.sql` ← clínica de cabecera libre (nombre, dirección, teléfono) aunque no esté en Aguará
 39. `39_tirada_formato_tn.sql` ← tiradas siempre como T1-001 / T3-005 (compat. con IDs numéricos viejos)
+80. `80_clinica_producto_categorias_codigo_sistema.sql` ← `codigo_sistema` en categorías de inventario (evita duplicados al renombrar las de sistema; requiere `57`)
+81. `81_oferta_clinica_desde_especialidades.sql` ← backfill: activa `clinica_servicios` desde `clinicas.especialidades` (oferta unificada; la columna queda legacy)
+82. `82_clinica_especies_catalogo_mascota.sql` ← comentario: `especies_aceptadas` usa el mismo catálogo que mascotas (requiere `61`)
 
 No corras `01` a ciegas si las tablas `mascotas` / `chapitas` / `admin_users` ya existen.
 En proyectos ya en uso, ejecutá al menos el `07`, el `09`, el `10`–`39` para el formulario

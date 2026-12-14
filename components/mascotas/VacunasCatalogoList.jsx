@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 
-import { IconCheck, IconX } from "@/components/clinica/v3/icons";
+import { IconCheck, IconX } from "@/components/panel/icons";
 import {
   catalogoVacunasConEstado,
   proximaFechaDesdeAplicacion,

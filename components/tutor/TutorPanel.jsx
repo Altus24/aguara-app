@@ -13,16 +13,16 @@ import {
   IconPaw,
   IconSettings,
   IconUsers,
-} from "@/components/clinica/v3/icons";
-import "@/components/clinica/v3/clinica-v3.css";
+} from "@/components/panel/icons";
+import "@/components/panel/panel.css";
 import {
   PanelBackBar,
   PanelBackButton,
   PanelNavProvider,
 } from "@/components/shared/PanelNavContext";
-import NotifBellDropdown from "@/components/shared/v3/NotifBellDropdown";
+import NotifBellDropdown from "@/components/shared/NotifBellDropdown";
 import EscaneoMapa from "@/components/tutor/EscaneoMapa";
-import DashboardSectionV3 from "@/components/tutor/v3/DashboardSectionV3";
+import DashboardSection from "@/components/tutor/DashboardSection";
 import { useBindPanelView, usePanelView } from "@/context/PanelViewContext";
 import { useTutorAuth } from "@/context/TutorAuthContext";
 import { panelShellClassName } from "@/lib/chapitas/panelViewPrefs";
@@ -113,7 +113,7 @@ function readStoredTab() {
   }
 }
 
-export default function TutorPanelV3() {
+export default function TutorPanel() {
   const { tutor, isAuthenticated, authLoading, signOut, refreshTutor } = useTutorAuth();
   const { vista } = usePanelView();
   useBindPanelView("tutor", tutor?.id);
@@ -524,6 +524,7 @@ export default function TutorPanelV3() {
           <NotifBellDropdown
             audience="tutor"
             audienceId={tutor.id}
+            align="left"
             onNavigate={(n) => {
               if (
                 n?.tipo === "cita_confirmada" ||
@@ -611,7 +612,7 @@ export default function TutorPanelV3() {
 
       {mountedTabs.has("dashboard") ? (
         <div hidden={tab !== "dashboard"}>
-          <DashboardSectionV3 tutor={tutor} onNavigate={selectTab} />
+          <DashboardSection tutor={tutor} onNavigate={selectTab} />
         </div>
       ) : null}
 

@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import PushEnableControl from "@/components/chapitas/PushEnableControl";
 import { ClinicaLogoMark } from "@/components/clinica/ui";
-import DashboardSectionV3 from "@/components/clinica/v3/DashboardSectionV3";
+import DashboardSection from "@/components/clinica/DashboardSection";
 import {
   IconBox,
   IconCalendar,
@@ -17,14 +17,14 @@ import {
   IconPaw,
   IconSettings,
   IconUsers,
-} from "@/components/clinica/v3/icons";
-import "@/components/clinica/v3/clinica-v3.css";
+} from "@/components/panel/icons";
+import "@/components/panel/panel.css";
 import {
   PanelBackBar,
   PanelBackButton,
   PanelNavProvider,
 } from "@/components/shared/PanelNavContext";
-import NotifBellDropdown from "@/components/shared/v3/NotifBellDropdown";
+import NotifBellDropdown from "@/components/shared/NotifBellDropdown";
 import { ClinicAccessProvider } from "@/context/ClinicAccessContext";
 import { useClinicAuth } from "@/context/ClinicAuthContext";
 import { useBindPanelView, usePanelView } from "@/context/PanelViewContext";
@@ -54,28 +54,24 @@ const TutoresDirectorySection = dynamic(
   () => import("@/components/clinica/TutoresDirectorySection"),
   { loading: SectionLoading },
 );
-const MascotasSectionV3 = dynamic(
-  () => import("@/components/clinica/v3/MascotasSectionV3"),
-  { loading: SectionLoading },
-);
+const PacientesSection = dynamic(() => import("@/components/clinica/PacientesSection"), {
+  loading: SectionLoading,
+});
 const AgendaSection = dynamic(() => import("@/components/clinica/AgendaSection"), {
   loading: SectionLoading,
 });
-const HistorialesSectionV3 = dynamic(
-  () => import("@/components/clinica/v3/HistorialesSectionV3"),
-  { loading: SectionLoading },
-);
-const ClientesSectionV3 = dynamic(
-  () => import("@/components/clinica/v3/ClientesSectionV3"),
-  { loading: SectionLoading },
-);
-const PagosSectionV3 = dynamic(() => import("@/components/clinica/v3/PagosSectionV3"), {
+const HistoriasSection = dynamic(() => import("@/components/clinica/HistoriasSection"), {
   loading: SectionLoading,
 });
-const InventarioSectionV3 = dynamic(
-  () => import("@/components/clinica/v3/InventarioSectionV3"),
-  { loading: SectionLoading },
-);
+const ClientesSection = dynamic(() => import("@/components/clinica/ClientesSection"), {
+  loading: SectionLoading,
+});
+const PagosSection = dynamic(() => import("@/components/clinica/PagosSection"), {
+  loading: SectionLoading,
+});
+const InventarioSection = dynamic(() => import("@/components/clinica/InventarioSection"), {
+  loading: SectionLoading,
+});
 const ConfigSection = dynamic(() => import("@/components/clinica/ConfigSection"), {
   loading: SectionLoading,
 });
@@ -95,7 +91,7 @@ const NAV = [
 /** Mientras Aguará no da el alta, solo pueden completar su ficha/configuración. */
 const NAV_PENDIENTE = NAV.filter((item) => item.id === "config");
 
-const TAB_STORAGE_KEY = "aguara_clinica_v3_panel_tab";
+const TAB_STORAGE_KEY = "aguara_clinica_panel_tab";
 const NAV_IDS = new Set(NAV.map((item) => item.id));
 
 /** Compatibilidad con tabs viejos de v3 / original. */
@@ -132,7 +128,7 @@ function NotifCloseButton({ onClick }) {
   );
 }
 
-export default function ClinicaPanelV3() {
+export default function ClinicaPanel() {
   const { clinica, isAuthenticated, authLoading, signOut, refreshClinica } = useClinicAuth();
   const { vista } = usePanelView();
   useBindPanelView("clinica", clinica?.id);
@@ -489,7 +485,7 @@ export default function ClinicaPanelV3() {
             <NotifBellDropdown
               audience="clinica"
               audienceId={clinica.id}
-              align={mobile ? "right" : "right"}
+              align={mobile ? "right" : "left"}
               onNavigate={(n) => {
                 if (
                   n?.tipo === "cita_pendiente" ||
@@ -585,7 +581,7 @@ export default function ClinicaPanelV3() {
 
       {acceso.canViewOps && mountedTabs.has("dashboard") ? (
         <div hidden={tab !== "dashboard"}>
-          <DashboardSectionV3
+          <DashboardSection
             clinicaId={clinica.id}
             onNavigate={onNavigateFromDashboard}
           />
@@ -608,7 +604,7 @@ export default function ClinicaPanelV3() {
 
       {acceso.canViewOps && mountedTabs.has("mascotas") ? (
         <div hidden={tab !== "mascotas"}>
-          <MascotasSectionV3
+          <PacientesSection
             clinicaId={clinica.id}
             clinicaNombre={clinica.nombre}
             isActive={tab === "mascotas"}
@@ -643,7 +639,7 @@ export default function ClinicaPanelV3() {
 
       {acceso.canViewOps && mountedTabs.has("historiales") ? (
         <div hidden={tab !== "historiales"}>
-          <HistorialesSectionV3
+          <HistoriasSection
             clinicaId={clinica.id}
             isActive={tab === "historiales"}
             focusConsultaId={historialFocusId}
@@ -656,7 +652,7 @@ export default function ClinicaPanelV3() {
 
       {acceso.canViewOps && mountedTabs.has("clientes") ? (
         <div hidden={tab !== "clientes"}>
-          <ClientesSectionV3
+          <ClientesSection
             clinicaId={clinica.id}
             clinicaNombre={clinica.nombre}
             isActive={tab === "clientes"}
@@ -670,13 +666,13 @@ export default function ClinicaPanelV3() {
 
       {acceso.canViewOps && mountedTabs.has("pagos") ? (
         <div hidden={tab !== "pagos"}>
-          <PagosSectionV3 clinicaId={clinica.id} readOnly={readOnly} />
+          <PagosSection clinicaId={clinica.id} readOnly={readOnly} />
         </div>
       ) : null}
 
       {acceso.canViewOps && mountedTabs.has("inventario") ? (
         <div hidden={tab !== "inventario"}>
-          <InventarioSectionV3 clinicaId={clinica.id} readOnly={readOnly} />
+          <InventarioSection clinicaId={clinica.id} readOnly={readOnly} />
         </div>
       ) : null}
 

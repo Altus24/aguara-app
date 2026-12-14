@@ -7,6 +7,36 @@ export {
 export const fieldClass =
   "w-full rounded-md border border-stone-300 px-3 py-2 text-sm text-aguara-ink outline-none focus:border-aguara-orange focus:ring-4 focus:ring-aguara-orange/15";
 
+/** Borde/rojo suave para campos requeridos vacíos (se quita al completar). */
+export const incompleteFieldAccentClass =
+  "border-red-300/80 bg-red-50/50 focus:border-red-400 focus:ring-red-200/40";
+
+export const incompleteGroupBoxClass =
+  "rounded-xl border border-red-300/80 bg-red-50/40";
+
+export function isBlankValue(value) {
+  if (value == null) return true;
+  if (typeof value === "string") return !value.trim();
+  if (Array.isArray(value)) return value.length === 0;
+  return false;
+}
+
+export function withIncompleteFieldClass(baseClass, incomplete) {
+  if (!incomplete) return baseClass;
+  return `${baseClass} ${incompleteFieldAccentClass}`;
+}
+
+export function IncompleteDot({ show = false, className = "" }) {
+  if (!show) return null;
+  return (
+    <span
+      className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-red-500 ${className}`.trim()}
+      title="Dato pendiente"
+      aria-hidden
+    />
+  );
+}
+
 export const cardClass = "rounded-2xl border border-stone-200 bg-white p-5 sm:p-6";
 
 export const primaryBtnClass =
@@ -15,10 +45,14 @@ export const primaryBtnClass =
 export const secondaryBtnClass =
   "inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-stone-300 bg-white px-4 text-sm font-medium text-stone-700 hover:border-stone-400 disabled:opacity-60";
 
-export function Field({ label, id, children, className = "" }) {
+export function Field({ label, id, children, className = "", incomplete = false }) {
   return (
     <div className={className}>
-      <label htmlFor={id} className="mb-1 block text-sm font-medium text-stone-800">
+      <label
+        htmlFor={id}
+        className="mb-1 flex items-center gap-1.5 text-sm font-medium text-stone-800"
+      >
+        <IncompleteDot show={incomplete} />
         {label}
       </label>
       {children}

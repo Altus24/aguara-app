@@ -10,8 +10,10 @@ import {
   Field,
   cardClass,
   fieldClass,
+  isBlankValue,
   primaryBtnClass,
   secondaryBtnClass,
+  withIncompleteFieldClass,
 } from "@/components/tutor/ui";
 import { useTutorAuth } from "@/context/TutorAuthContext";
 import { confirmAccion, confirmGuardar } from "@/lib/confirmAction";
@@ -645,11 +647,18 @@ export default function PerfilSection({ tutor, onSolicitudesChange, compactHeade
             ) : null}
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Nombre y apellido" id="tu-nombre">
+            <Field
+              label="Nombre y apellido"
+              id="tu-nombre"
+              incomplete={isBlankValue(form.nombre_completo)}
+            >
               <input
                 id="tu-nombre"
                 required
-                className={fieldClass}
+                className={withIncompleteFieldClass(
+                  fieldClass,
+                  isBlankValue(form.nombre_completo),
+                )}
                 value={form.nombre_completo}
                 onChange={(e) => setForm((f) => ({ ...f, nombre_completo: e.target.value }))}
               />
@@ -662,11 +671,11 @@ export default function PerfilSection({ tutor, onSolicitudesChange, compactHeade
                 value={tutor.email}
               />
             </Field>
-            <Field label="Teléfono" id="tu-tel">
+            <Field label="Teléfono" id="tu-tel" incomplete={isBlankValue(form.telefono)}>
               <input
                 id="tu-tel"
                 required
-                className={fieldClass}
+                className={withIncompleteFieldClass(fieldClass, isBlankValue(form.telefono))}
                 value={form.telefono}
                 onChange={(e) => setForm((f) => ({ ...f, telefono: e.target.value }))}
               />
@@ -694,10 +703,17 @@ export default function PerfilSection({ tutor, onSolicitudesChange, compactHeade
           <div className="space-y-3 border-t border-stone-100 pt-4">
             <h3 className="text-sm font-semibold text-aguara-ink">Dirección</h3>
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Calle" id="tu-calle">
+              <Field
+                label="Calle"
+                id="tu-calle"
+                incomplete={!componerDireccion(form) && isBlankValue(form.calle)}
+              >
                 <input
                   id="tu-calle"
-                  className={fieldClass}
+                  className={withIncompleteFieldClass(
+                    fieldClass,
+                    !componerDireccion(form) && isBlankValue(form.calle),
+                  )}
                   value={form.calle}
                   onChange={(e) => setForm((f) => ({ ...f, calle: e.target.value }))}
                   placeholder="Ej. Av. San Martín"
@@ -733,19 +749,33 @@ export default function PerfilSection({ tutor, onSolicitudesChange, compactHeade
                   placeholder={form.tipo_vivienda === "edificio" ? "Ej. 3° B" : "Opcional"}
                 />
               </Field>
-              <Field label="Localidad" id="tu-localidad">
+              <Field
+                label="Localidad"
+                id="tu-localidad"
+                incomplete={!componerDireccion(form) && isBlankValue(form.localidad)}
+              >
                 <input
                   id="tu-localidad"
-                  className={fieldClass}
+                  className={withIncompleteFieldClass(
+                    fieldClass,
+                    !componerDireccion(form) && isBlankValue(form.localidad),
+                  )}
                   value={form.localidad}
                   onChange={(e) => setForm((f) => ({ ...f, localidad: e.target.value }))}
                   placeholder="Ej. Godoy Cruz"
                 />
               </Field>
-              <Field label="Provincia" id="tu-provincia">
+              <Field
+                label="Provincia"
+                id="tu-provincia"
+                incomplete={!componerDireccion(form) && isBlankValue(form.provincia)}
+              >
                 <input
                   id="tu-provincia"
-                  className={fieldClass}
+                  className={withIncompleteFieldClass(
+                    fieldClass,
+                    !componerDireccion(form) && isBlankValue(form.provincia),
+                  )}
                   value={form.provincia}
                   onChange={(e) => setForm((f) => ({ ...f, provincia: e.target.value }))}
                   placeholder="Ej. Mendoza"

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
-import ClinicaPanelV3 from "@/components/clinica/v3/ClinicaPanelV3";
+import ClinicaPanel from "@/components/clinica/ClinicaPanel";
 import { NOINDEX_ROBOTS } from "@/lib/seo";
 
 export const metadata: Metadata = {
@@ -18,7 +18,7 @@ export default function ClinicaPage() {
         </div>
       }
     >
-      <ClinicaPanelV3 />
+      <ClinicaPanel />
     </Suspense>
   );
 }

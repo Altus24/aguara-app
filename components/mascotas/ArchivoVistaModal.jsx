@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 
-import { IconX } from "@/components/clinica/v3/icons";
+import { IconX } from "@/components/panel/icons";
 
 function esPdf(url, nombre) {
   const s = `${url || ""} ${nombre || ""}`;

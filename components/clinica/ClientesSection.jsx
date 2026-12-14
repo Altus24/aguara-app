@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import CitaForm from "@/components/clinica/CitaForm";
 import { ConsultaForm } from "@/components/clinica/HistoriasSection";
@@ -14,6 +14,7 @@ import {
   IconCheck,
   IconClock,
   IconEdit,
+  IconEye,
   IconFilePlus,
   IconMail,
   IconMapPin,
@@ -21,9 +22,20 @@ import {
   IconPaw,
   IconPhone,
   IconPlus,
+  IconUser,
   IconX,
-} from "@/components/clinica/v3/icons";
-import { V3Modal } from "@/components/clinica/v3/ui";
+} from "@/components/panel/icons";
+import {
+  PanelBadge,
+  PanelCard,
+  PanelEmpty,
+  PanelModal,
+  PanelPageHeader,
+  PanelSearch,
+  panelField,
+  panelPrimaryBtn,
+  panelSecondaryBtn,
+} from "@/components/panel/ui";
 import {
   cardClass,
   Field,
@@ -39,6 +51,13 @@ import MascotaRegistroFields, {
   validateMascotaRegistroForm,
 } from "@/components/mascotas/MascotaRegistroFields";
 import { formatIdentificadorPublico } from "@/lib/chapitas/chapitaId";
+import ClinicReadOnlyBanner from "@/components/clinica/ClinicReadOnlyBanner";
+import { usePanelNestedView } from "@/components/shared/PanelNavContext";
+import {
+  conteoPacientesPorCliente,
+  listarClientesPaginado,
+} from "@/lib/chapitas/clinicaOps";
+
 import {
   asociarMascotaExistenteACliente,
   buscarMascotaPorIdentificador,
@@ -60,134 +79,416 @@ import {
 } from "@/lib/chapitas/clinicaOps";
 import { listarServiciosActivos } from "@/lib/chapitas/clinicas";
 import {
-  MASCOTA_MAX_PHOTO_BYTES,
   MASCOTA_PHOTO_TYPES,
+  prepareMascotaPhotoFile,
 } from "@/lib/chapitas/mascotasTutor";
 import { verificarTutorAntesDeCrear } from "@/lib/chapitas/verificarTutorAlta";
 import { confirmGuardar } from "@/lib/confirmAction";
 
-export default function ClientesSection({ clinicaId, clinicaNombre, compactHeader = false }) {
-  const [q, setQ] = useState("");
-  const [items, setItems] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [selectedId, setSelectedId] = useState(null);
-  const [showForm, setShowForm] = useState(false);
 
-  async function reload(search = q) {
-    setLoading(true);
-    setError("");
+const actionIconBtn =
+  "inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition hover:bg-[#fff4eb] hover:text-[#f37021] disabled:pointer-events-none disabled:opacity-40";
+
+const PAGE_SIZES = [6, 10, 20];
+const DEFAULT_PAGE_SIZE = 6;
+const SEARCH_DEBOUNCE_MS = 320;
+
+function mergeClienteEnLista(prev, cliente) {
+  if (!cliente?.id) return prev;
+  const sinDup = (prev || []).filter((c) => String(c.id) !== String(cliente.id));
+  return [cliente, ...sinDup];
+}
+
+export default function ClientesSection({
+  clinicaId,
+  clinicaNombre,
+  onVerMascotasCliente,
+  readOnly = false,
+  isActive = true,
+}) {
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState("");
+  const [clientes, setClientes] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [conteoMascotas, setConteoMascotas] = useState(() => new Map());
+  const [busqueda, setBusqueda] = useState("");
+  const [busquedaDebounced, setBusquedaDebounced] = useState("");
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const [modalNuevo, setModalNuevo] = useState(false);
+  const [clienteEditId, setClienteEditId] = useState(null);
+  const [clienteFocusId, setClienteFocusId] = useState(null);
+  const skipActiveReload = useRef(true);
+  const requestSeq = useRef(0);
+
+  const clienteEditNombre = useMemo(() => {
+    if (!clienteEditId) return "";
+    return (
+      clientes.find((c) => String(c.id) === String(clienteEditId))?.nombre_completo || "cliente"
+    );
+  }, [clienteEditId, clientes]);
+
+  useEffect(() => {
+    const t = setTimeout(() => setBusquedaDebounced(busqueda.trim()), SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(t);
+  }, [busqueda]);
+
+  async function refreshConteos() {
     try {
-      setItems(await listarClientes(clinicaId, search));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "No se pudieron cargar clientes.");
-    } finally {
-      setLoading(false);
+      setConteoMascotas(await conteoPacientesPorCliente(clinicaId));
+    } catch {
+      /* el listado sigue usable sin conteos */
     }
   }
 
-  useEffect(() => {
-    reload();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clinicaId]);
+  async function fetchPage({ offset = 0, append = false, silent = false } = {}) {
+    const seq = ++requestSeq.current;
+    if (append) setLoadingMore(true);
+    else if (!silent) setLoading(true);
+    setError("");
+    try {
+      const [result] = await Promise.all([
+        listarClientesPaginado(clinicaId, {
+          q: busquedaDebounced,
+          limit: pageSize,
+          offset,
+        }),
+        offset === 0 && !append ? refreshConteos() : Promise.resolve(),
+      ]);
+      if (seq !== requestSeq.current) return;
+      setTotal(result.total || 0);
+      setClientes((prev) => {
+        if (!append) return result.rows ?? [];
+        const seen = new Set(prev.map((c) => c.id));
+        const merged = [...prev];
+        for (const row of result.rows || []) {
+          if (seen.has(row.id)) continue;
+          seen.add(row.id);
+          merged.push(row);
+        }
+        return merged;
+      });
+    } catch (err) {
+      if (seq !== requestSeq.current) return;
+      setError(err instanceof Error ? err.message : "No se pudieron cargar los clientes.");
+      if (!append) {
+        setClientes([]);
+        setTotal(0);
+      }
+    } finally {
+      if (seq === requestSeq.current) {
+        setLoading(false);
+        setLoadingMore(false);
+      }
+    }
+  }
 
-  if (selectedId) {
+  async function reload({ silent = false } = {}) {
+    await fetchPage({ offset: 0, append: false, silent });
+  }
+
+  useEffect(() => {
+    void fetchPage({ offset: 0, append: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clinicaId, busquedaDebounced, pageSize]);
+
+  // Keep-alive: al volver a Tutores, refrescar por si se creó un cliente desde otra pestaña.
+  useEffect(() => {
+    if (skipActiveReload.current) {
+      skipActiveReload.current = false;
+      return;
+    }
+    if (isActive) void reload({ silent: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isActive]);
+
+  const mostrando = clientes.length;
+  const hayMas = mostrando < total;
+
+  function verCliente(id) {
+    setClienteFocusId(id);
+  }
+
+  function editarCliente(id) {
+    if (readOnly) return;
+    setClienteEditId(id);
+  }
+
+  function verMascotas(cliente) {
+    if (!cliente?.id) return;
+    if (typeof onVerMascotasCliente === "function") {
+      onVerMascotasCliente({
+        clienteId: cliente.id,
+        nombre: cliente.nombre_completo || "Cliente",
+      });
+    }
+  }
+
+  usePanelNestedView(
+    isActive && Boolean(clienteFocusId),
+    () => {
+      if (!clienteFocusId) return false;
+      setClienteFocusId(null);
+      void reload({ silent: true });
+      return true;
+    },
+    { chromeBack: false },
+  );
+
+  if (clienteFocusId) {
     return (
       <FichaCliente
         clinicaId={clinicaId}
         clinicaNombre={clinicaNombre}
-        clienteId={selectedId}
-        onBack={() => setSelectedId(null)}
+        clienteId={clienteFocusId}
+        initialEditing={false}
+        onBack={() => {
+          setClienteFocusId(null);
+          void reload({ silent: true });
+        }}
       />
     );
   }
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        {compactHeader ? null : (
-          <div>
-            <h2 className="text-lg font-semibold text-aguara-ink">Clientes (dueños)</h2>
-            <p className="text-sm text-stone-500">Contacto, mascotas y pagos</p>
+    <div className="space-y-6">
+      <ClinicReadOnlyBanner show={readOnly} />
+      <PanelPageHeader
+        title="Gestión de Clientes"
+        subtitle="Dueños, contacto y mascotas asociadas."
+        action={
+          readOnly ? null : (
+            <button type="button" className={panelPrimaryBtn} onClick={() => setModalNuevo(true)}>
+              <IconPlus />
+              Nuevo Cliente
+            </button>
+          )
+        }
+      />
+
+      <PanelCard>
+        <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="w-full max-w-md">
+            <PanelSearch
+              value={busqueda}
+              onChange={setBusqueda}
+              placeholder="Buscar por nombre, email, teléfono o DNI…"
+            />
           </div>
+          <div className="flex items-center gap-2">
+            <label htmlFor="v3-page-size-clientes" className="shrink-0 text-sm text-slate-500">
+              Por página
+            </label>
+            <select
+              id="v3-page-size-clientes"
+              className={`${panelField} w-[4.5rem]`}
+              value={pageSize}
+              onChange={(e) => setPageSize(Number(e.target.value) || DEFAULT_PAGE_SIZE)}
+            >
+              {PAGE_SIZES.map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {loading ? (
+          <p className="text-sm text-slate-500">Cargando clientes…</p>
+        ) : error ? (
+          <p className="text-sm text-red-600" role="alert">
+            {error}
+          </p>
+        ) : clientes.length === 0 ? (
+          <PanelEmpty
+            message={
+              total === 0 && !busquedaDebounced
+                ? "Aún no hay clientes registrados en esta clínica."
+                : "No hay resultados con la búsqueda actual."
+            }
+          />
+        ) : (
+          <>
+            <div className="overflow-x-auto -mx-5 sm:-mx-6">
+              <table className="min-w-full text-left text-sm">
+                <thead>
+                  <tr className="border-b border-slate-100 text-xs font-medium uppercase tracking-wide text-slate-500">
+                    <th className="px-5 py-3 sm:px-6">Cliente</th>
+                    <th className="px-3 py-3">Contacto</th>
+                    <th className="px-3 py-3">Email</th>
+                    <th className="px-3 py-3">Mascotas</th>
+                    <th className="px-3 py-3">Estado</th>
+                    <th className="px-5 py-3 sm:px-6 text-right">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {clientes.map((c) => {
+                    const nMascotas = conteoMascotas.get(c.id) || 0;
+                    return (
+                      <tr key={c.id} className="hover:bg-slate-50/80">
+                        <td className="px-5 py-3 sm:px-6">
+                          <div className="min-w-0">
+                            <p className="truncate font-medium text-slate-900">
+                              {c.nombre_completo || "—"}
+                            </p>
+                            {c.dni ? (
+                              <p className="text-xs text-slate-500">DNI {c.dni}</p>
+                            ) : null}
+                          </div>
+                        </td>
+                        <td className="px-3 py-3 text-slate-700">{c.telefono || "—"}</td>
+                        <td className="px-3 py-3 text-slate-600">{c.email || "—"}</td>
+                        <td className="px-3 py-3">
+                          {nMascotas > 0 ? (
+                            <button
+                              type="button"
+                              className="font-semibold tabular-nums text-[#f37021] hover:underline"
+                              title={`Ver mascotas de ${c.nombre_completo || "cliente"}`}
+                              onClick={() => verMascotas(c)}
+                            >
+                              {nMascotas}
+                            </button>
+                          ) : (
+                            <span className="tabular-nums text-slate-400">0</span>
+                          )}
+                        </td>
+                        <td className="px-3 py-3">
+                          {c.tutor_id ? (
+                            <PanelBadge tone="green">Vinculado</PanelBadge>
+                          ) : (
+                            <PanelBadge tone="gray">Local</PanelBadge>
+                          )}
+                        </td>
+                        <td className="px-5 py-3 sm:px-6">
+                          <div className="flex items-center justify-end gap-1">
+                            <button
+                              type="button"
+                              className={actionIconBtn}
+                              title="Ver ficha"
+                              aria-label={`Ver ${c.nombre_completo || "cliente"}`}
+                              onClick={() => verCliente(c.id)}
+                            >
+                              <IconEye />
+                            </button>
+                            <button
+                              type="button"
+                              className={actionIconBtn}
+                              title="Editar ficha"
+                              aria-label={`Editar ${c.nombre_completo || "cliente"}`}
+                              disabled={readOnly}
+                              onClick={() => editarCliente(c.id)}
+                            >
+                              <IconEdit />
+                            </button>
+                            <button
+                              type="button"
+                              className={actionIconBtn}
+                              title="Ver mascotas"
+                              aria-label={`Ver mascotas de ${c.nombre_completo || "cliente"}`}
+                              disabled={nMascotas === 0}
+                              onClick={() => verMascotas(c)}
+                            >
+                              <IconPaw className="h-4 w-4" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="mt-4 flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-sm text-slate-500">
+                Mostrando{" "}
+                <span className="font-medium tabular-nums text-slate-700">{mostrando}</span> de{" "}
+                <span className="font-medium tabular-nums text-slate-700">{total}</span> cliente
+                {total === 1 ? "" : "s"}
+              </p>
+              {hayMas ? (
+                <button
+                  type="button"
+                  className={panelSecondaryBtn}
+                  disabled={loadingMore}
+                  onClick={() => void fetchPage({ offset: clientes.length, append: true })}
+                >
+                  {loadingMore ? "Cargando…" : "Ver más clientes"}
+                </button>
+              ) : null}
+            </div>
+          </>
         )}
-        <button type="button" className={primaryBtnClass} onClick={() => setShowForm((v) => !v)}>
-          {showForm ? "Cerrar" : "Nuevo cliente"}
-        </button>
-      </div>
+      </PanelCard>
 
-      <div className="flex gap-2">
-        <input
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="Buscar por nombre, email o teléfono"
-          className={fieldClass}
-        />
-        <button type="button" className={secondaryBtnClass} onClick={() => reload(q)}>
-          Buscar
-        </button>
-      </div>
+      <p className="flex items-center gap-1.5 text-xs text-slate-500">
+        <IconUser className="h-3.5 w-3.5 text-[#f37021]" />
+        {loading
+          ? "Cargando…"
+          : `Mostrando ${mostrando} de ${total} cliente${total === 1 ? "" : "s"}`}
+      </p>
 
-      {showForm ? (
+      <PanelModal
+        open={modalNuevo}
+        size="xl"
+        title="Registrar nuevo cliente"
+        onClose={() => setModalNuevo(false)}
+        footer={
+          <button type="button" className={panelSecondaryBtn} onClick={() => setModalNuevo(false)}>
+            Cerrar
+          </button>
+        }
+      >
         <NuevoClienteForm
           clinicaId={clinicaId}
           clinicaNombre={clinicaNombre}
           onCreated={async (cliente, { close = true } = {}) => {
             if (cliente?.id) {
-              setItems((prev) => {
-                const sinDup = (prev || []).filter((c) => String(c.id) !== String(cliente.id));
-                return [...sinDup, cliente].sort((a, b) =>
-                  String(a.nombre_completo || "").localeCompare(
-                    String(b.nombre_completo || ""),
-                    "es",
-                  ),
-                );
-              });
+              setClientes((prev) => mergeClienteEnLista(prev, cliente));
+              setTotal((t) => t + 1);
             }
-            if (close) setShowForm(false);
-            await reload();
+            if (close) setModalNuevo(false);
+            await reload({ silent: true });
           }}
         />
-      ) : null}
+      </PanelModal>
 
-      {error ? (
-        <p className="text-sm text-red-700" role="alert">
-          {error}
-        </p>
-      ) : null}
-
-      <div className={cardClass}>
-        {loading ? (
-          <p className="text-sm text-stone-500">Cargando…</p>
-        ) : items.length === 0 ? (
-          <p className="text-sm text-stone-500">Todavía no hay clientes.</p>
-        ) : (
-          <ul className="divide-y divide-stone-100">
-            {items.map((c) => (
-              <li key={c.id}>
-                <button
-                  type="button"
-                  onClick={() => setSelectedId(c.id)}
-                  className="flex w-full items-center justify-between gap-3 py-3 text-left hover:bg-stone-50"
-                >
-                  <div>
-                    <p className="font-medium text-aguara-ink">{c.nombre_completo}</p>
-                    <p className="text-sm text-stone-500">
-                      {c.telefono || "Sin teléfono"}
-                      {c.email ? ` · ${c.email}` : ""}
-                    </p>
-                  </div>
-                  <span className="text-sm text-aguara-orange">Ver</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+      <PanelModal
+        open={Boolean(clienteEditId)}
+        size="xl"
+        title={`Editar cliente${clienteEditNombre ? `: ${clienteEditNombre}` : ""}`}
+        onClose={() => setClienteEditId(null)}
+        footer={
+          <button
+            type="button"
+            className={panelSecondaryBtn}
+            onClick={() => setClienteEditId(null)}
+          >
+            Cerrar
+          </button>
+        }
+      >
+        {clienteEditId ? (
+          <EditarClienteForm
+            key={clienteEditId}
+            clinicaId={clinicaId}
+            clinicaNombre={clinicaNombre}
+            clienteId={clienteEditId}
+            onCancel={() => setClienteEditId(null)}
+            onSaved={async (updated) => {
+              if (updated?.id) {
+                setClientes((prev) => mergeClienteEnLista(prev, updated));
+              }
+              setClienteEditId(null);
+              await reload({ silent: true });
+            }}
+          />
+        ) : null}
+      </PanelModal>
     </div>
   );
 }
-
 export function NuevoClienteForm({ clinicaId, clinicaNombre, onCreated }) {
   const [form, setForm] = useState({
     nombre_completo: "",
@@ -219,7 +520,7 @@ export function NuevoClienteForm({ clinicaId, clinicaNombre, onCreated }) {
     };
   }, []);
 
-  function handlePhoto(event) {
+  async function handlePhoto(event) {
     const file = event.target.files?.[0] ?? null;
     if (!file) {
       if (previewRef.current) URL.revokeObjectURL(previewRef.current);
@@ -233,17 +534,18 @@ export function NuevoClienteForm({ clinicaId, clinicaNombre, onCreated }) {
       event.target.value = "";
       return;
     }
-    if (file.size > MASCOTA_MAX_PHOTO_BYTES) {
-      setError("La foto no puede superar 4 MB.");
-      event.target.value = "";
-      return;
-    }
     setError("");
-    if (previewRef.current) URL.revokeObjectURL(previewRef.current);
-    const url = URL.createObjectURL(file);
-    previewRef.current = url;
-    setFoto(file);
-    setPreview(url);
+    try {
+      const prepared = await prepareMascotaPhotoFile(file);
+      if (previewRef.current) URL.revokeObjectURL(previewRef.current);
+      const url = URL.createObjectURL(prepared);
+      previewRef.current = url;
+      setFoto(prepared);
+      setPreview(url);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo procesar la foto.");
+      event.target.value = "";
+    }
   }
 
   useEffect(() => {
@@ -615,7 +917,7 @@ function NuevaMascotaEnClienteForm({
     };
   }, []);
 
-  function handlePhoto(event) {
+  async function handlePhoto(event) {
     const file = event.target.files?.[0] ?? null;
     if (!file) {
       if (previewRef.current) URL.revokeObjectURL(previewRef.current);
@@ -629,17 +931,18 @@ function NuevaMascotaEnClienteForm({
       event.target.value = "";
       return;
     }
-    if (file.size > MASCOTA_MAX_PHOTO_BYTES) {
-      setError("La foto no puede superar 4 MB.");
-      event.target.value = "";
-      return;
-    }
     setError("");
-    if (previewRef.current) URL.revokeObjectURL(previewRef.current);
-    const url = URL.createObjectURL(file);
-    previewRef.current = url;
-    setFoto(file);
-    setPreview(url);
+    try {
+      const prepared = await prepareMascotaPhotoFile(file);
+      if (previewRef.current) URL.revokeObjectURL(previewRef.current);
+      const url = URL.createObjectURL(prepared);
+      previewRef.current = url;
+      setFoto(prepared);
+      setPreview(url);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo procesar la foto.");
+      event.target.value = "";
+    }
   }
 
   async function handleBuscarExistente(event) {
@@ -1911,7 +2214,7 @@ export function FichaCliente({
           </div>
         </div>
 
-        <V3Modal
+        <PanelModal
           open={showMascotaForm}
           title="Agregar mascota"
           size="lg"
@@ -1933,7 +2236,7 @@ export function FichaCliente({
               await load();
             }}
           />
-        </V3Modal>
+        </PanelModal>
 
         <div className="border-t border-slate-100 p-3.5 sm:p-4">
           <h3 className="text-sm font-semibold text-slate-900">Pagos (vista rápida)</h3>

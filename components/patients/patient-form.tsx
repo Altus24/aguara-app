@@ -196,7 +196,11 @@ export function PatientForm({ owners }: { owners: OwnerOption[] }) {
             />
           </Field>
           <div className="sm:col-span-2">
-            <Field label="Foto" hint="JPG, PNG o WebP. Hasta 4 MB." error={photoError ?? undefined}>
+            <Field
+              label="Foto"
+              hint="JPG, PNG o WebP. Hasta 4 MB (comprimimos automáticamente si hace falta)."
+              error={photoError ?? undefined}
+            >
               <input
                 type="file"
                 accept="image/jpeg,image/png,image/webp"

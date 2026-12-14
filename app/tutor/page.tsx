@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
-import TutorPanelV3 from "@/components/tutor/v3/TutorPanelV3";
+import TutorPanel from "@/components/tutor/TutorPanel";
 import { NOINDEX_ROBOTS } from "@/lib/seo";
 
 export const metadata: Metadata = {
@@ -18,7 +18,7 @@ export default function TutorPage() {
         </div>
       }
     >
-      <TutorPanelV3 />
+      <TutorPanel />
     </Suspense>
   );
 }

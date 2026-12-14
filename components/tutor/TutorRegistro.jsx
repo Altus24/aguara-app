@@ -8,15 +8,24 @@ import MascotaRegistroFields, {
   EMPTY_PET_FORM,
   validateMascotaRegistroForm,
 } from "@/components/mascotas/MascotaRegistroFields";
+import {
+  IncompleteDot,
+  isBlankValue,
+  withIncompleteFieldClass,
+} from "@/components/clinica/ui";
+import PasswordInput from "@/components/shared/PasswordInput";
 import { useTutorAuth } from "@/context/TutorAuthContext";
 import { listarClinicas } from "@/lib/chapitas/tutorPortal";
 import { confirmGuardar } from "@/lib/confirmAction";
+import {
+  MASCOTA_PHOTO_TYPES,
+  prepareMascotaPhotoFile,
+} from "@/lib/chapitas/mascotasTutor";
 
 const fieldClass =
   "w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm placeholder:text-slate-400 outline-none transition focus:border-[#f37021] focus:ring-2 focus:ring-[#f37021]/20";
 
-const PHOTO_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
-const MAX_PHOTO_BYTES = 4 * 1024 * 1024;
+const PHOTO_TYPES = MASCOTA_PHOTO_TYPES;
 
 const emptyTutor = {
   nombreCompleto: "",
@@ -59,7 +68,7 @@ export default function TutorRegistro({ embedded = false }) {
     return (event) => setTutorForm((prev) => ({ ...prev, [key]: event.target.value }));
   }
 
-  function handlePhoto(event) {
+  async function handlePhoto(event) {
     const file = event.target.files?.[0] ?? null;
     if (!file) {
       if (previewRef.current) URL.revokeObjectURL(previewRef.current);
@@ -73,17 +82,18 @@ export default function TutorRegistro({ embedded = false }) {
       event.target.value = "";
       return;
     }
-    if (file.size > MAX_PHOTO_BYTES) {
-      setError("La foto no puede superar 4 MB.");
-      event.target.value = "";
-      return;
-    }
     setError("");
-    if (previewRef.current) URL.revokeObjectURL(previewRef.current);
-    const url = URL.createObjectURL(file);
-    previewRef.current = url;
-    setFoto(file);
-    setPreview(url);
+    try {
+      const prepared = await prepareMascotaPhotoFile(file);
+      if (previewRef.current) URL.revokeObjectURL(previewRef.current);
+      const url = URL.createObjectURL(prepared);
+      previewRef.current = url;
+      setFoto(prepared);
+      setPreview(url);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo procesar la foto.");
+      event.target.value = "";
+    }
   }
 
   async function handleSubmit(event) {
@@ -150,7 +160,11 @@ export default function TutorRegistro({ embedded = false }) {
         <div className="space-y-4">
           <h2 className="text-lg font-semibold text-aguara-ink">Tus datos</h2>
           <div>
-            <label htmlFor="reg-tutor-nombre" className="mb-1 block text-sm font-medium text-stone-800">
+            <label
+              htmlFor="reg-tutor-nombre"
+              className="mb-1 flex items-center gap-1.5 text-sm font-medium text-stone-800"
+            >
+              <IncompleteDot show={isBlankValue(tutorForm.nombreCompleto)} />
               Nombre y apellido
             </label>
             <input
@@ -159,11 +173,18 @@ export default function TutorRegistro({ embedded = false }) {
               minLength={2}
               value={tutorForm.nombreCompleto}
               onChange={updateTutor("nombreCompleto")}
-              className={fieldClass}
+              className={withIncompleteFieldClass(
+                fieldClass,
+                isBlankValue(tutorForm.nombreCompleto),
+              )}
             />
           </div>
           <div>
-            <label htmlFor="reg-tutor-email" className="mb-1 block text-sm font-medium text-stone-800">
+            <label
+              htmlFor="reg-tutor-email"
+              className="mb-1 flex items-center gap-1.5 text-sm font-medium text-stone-800"
+            >
+              <IncompleteDot show={isBlankValue(tutorForm.email)} />
               Email
             </label>
             <input
@@ -173,24 +194,24 @@ export default function TutorRegistro({ embedded = false }) {
               autoComplete="email"
               value={tutorForm.email}
               onChange={updateTutor("email")}
-              className={fieldClass}
+              className={withIncompleteFieldClass(fieldClass, isBlankValue(tutorForm.email))}
             />
           </div>
           <div>
             <label
               htmlFor="reg-tutor-password"
-              className="mb-1 block text-sm font-medium text-stone-800"
+              className="mb-1 flex items-center gap-1.5 text-sm font-medium text-stone-800"
             >
+              <IncompleteDot show={isBlankValue(tutorForm.password)} />
               Contraseña
             </label>
-            <input
+            <PasswordInput
               id="reg-tutor-password"
-              type="password"
               required
               autoComplete="new-password"
               value={tutorForm.password}
               onChange={updateTutor("password")}
-              className={fieldClass}
+              className={withIncompleteFieldClass(fieldClass, isBlankValue(tutorForm.password))}
             />
             <p className="mt-1.5 text-xs text-stone-500">Temporal: repetí el email como contraseña.</p>
           </div>
@@ -198,8 +219,9 @@ export default function TutorRegistro({ embedded = false }) {
             <div>
               <label
                 htmlFor="reg-tutor-tel"
-                className="mb-1 block text-sm font-medium text-stone-800"
+                className="mb-1 flex items-center gap-1.5 text-sm font-medium text-stone-800"
               >
+                <IncompleteDot show={isBlankValue(tutorForm.telefono)} />
                 Teléfono
               </label>
               <input
@@ -208,7 +230,10 @@ export default function TutorRegistro({ embedded = false }) {
                 minLength={8}
                 value={tutorForm.telefono}
                 onChange={updateTutor("telefono")}
-                className={fieldClass}
+                className={withIncompleteFieldClass(
+                  fieldClass,
+                  isBlankValue(tutorForm.telefono),
+                )}
               />
             </div>
             <div>

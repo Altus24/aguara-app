@@ -3,9 +3,13 @@
 import { useEffect, useId, useRef, useState } from "react";
 
 import { secondaryBtnClass } from "@/components/clinica/ui";
+import {
+  IMAGE_COMPRESS_SIGNATURE,
+  IMAGE_UPLOAD_TYPES,
+  prepareImageFileForUpload,
+} from "@/lib/compressImage";
 
-const PHOTO_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
-const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
+const PHOTO_TYPES = IMAGE_UPLOAD_TYPES;
 const SCALE_MIN = 40;
 const SCALE_MAX = 200;
 const SCALE_STEP = 5;
@@ -151,17 +155,20 @@ export default function SignaturePad({ value, onChange, height = 160 }) {
     onChange?.("");
   }
 
-  function handleFileChange(event) {
+  async function handleFileChange(event) {
     setUploadError("");
-    const file = event.target.files?.[0];
-    if (!file) return;
-    if (!PHOTO_TYPES.has(file.type)) {
+    const raw = event.target.files?.[0];
+    if (!raw) return;
+    if (!PHOTO_TYPES.has(raw.type)) {
       setUploadError("La firma tiene que ser JPG, PNG o WebP.");
       event.target.value = "";
       return;
     }
-    if (file.size > MAX_PHOTO_BYTES) {
-      setUploadError("La imagen no puede superar 2 MB.");
+    let file = raw;
+    try {
+      file = await prepareImageFileForUpload(raw, IMAGE_COMPRESS_SIGNATURE);
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : "No se pudo procesar la imagen.");
       event.target.value = "";
       return;
     }

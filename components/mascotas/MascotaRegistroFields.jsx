@@ -3,6 +3,11 @@
 import { useEffect, useState } from "react";
 
 import {
+  IncompleteDot,
+  isBlankValue,
+  withIncompleteFieldClass,
+} from "@/components/clinica/ui";
+import {
   ESPECIE_AVE,
   ESPECIES_MASCOTA,
   composeEspecie,
@@ -194,7 +199,11 @@ export default function MascotaRegistroFields({
       ) : null}
 
       <div>
-        <label htmlFor={`${fotoInputId}-nombre`} className="mb-1 block text-sm font-medium text-gray-700">
+        <label
+          htmlFor={`${fotoInputId}-nombre`}
+          className="mb-1 flex items-center gap-1.5 text-sm font-medium text-gray-700"
+        >
+          <IncompleteDot show={isBlankValue(nombre)} />
           Nombre *
         </label>
         <input
@@ -203,7 +212,7 @@ export default function MascotaRegistroFields({
           required
           value={nombre}
           onChange={(e) => set(nombreKey, e.target.value)}
-          className={fieldClass}
+          className={withIncompleteFieldClass(fieldClass, isBlankValue(nombre))}
         />
       </div>
 
@@ -255,7 +264,7 @@ export default function MascotaRegistroFields({
           {mostrarAveDetalle ? (
             <input
               id={`${fotoInputId}-especie-detalle`}
-              className={`${fieldClass} mt-2`}
+              className={`${withIncompleteFieldClass(fieldClass, isBlankValue(especieDetalle))} mt-2`}
               value={especieDetalle}
               onChange={(e) => {
                 const detalle = e.target.value;
@@ -317,7 +326,11 @@ export default function MascotaRegistroFields({
           </select>
         </div>
         <div>
-          <label htmlFor={`${fotoInputId}-castrado`} className="mb-1 block text-sm font-medium text-gray-700">
+          <label
+            htmlFor={`${fotoInputId}-castrado`}
+            className="mb-1 flex items-center gap-1.5 text-sm font-medium text-gray-700"
+          >
+            <IncompleteDot show={isBlankValue(form.castrado)} />
             Castrado *
           </label>
           <select
@@ -325,7 +338,7 @@ export default function MascotaRegistroFields({
             value={form.castrado || ""}
             onChange={(e) => set("castrado", e.target.value)}
             required
-            className={fieldClass}
+            className={withIncompleteFieldClass(fieldClass, isBlankValue(form.castrado))}
           >
             <option value="">Elegí una opción</option>
             <option value="si">Sí</option>
@@ -337,7 +350,11 @@ export default function MascotaRegistroFields({
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div>
-          <label htmlFor={`${fotoInputId}-temperamento`} className="mb-1 block text-sm font-medium text-gray-700">
+          <label
+            htmlFor={`${fotoInputId}-temperamento`}
+            className="mb-1 flex items-center gap-1.5 text-sm font-medium text-gray-700"
+          >
+            <IncompleteDot show={isBlankValue(form.temperamento)} />
             Temperamento *
           </label>
           <select
@@ -345,7 +362,7 @@ export default function MascotaRegistroFields({
             value={form.temperamento || ""}
             onChange={(e) => set("temperamento", e.target.value)}
             required
-            className={fieldClass}
+            className={withIncompleteFieldClass(fieldClass, isBlankValue(form.temperamento))}
           >
             <option value="">Elegí una opción</option>
             {TEMPERAMENTOS_MASCOTA.map((t) => (

@@ -2,16 +2,16 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { IconPlus, IconTruck } from "@/components/clinica/v3/icons";
+import { IconPlus, IconTruck } from "@/components/panel/icons";
 import {
-  V3Badge,
-  V3KpiCard,
-  V3Modal,
-  V3PageHeader,
-  v3Field,
-  v3PrimaryBtn,
-  v3SecondaryBtn,
-} from "@/components/clinica/v3/ui";
+  PanelBadge,
+  PanelKpiCard,
+  PanelModal,
+  PanelPageHeader,
+  panelField,
+  panelPrimaryBtn,
+  panelSecondaryBtn,
+} from "@/components/panel/ui";
 import { confirmEliminar, confirmGuardar } from "@/lib/confirmAction";
 import {
   armarPedidosSugeridos,
@@ -50,7 +50,7 @@ function normalizeWebHref(url) {
   return `https://${raw}`;
 }
 
-export default function ProveedoresSectionV3({
+export default function ProveedoresSection({
   clinicaId,
   embedded = false,
   onChanged,
@@ -162,17 +162,17 @@ export default function ProveedoresSectionV3({
               Contactos de compra y pedidos sugeridos por stock o vencimiento
             </p>
           </div>
-          <button type="button" className={v3PrimaryBtn} onClick={openNuevo}>
+          <button type="button" className={panelPrimaryBtn} onClick={openNuevo}>
             <IconPlus />
             Nuevo proveedor
           </button>
         </div>
       ) : (
-        <V3PageHeader
+        <PanelPageHeader
           title="Proveedores"
           subtitle="Contactos de compra y pedidos sugeridos por stock o vencimiento"
           action={
-            <button type="button" className={v3PrimaryBtn} onClick={openNuevo}>
+            <button type="button" className={panelPrimaryBtn} onClick={openNuevo}>
               <IconPlus />
               Nuevo proveedor
             </button>
@@ -188,14 +188,14 @@ export default function ProveedoresSectionV3({
 
       {!embedded ? (
         <div className="grid gap-4 sm:grid-cols-2">
-          <V3KpiCard
+          <PanelKpiCard
             tone="blue"
             label="Proveedores"
             value={String(proveedores.length)}
             hint="Cargados en el catálogo"
             icon={<IconTruck className="h-5 w-5" />}
           />
-          <V3KpiCard
+          <PanelKpiCard
             tone="yellow"
             label="Pedidos sugeridos"
             value={String(pedidos.totalItems)}
@@ -214,7 +214,7 @@ export default function ProveedoresSectionV3({
             </p>
           </div>
           {pedidos.totalItems > 0 ? (
-            <V3Badge tone="yellow">{pedidos.totalItems} ítems</V3Badge>
+            <PanelBadge tone="yellow">{pedidos.totalItems} ítems</PanelBadge>
           ) : null}
         </div>
 
@@ -269,9 +269,9 @@ export default function ProveedoresSectionV3({
                           </p>
                           <div className="mt-2 flex flex-wrap gap-1.5">
                             {motivos.map((m) => (
-                              <V3Badge key={m} tone={motivoTone(m)}>
+                              <PanelBadge key={m} tone={motivoTone(m)}>
                                 {motivoLabel(m)}
-                              </V3Badge>
+                              </PanelBadge>
                             ))}
                           </div>
                         </div>
@@ -330,7 +330,7 @@ export default function ProveedoresSectionV3({
                   <div className="flex flex-wrap gap-2">
                     <button
                       type="button"
-                      className={v3SecondaryBtn}
+                      className={panelSecondaryBtn}
                       onClick={() => openEditar(p)}
                     >
                       Editar
@@ -350,7 +350,7 @@ export default function ProveedoresSectionV3({
         )}
       </section>
 
-      <V3Modal
+      <PanelModal
         open={modalOpen}
         title={editingId ? "Editar proveedor" : "Nuevo proveedor"}
         onClose={() => !saving && setModalOpen(false)}
@@ -358,7 +358,7 @@ export default function ProveedoresSectionV3({
           <>
             <button
               type="button"
-              className={v3SecondaryBtn}
+              className={panelSecondaryBtn}
               disabled={saving}
               onClick={() => setModalOpen(false)}
             >
@@ -367,7 +367,7 @@ export default function ProveedoresSectionV3({
             <button
               type="submit"
               form="v3-proveedor-form"
-              className={v3PrimaryBtn}
+              className={panelPrimaryBtn}
               disabled={saving}
             >
               {saving ? "Guardando…" : "Guardar"}
@@ -381,7 +381,7 @@ export default function ProveedoresSectionV3({
             <input
               required
               minLength={2}
-              className={v3Field}
+              className={panelField}
               value={form.nombre}
               onChange={(e) => setForm((f) => ({ ...f, nombre: e.target.value }))}
             />
@@ -389,7 +389,7 @@ export default function ProveedoresSectionV3({
           <label className="block space-y-1.5">
             <span className="text-xs font-medium text-slate-600">Dirección</span>
             <input
-              className={v3Field}
+              className={panelField}
               value={form.direccion}
               onChange={(e) => setForm((f) => ({ ...f, direccion: e.target.value }))}
             />
@@ -398,7 +398,7 @@ export default function ProveedoresSectionV3({
             <label className="block space-y-1.5">
               <span className="text-xs font-medium text-slate-600">Teléfono</span>
               <input
-                className={v3Field}
+                className={panelField}
                 value={form.telefono}
                 onChange={(e) => setForm((f) => ({ ...f, telefono: e.target.value }))}
               />
@@ -409,7 +409,7 @@ export default function ProveedoresSectionV3({
                 type="text"
                 inputMode="url"
                 placeholder="www.ejemplo.com"
-                className={v3Field}
+                className={panelField}
                 value={form.sitio_web}
                 onChange={(e) => setForm((f) => ({ ...f, sitio_web: e.target.value }))}
               />
@@ -421,7 +421,7 @@ export default function ProveedoresSectionV3({
             </p>
           ) : null}
         </form>
-      </V3Modal>
+      </PanelModal>
     </div>
   );
 }

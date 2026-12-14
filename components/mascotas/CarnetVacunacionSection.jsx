@@ -8,7 +8,7 @@ import {
   IconFile,
   IconPlus,
   IconTrash,
-} from "@/components/clinica/v3/icons";
+} from "@/components/panel/icons";
 import ArchivoVistaModal from "@/components/mascotas/ArchivoVistaModal";
 import { confirmEliminar, confirmGuardar } from "@/lib/confirmAction";
 import { formatDateTime } from "@/lib/dateFormat";

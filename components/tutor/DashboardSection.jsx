@@ -7,13 +7,13 @@ import {
   IconClock,
   IconFile,
   IconPaw,
-} from "@/components/clinica/v3/icons";
+} from "@/components/panel/icons";
 import {
-  V3Card,
-  V3Empty,
-  V3KpiCard,
-  V3PageHeader,
-} from "@/components/clinica/v3/ui";
+  PanelCard,
+  PanelEmpty,
+  PanelKpiCard,
+  PanelPageHeader,
+} from "@/components/panel/ui";
 import { formatDateTime } from "@/components/tutor/ui";
 import {
   enVentanaRecordatorio,
@@ -26,7 +26,7 @@ import {
   listarSolicitudesPerfilTutor,
 } from "@/lib/chapitas/tutorPortal";
 
-export default function DashboardSectionV3({ tutor, onNavigate }) {
+export default function DashboardSection({ tutor, onNavigate }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [mascotasCount, setMascotasCount] = useState(0);
@@ -98,14 +98,14 @@ export default function DashboardSectionV3({ tutor, onNavigate }) {
 
   return (
     <div className="space-y-6">
-      <V3PageHeader
+      <PanelPageHeader
         title={`Hola, ${tutor.nombre_completo?.split(" ")[0] || "tutor"}`}
         subtitle="Resumen de tus mascotas, turnos y recordatorios"
       />
 
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <button type="button" className="text-left" onClick={() => onNavigate?.("mascotas")}>
-          <V3KpiCard
+          <PanelKpiCard
             tone="blue"
             label="Mascotas"
             value={String(mascotasCount)}
@@ -114,7 +114,7 @@ export default function DashboardSectionV3({ tutor, onNavigate }) {
           />
         </button>
         <button type="button" className="text-left" onClick={() => onNavigate?.("agenda")}>
-          <V3KpiCard
+          <PanelKpiCard
             tone="green"
             label="Próximos turnos"
             value={String(citasProximas.length)}
@@ -123,7 +123,7 @@ export default function DashboardSectionV3({ tutor, onNavigate }) {
           />
         </button>
         <button type="button" className="text-left" onClick={() => onNavigate?.("recordatorios")}>
-          <V3KpiCard
+          <PanelKpiCard
             tone="yellow"
             label="Recordatorios"
             value={String(recordatoriosCount)}
@@ -132,7 +132,7 @@ export default function DashboardSectionV3({ tutor, onNavigate }) {
           />
         </button>
         <button type="button" className="text-left" onClick={() => onNavigate?.("perfil")}>
-          <V3KpiCard
+          <PanelKpiCard
             tone="purple"
             label="Solicitudes"
             value={String(solicitudesCount)}
@@ -142,7 +142,7 @@ export default function DashboardSectionV3({ tutor, onNavigate }) {
         </button>
       </div>
 
-      <V3Card
+      <PanelCard
         title="Próximos turnos"
         action={
           <button
@@ -174,9 +174,9 @@ export default function DashboardSectionV3({ tutor, onNavigate }) {
             ))}
           </ul>
         ) : (
-          <V3Empty message="Sin turnos próximos. Cuando reserves un turno, aparece acá." />
+          <PanelEmpty message="Sin turnos próximos. Cuando reserves un turno, aparece acá." />
         )}
-      </V3Card>
+      </PanelCard>
     </div>
   );
 }

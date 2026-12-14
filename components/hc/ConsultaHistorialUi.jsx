@@ -1,6 +1,6 @@
 "use client";
 
-import { IconDownload, IconEye } from "@/components/clinica/v3/icons";
+import { IconDownload, IconEye } from "@/components/panel/icons";
 import { formatHcMedicacionDisplay } from "@/lib/chapitas/hcMedicacion";
 import { parsePedidosEstudio } from "@/lib/chapitas/pedidoEstudio";
 import { formatDateTime, secondaryBtnClass } from "@/components/tutor/ui";
@@ -289,9 +289,25 @@ export function ConsultaHcLecturaModal({
 
         <section className="space-y-3">
           <h3 className="text-base font-semibold text-aguara-ink">Parámetros</h3>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             <HcLecturaParam label="Temperatura" value={tempLabel} />
             <HcLecturaParam label="Peso" value={pesoParam} />
+            <HcLecturaParam
+              label="TLLC"
+              value={
+                consulta.tllc != null && String(consulta.tllc).trim()
+                  ? consulta.tllc
+                  : null
+              }
+            />
+            <HcLecturaParam
+              label="FC"
+              value={consulta.fc != null ? `${consulta.fc} lpm` : null}
+            />
+            <HcLecturaParam
+              label="FR"
+              value={consulta.fr != null ? `${consulta.fr} rpm` : null}
+            />
           </div>
         </section>
 

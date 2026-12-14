@@ -3,15 +3,15 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { formatDate } from "@/components/clinica/ui";
-import { IconCard, IconPlus } from "@/components/clinica/v3/icons";
+import { IconCard, IconPlus } from "@/components/panel/icons";
 import {
-  V3KpiCard,
-  V3Modal,
-  V3PageHeader,
-  v3Field,
-  v3PrimaryBtn,
-  v3SecondaryBtn,
-} from "@/components/clinica/v3/ui";
+  PanelKpiCard,
+  PanelModal,
+  PanelPageHeader,
+  panelField,
+  panelPrimaryBtn,
+  panelSecondaryBtn,
+} from "@/components/panel/ui";
 import { confirmGuardar } from "@/lib/confirmAction";
 import {
   crearPago,
@@ -35,7 +35,7 @@ function etiquetaMetodo(m) {
   return map[m] || m || "—";
 }
 
-export default function PagosSectionV3({ clinicaId, readOnly = false }) {
+export default function PagosSection({ clinicaId, readOnly = false }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [pagos, setPagos] = useState([]);
@@ -111,12 +111,12 @@ export default function PagosSectionV3({ clinicaId, readOnly = false }) {
 
   return (
     <div className="space-y-6">
-      <V3PageHeader
+      <PanelPageHeader
         title="Gestión de Pagos"
         subtitle="Cobros, ingresos e historial financiero"
         action={
           readOnly ? null : (
-            <button type="button" className={v3PrimaryBtn} onClick={() => setModalOpen(true)}>
+            <button type="button" className={panelPrimaryBtn} onClick={() => setModalOpen(true)}>
               <IconPlus />
               Nuevo Pago
             </button>
@@ -131,21 +131,21 @@ export default function PagosSectionV3({ clinicaId, readOnly = false }) {
       ) : null}
 
       <div className="grid gap-4 sm:grid-cols-3">
-        <V3KpiCard
+        <PanelKpiCard
           tone="purple"
           label="Ingresos del mes"
           value={money(ingresosMes)}
           hint="Suma de pagos registrados"
           icon={<IconCard className="h-5 w-5" />}
         />
-        <V3KpiCard
+        <PanelKpiCard
           tone="blue"
           label="Pagos hoy"
           value={String(countHoy)}
           hint="Cantidad de cobros"
           icon={<IconCard className="h-5 w-5" />}
         />
-        <V3KpiCard
+        <PanelKpiCard
           tone="green"
           label="Total hoy"
           value={money(totalHoy)}
@@ -194,7 +194,7 @@ export default function PagosSectionV3({ clinicaId, readOnly = false }) {
         )}
       </section>
 
-      <V3Modal
+      <PanelModal
         open={modalOpen}
         title="Registrar nuevo pago"
         onClose={() => !saving && setModalOpen(false)}
@@ -202,7 +202,7 @@ export default function PagosSectionV3({ clinicaId, readOnly = false }) {
           <>
             <button
               type="button"
-              className={v3SecondaryBtn}
+              className={panelSecondaryBtn}
               disabled={saving}
               onClick={() => setModalOpen(false)}
             >
@@ -211,7 +211,7 @@ export default function PagosSectionV3({ clinicaId, readOnly = false }) {
             <button
               type="submit"
               form="v3-pago-form"
-              className={v3PrimaryBtn}
+              className={panelPrimaryBtn}
               disabled={saving}
             >
               {saving ? "Guardando…" : "Registrar pago"}
@@ -227,7 +227,7 @@ export default function PagosSectionV3({ clinicaId, readOnly = false }) {
             <span className="text-xs font-medium text-slate-600">Cliente</span>
             <select
               required
-              className={v3Field}
+              className={panelField}
               value={form.cliente_id}
               onChange={(e) => setForm((f) => ({ ...f, cliente_id: e.target.value }))}
             >
@@ -246,7 +246,7 @@ export default function PagosSectionV3({ clinicaId, readOnly = false }) {
               type="number"
               min="0"
               step="0.01"
-              className={v3Field}
+              className={panelField}
               value={form.monto}
               onChange={(e) => setForm((f) => ({ ...f, monto: e.target.value }))}
             />
@@ -254,7 +254,7 @@ export default function PagosSectionV3({ clinicaId, readOnly = false }) {
           <label className="block space-y-1.5">
             <span className="text-xs font-medium text-slate-600">Concepto</span>
             <input
-              className={v3Field}
+              className={panelField}
               value={form.concepto}
               onChange={(e) => setForm((f) => ({ ...f, concepto: e.target.value }))}
             />
@@ -262,7 +262,7 @@ export default function PagosSectionV3({ clinicaId, readOnly = false }) {
           <label className="block space-y-1.5">
             <span className="text-xs font-medium text-slate-600">Método de pago</span>
             <select
-              className={v3Field}
+              className={panelField}
               value={form.metodo}
               onChange={(e) => setForm((f) => ({ ...f, metodo: e.target.value }))}
             >
@@ -272,7 +272,7 @@ export default function PagosSectionV3({ clinicaId, readOnly = false }) {
             </select>
           </label>
         </form>
-      </V3Modal>
+      </PanelModal>
     </div>
   );
 }

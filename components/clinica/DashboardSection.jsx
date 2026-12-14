@@ -1,321 +1,355 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 
 import {
-  DashboardOcultosTab,
-  DashboardPanelChrome,
-} from "@/components/clinica/DashboardPanelChrome";
-import { cardClass, EstadoBadge, formatDate, formatTime, primaryBtnClass } from "@/components/clinica/ui";
+  PanelBadge,
+  PanelCard,
+  PanelEmpty,
+  PanelKpiCard,
+  PanelPageHeader,
+} from "@/components/panel/ui";
 import {
-  getDashboardPrefs,
-  hiddenPanels,
-  hidePanel,
-  movePanel,
-  setDashboardPrefs,
-  showPanel,
-  visiblePanels,
-} from "@/lib/chapitas/dashboardPrefs";
+  IconCalendar,
+  IconDollar,
+  IconPaw,
+  IconTrend,
+  IconUsers,
+} from "@/components/panel/icons";
+import { formatTime } from "@/components/clinica/ui";
 import {
-  alertasProximas,
   etiquetaEstado,
   ingresosHoy,
   listarCitasHoy,
-  listarCitasPendientes,
   listarEspera,
+  listarPacientes,
+  listarPagos,
   money,
 } from "@/lib/chapitas/clinicaOps";
-import { listarHorarios as listarHorariosClinica, listarProductos as listarStock } from "@/lib/chapitas/clinicas";
+import {
+  diasHastaVencimiento,
+  listarProductos,
+  productoProximoVencer,
+  productoStockBajo,
+  stockMinimoDe,
+} from "@/lib/chapitas/clinicas";
+
+function badgeTone(estado) {
+  if (estado === "finalizada") return "green";
+  if (estado === "en_atencion" || estado === "en_espera") return "yellow";
+  if (estado === "confirmada") return "blue";
+  if (estado === "pendiente" || estado === "lista_espera") return "gray";
+  if (estado === "cancelada" || estado === "no_asistio") return "red";
+  return "gray";
+}
+
+function inicioMesISO() {
+  const d = new Date();
+  return new Date(d.getFullYear(), d.getMonth(), 1).toISOString().slice(0, 10);
+}
 
 export default function DashboardSection({ clinicaId, onNavigate }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [pacientesCount, setPacientesCount] = useState(0);
   const [citas, setCitas] = useState([]);
   const [espera, setEspera] = useState([]);
-  const [pendientes, setPendientes] = useState([]);
-  const [ingresos, setIngresos] = useState(0);
-  const [alertas, setAlertas] = useState({
-    vacunas: [],
-    desparasitaciones: [],
-    recordatorios: [],
-  });
+  const [ingresosMes, setIngresosMes] = useState(0);
+  const [ingresosDia, setIngresosDia] = useState(0);
   const [stockBajo, setStockBajo] = useState([]);
-  const [slotsHoy, setSlotsHoy] = useState(0);
-  const [prefs, setPrefs] = useState(() => getDashboardPrefs(clinicaId));
+  const [proximosVencer, setProximosVencer] = useState([]);
 
   useEffect(() => {
-    setPrefs(getDashboardPrefs(clinicaId));
-  }, [clinicaId]);
-
-  function updatePrefs(next) {
-    const saved = setDashboardPrefs(clinicaId, next);
-    setPrefs(saved);
-  }
-
-  async function load() {
-    setLoading(true);
-    setError("");
-    try {
-      const [citasHoy, esperaRows, pend, ingreso, alerts, productos, horarios] = await Promise.all([
-        listarCitasHoy(clinicaId),
-        listarEspera(clinicaId),
-        listarCitasPendientes(clinicaId),
-        ingresosHoy(clinicaId),
-        alertasProximas(clinicaId),
-        listarStock(clinicaId),
-        listarHorariosClinica(clinicaId),
-      ]);
-      setCitas(citasHoy);
-      setEspera(esperaRows.filter((c) => c.estado === "en_espera" || c.estado === "lista_espera"));
-      setPendientes(pend);
-      setIngresos(ingreso);
-      setAlertas(alerts);
-      setStockBajo(productos.filter((p) => Number(p.stock) <= 3));
-      const dia = new Date().getDay();
-      setSlotsHoy(horarios.filter((h) => Number(h.dia_semana) === dia && h.activo !== false).length);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "No se pudo cargar el dashboard.");
-    } finally {
-      setLoading(false);
+    let cancelled = false;
+    async function load() {
+      setLoading(true);
+      setError("");
+      try {
+        const hoy = new Date().toISOString().slice(0, 10);
+        const [pacientes, citasHoy, esperaRows, pagosMes, ingresoDia, productos] =
+          await Promise.all([
+            listarPacientes(clinicaId),
+            listarCitasHoy(clinicaId),
+            listarEspera(clinicaId),
+            listarPagos(clinicaId, { desde: inicioMesISO(), hasta: hoy }),
+            ingresosHoy(clinicaId),
+            listarProductos(clinicaId),
+          ]);
+        if (cancelled) return;
+        setPacientesCount(pacientes.length);
+        setCitas(
+          [...citasHoy].sort((a, b) =>
+            String(a.inicio || a.hora || "").localeCompare(String(b.inicio || b.hora || "")),
+          ),
+        );
+        setEspera(
+          (esperaRows || []).filter(
+            (c) => c.estado === "en_espera" || c.estado === "lista_espera",
+          ),
+        );
+        setIngresosMes(pagosMes.reduce((acc, p) => acc + Number(p.monto || 0), 0));
+        setIngresosDia(ingresoDia);
+        setStockBajo(productos.filter((p) => productoStockBajo(p)).slice(0, 5));
+        setProximosVencer(
+          productos
+            .filter((p) => productoProximoVencer(p))
+            .sort(
+              (a, b) =>
+                (diasHastaVencimiento(a) ?? 9999) - (diasHastaVencimiento(b) ?? 9999),
+            )
+            .slice(0, 5),
+        );
+      } catch (err) {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : "No se pudo cargar el dashboard.");
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
     }
-  }
-
-  useEffect(() => {
     load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    return () => {
+      cancelled = true;
+    };
   }, [clinicaId]);
 
-  const activas = citas.filter((c) =>
-    ["confirmada", "en_espera", "en_atencion"].includes(c.estado),
-  );
-  const visibles = useMemo(() => visiblePanels(prefs), [prefs]);
-  const ocultos = useMemo(() => hiddenPanels(prefs), [prefs]);
-
-  if (loading) {
-    return <p className="text-sm text-stone-500">Cargando dashboard…</p>;
-  }
-
-  function wrap(id, node) {
-    const idx = visibles.indexOf(id);
-    if (idx < 0) return null;
+  if (loading) return <p className="text-sm text-slate-500">Cargando dashboard…</p>;
+  if (error) {
     return (
-      <DashboardPanelChrome
-        key={id}
-        id={id}
-        canUp={idx > 0}
-        canDown={idx < visibles.length - 1}
-        onMoveUp={() => updatePrefs(movePanel(prefs, id, "up"))}
-        onMoveDown={() => updatePrefs(movePanel(prefs, id, "down"))}
-        onHide={() => updatePrefs(hidePanel(prefs, id))}
-      >
-        {node}
-      </DashboardPanelChrome>
+      <p className="text-sm text-red-600" role="alert">
+        {error}
+      </p>
     );
   }
 
-  const panels = {
-    kpis: (
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat title="Turnos del día" value={String(citas.length)} hint={`${activas.length} activas`} />
-        <Stat title="Pendientes" value={String(pendientes.length)} hint="Por confirmar" />
-        <Stat title="En espera" value={String(espera.length)} hint="Sala / lista" />
-        <Stat title="Ingresos hoy" value={money(ingresos)} hint={`${slotsHoy} franjas hoy`} />
-      </div>
-    ),
-    acciones: (
-      <div className="flex flex-wrap gap-2">
-        <button type="button" className={primaryBtnClass} onClick={() => onNavigate("agenda")}>
-          Nuevo turno
-        </button>
-        <button type="button" className={primaryBtnClass} onClick={() => onNavigate("historias")}>
-          Nueva consulta
-        </button>
-        <button type="button" className={primaryBtnClass} onClick={() => onNavigate("pacientes")}>
-          Nuevo paciente
-        </button>
-        <button type="button" className={primaryBtnClass} onClick={() => onNavigate("clientes")}>
-          Registrar pago
-        </button>
-      </div>
-    ),
-    citas_hoy: (
-      <div className={cardClass}>
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="text-lg font-semibold text-aguara-ink">Turnos de hoy</h2>
-          <button
-            type="button"
-            className="text-sm font-medium text-aguara-orange"
-            onClick={() => onNavigate("agenda")}
-          >
-            Ver agenda
-          </button>
-        </div>
-        {citas.length === 0 ? (
-          <p className="mt-4 text-sm text-stone-500">No hay turnos para hoy.</p>
-        ) : (
-          <ul className="mt-4 divide-y divide-stone-100">
-            {citas.slice(0, 8).map((cita) => (
-              <li key={cita.id} className="flex items-center justify-between gap-3 py-3">
-                <div className="min-w-0">
-                  <p className="truncate font-medium text-aguara-ink">
-                    {cita.clinica_pacientes?.nombre || "Sin paciente"}
-                  </p>
-                  <p className="text-sm text-stone-500">
-                    {formatTime(cita.inicio)} · {cita.clinica_veterinarios?.nombre || "Sin vet"}
-                  </p>
-                </div>
-                <EstadoBadge estado={cita.estado} label={etiquetaEstado(cita.estado)} />
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    ),
-    en_espera: (
-      <div className={cardClass}>
-        <h2 className="text-lg font-semibold text-aguara-ink">Pacientes en espera</h2>
-        {espera.length === 0 ? (
-          <p className="mt-4 text-sm text-stone-500">Nadie en espera ahora.</p>
-        ) : (
-          <ul className="mt-4 divide-y divide-stone-100">
-            {espera.map((cita) => (
-              <li key={cita.id} className="flex items-center justify-between gap-3 py-3">
-                <div>
-                  <p className="font-medium text-aguara-ink">
-                    {cita.clinica_pacientes?.nombre || "Sin paciente"}
-                  </p>
-                  <p className="text-sm text-stone-500">
-                    {cita.clinica_clientes?.nombre_completo || "—"} · {etiquetaEstado(cita.estado)}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  className="text-sm text-aguara-orange underline"
-                  onClick={() => onNavigate("agenda")}
-                >
-                  Gestionar
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    ),
-    alertas: (
-      <div className={cardClass}>
-        <h2 className="text-lg font-semibold text-aguara-ink">Alertas</h2>
-        <p className="mt-1 text-sm text-stone-500">Vencimientos de los próximos 5 días</p>
-        <div className="mt-4 space-y-3">
-          {alertas.vacunas.length === 0 &&
-          alertas.desparasitaciones.length === 0 &&
-          (alertas.recordatorios?.length || 0) === 0 &&
-          stockBajo.length === 0 ? (
-            <p className="text-sm text-stone-500">Sin vencimientos en los próximos 5 días.</p>
-          ) : null}
-          {alertas.vacunas.map((v) => (
-            <p key={`vac-${v.id}`} className="text-sm text-stone-700">
-              Vacuna <strong>{v.nombre}</strong> · {v.clinica_pacientes?.nombre || "Paciente"}
-              {v.clinica_pacientes?.clinica_clientes?.nombre_completo
-                ? ` (${v.clinica_pacientes.clinica_clientes.nombre_completo})`
-                : ""}{" "}
-              · vence {formatDate(v.proxima_fecha)}
-            </p>
-          ))}
-          {alertas.desparasitaciones.map((d) => (
-            <p key={`desp-${d.id}`} className="text-sm text-stone-700">
-              Desparasitación <strong>{d.producto}</strong> ·{" "}
-              {d.clinica_pacientes?.nombre || "Paciente"}
-              {d.clinica_pacientes?.clinica_clientes?.nombre_completo
-                ? ` (${d.clinica_pacientes.clinica_clientes.nombre_completo})`
-                : ""}{" "}
-              · vence {formatDate(d.proxima_fecha)}
-            </p>
-          ))}
-          {(alertas.recordatorios || []).map((r) => (
-            <p key={`rec-${r.id}`} className="text-sm text-stone-700">
-              Recordatorio <strong>{r.titulo}</strong> · {r.clinica_pacientes?.nombre || "Paciente"}
-              {r.clinica_clientes?.nombre_completo ||
-              r.clinica_pacientes?.clinica_clientes?.nombre_completo
-                ? ` (${
-                    r.clinica_clientes?.nombre_completo ||
-                    r.clinica_pacientes?.clinica_clientes?.nombre_completo
-                  })`
-                : ""}{" "}
-              · vence {formatDate(r.fecha_proxima)}
-            </p>
-          ))}
-          {stockBajo.map((p) => (
-            <p key={p.id} className="text-sm text-amber-800">
-              Stock bajo: <strong>{p.nombre}</strong> ({p.stock} {p.unidad})
-            </p>
-          ))}
-        </div>
-      </div>
-    ),
-    ingresos: (
-      <div className={cardClass}>
-        <h2 className="text-lg font-semibold text-aguara-ink">Ingresos rápidos</h2>
-        <p className="mt-3 text-3xl font-semibold text-aguara-ink">{money(ingresos)}</p>
-        <p className="mt-1 text-sm text-stone-500">Total cobrado hoy</p>
-        <button
-          type="button"
-          className={`${primaryBtnClass} mt-5`}
-          onClick={() => onNavigate("clientes")}
-        >
-          Cargar cobro
-        </button>
-      </div>
-    ),
-  };
+  const completadas = citas.filter((c) => c.estado === "finalizada").length;
+  const enSala = espera.filter((c) => c.estado === "en_espera").length;
+  const enLista = espera.filter((c) => c.estado === "lista_espera").length;
 
   return (
     <div className="space-y-6">
-      {error ? (
-        <p className="text-sm text-red-700" role="alert">
-          {error}
-        </p>
-      ) : null}
-
-      {pendientes.length > 0 ? (
-        <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p className="text-sm font-semibold text-amber-950">
-                {pendientes.length} turno{pendientes.length === 1 ? "" : "s"} pendiente
-                {pendientes.length === 1 ? "" : "s"} de tutores
-              </p>
-              <p className="text-sm text-amber-900/80">Confirmalos desde la agenda.</p>
-            </div>
-            <button type="button" className={primaryBtnClass} onClick={() => onNavigate("agenda")}>
-              Revisar
+      <PanelPageHeader
+        title="Dashboard"
+        subtitle="Resumen general de la clínica veterinaria"
+        action={
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              title="Mascotas"
+              aria-label="Ir a mascotas"
+              onClick={() => onNavigate("mascotas")}
+              className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-[#f37021] shadow-sm transition hover:border-[#f37021]/40 hover:bg-[#fff4eb]"
+            >
+              <IconPaw className="h-5 w-5" />
+            </button>
+            <button
+              type="button"
+              title="Tutores"
+              aria-label="Ir a tutores"
+              onClick={() => onNavigate("clientes")}
+              className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-sm transition hover:border-slate-300 hover:bg-slate-50 hover:text-[#f37021]"
+            >
+              <IconUsers className="h-5 w-5" />
             </button>
           </div>
-        </div>
-      ) : null}
-
-      <DashboardOcultosTab
-        hiddenIds={ocultos}
-        onShow={(id) => updatePrefs(showPanel(prefs, id))}
-        onReset={() => updatePrefs({ order: prefs.order, hidden: [] })}
+        }
       />
 
-      <div className="space-y-6">
-        {visibles.map((id) => {
-          const node = panels[id];
-          if (!node) return null;
-          return wrap(id, node);
-        })}
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <PanelKpiCard
+          tone="blue"
+          label="Mascotas registradas"
+          value={String(pacientesCount)}
+          hint="Activas en la clínica"
+          icon={<IconPaw className="h-5 w-5" />}
+        />
+        <PanelKpiCard
+          tone="green"
+          label="Turnos hoy"
+          value={String(citas.length)}
+          hint={`${completadas} completadas`}
+          icon={<IconCalendar className="h-5 w-5" />}
+        />
+        <PanelKpiCard
+          tone="yellow"
+          label="Lista de espera"
+          value={String(espera.length)}
+          hint={`${enSala} en sala · ${enLista} en lista`}
+          icon={<IconPaw className="h-5 w-5" />}
+        />
+        <PanelKpiCard
+          tone="purple"
+          label="Ingresos del mes"
+          value={money(ingresosMes)}
+          hint={`Hoy: ${money(ingresosDia)}`}
+          icon={<IconDollar className="h-5 w-5" />}
+        />
       </div>
-    </div>
-  );
-}
 
-function Stat({ title, value, hint }) {
-  return (
-    <div className={cardClass}>
-      <p className="text-sm text-stone-500">{title}</p>
-      <p className="mt-2 text-2xl font-semibold text-aguara-ink">{value}</p>
-      <p className="mt-1 text-xs text-stone-400">{hint}</p>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <PanelCard
+          title="Turnos de hoy"
+          action={
+            <button
+              type="button"
+              className="text-sm font-medium text-[#f37021] hover:underline"
+              onClick={() => onNavigate("citas")}
+            >
+              Ver todas
+            </button>
+          }
+        >
+          {citas.length === 0 ? (
+            <PanelEmpty message="No hay turnos programados para hoy." />
+          ) : (
+            <ul className="divide-y divide-slate-100">
+              {citas.slice(0, 6).map((cita) => {
+                const mascota = cita.clinica_pacientes?.nombre || "Paciente";
+                const dueño = cita.clinica_clientes?.nombre_completo || "—";
+                const hora = formatTime(cita.hora || cita.inicio) || "—";
+                return (
+                  <li key={cita.id} className="flex items-center gap-3 py-3">
+                    <span className="grid h-10 w-10 place-items-center rounded-full bg-[#fff4eb] text-[#f37021]">
+                      <IconPaw className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold text-slate-900">{mascota}</p>
+                      <p className="truncate text-xs text-slate-500">{dueño}</p>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-sm font-medium tabular-nums text-slate-700">{hora}</p>
+                      <div className="mt-1 flex justify-end">
+                        <PanelBadge tone={badgeTone(cita.estado)}>
+                          {etiquetaEstado(cita.estado)}
+                        </PanelBadge>
+                      </div>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </PanelCard>
+
+        <PanelCard
+          title="Lista de espera"
+          action={
+            <button
+              type="button"
+              className="text-sm font-medium text-[#f37021] hover:underline"
+              onClick={() => onNavigate("citas")}
+            >
+              Gestionar turnos
+            </button>
+          }
+        >
+          {espera.length === 0 ? (
+            <PanelEmpty message="Nadie en espera ni en lista ahora." />
+          ) : (
+            <ul className="divide-y divide-slate-100">
+              {espera.slice(0, 8).map((cita) => {
+                const mascota = cita.clinica_pacientes?.nombre || "Sin paciente";
+                const dueño = cita.clinica_clientes?.nombre_completo || "—";
+                const hora = formatTime(cita.hora || cita.inicio);
+                return (
+                  <li key={cita.id} className="flex items-center gap-3 py-3">
+                    <span className="grid h-10 w-10 place-items-center rounded-full bg-amber-50 text-amber-700">
+                      <IconPaw className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold text-slate-900">{mascota}</p>
+                      <p className="truncate text-xs text-slate-500">
+                        {dueño}
+                        {hora ? ` · ${hora}` : ""}
+                      </p>
+                    </div>
+                    <PanelBadge tone={badgeTone(cita.estado)}>
+                      {etiquetaEstado(cita.estado)}
+                    </PanelBadge>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </PanelCard>
+      </div>
+
+      <PanelCard
+        title="Alertas de inventario"
+        action={
+          <button
+            type="button"
+            className="text-sm font-medium text-[#f37021] hover:underline"
+            onClick={() => onNavigate("inventario")}
+          >
+            Ver inventario
+          </button>
+        }
+      >
+        {stockBajo.length === 0 && proximosVencer.length === 0 ? (
+          <PanelEmpty message="Sin alertas de stock ni vencimientos." />
+        ) : (
+          <ul className="grid gap-3 sm:grid-cols-2">
+            {stockBajo.map((p) => {
+              const stock = Number(p.stock) || 0;
+              const min = stockMinimoDe(p);
+              const pct = Math.min(100, Math.round((stock / Math.max(min, 1)) * 100));
+              return (
+                <li
+                  key={`stock-${p.id}`}
+                  className="rounded-xl border border-red-100 bg-red-50/70 px-4 py-3"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="text-sm font-semibold text-slate-900">{p.nombre}</p>
+                    <PanelBadge tone="red">Bajo stock</PanelBadge>
+                  </div>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Stock actual: {stock} {p.unidad || "u"} · Mínimo: {min}
+                  </p>
+                  <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-red-100">
+                    <div
+                      className="h-full rounded-full bg-red-500"
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                </li>
+              );
+            })}
+            {proximosVencer.map((p) => {
+              const dias = diasHastaVencimiento(p);
+              const label =
+                dias == null
+                  ? "Vencimiento"
+                  : dias < 0
+                    ? `Vencido hace ${Math.abs(dias)} d`
+                    : dias === 0
+                      ? "Vence hoy"
+                      : `Vence en ${dias} d`;
+              return (
+                <li
+                  key={`venc-${p.id}`}
+                  className="rounded-xl border border-amber-100 bg-amber-50/70 px-4 py-3"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="text-sm font-semibold text-slate-900">{p.nombre}</p>
+                    <PanelBadge tone={dias != null && dias < 0 ? "red" : "yellow"}>
+                      {label}
+                    </PanelBadge>
+                  </div>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Stock: {Number(p.stock) || 0} {p.unidad || "u"}
+                  </p>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </PanelCard>
+
+      <p className="flex items-center gap-1.5 text-xs text-emerald-600">
+        <IconTrend className="h-3.5 w-3.5" />
+        Datos en vivo de tu clínica Aguará
+      </p>
     </div>
   );
 }

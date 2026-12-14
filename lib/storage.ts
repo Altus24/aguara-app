@@ -1,13 +1,22 @@
+import {
+  IMAGE_COMPRESS_PHOTO,
+  prepareImageFileForUpload,
+} from "@/lib/compressImage";
 import { createClient } from "@/lib/supabase";
 
 export async function uploadPatientPhoto(file: File) {
+  const prepared = await prepareImageFileForUpload(file, IMAGE_COMPRESS_PHOTO);
   const supabase = createClient();
   const extension =
-    file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
+    prepared.type === "image/png"
+      ? "png"
+      : prepared.type === "image/webp"
+        ? "webp"
+        : "jpg";
   const path = `${crypto.randomUUID()}.${extension}`;
 
-  const { error } = await supabase.storage.from("patient-photos").upload(path, file, {
-    contentType: file.type,
+  const { error } = await supabase.storage.from("patient-photos").upload(path, prepared, {
+    contentType: prepared.type,
     upsert: false,
   });
 

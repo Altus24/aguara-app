@@ -7,7 +7,7 @@ import {
   IconFilter,
   IconList,
   IconSearch,
-} from "@/components/clinica/v3/icons";
+} from "@/components/panel/icons";
 import {
   ConsultaHcLecturaModal,
   IconDescargar,

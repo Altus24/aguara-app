@@ -359,7 +359,8 @@ export default function QrEstiloSection({ onSaved }) {
                       <p className="text-sm text-gray-600">
                         {(e.tamano_ancho_cm ?? e.tamano_cm)}×
                         {(e.tamano_alto_cm ?? e.tamano_cm)} cm · nombre {e.nombre_posicion} · logo{' '}
-                        {e.logo_porcentaje}% · ECC {e.complejidad}
+                        {e.mostrar_logo === false ? 'off' : `${e.logo_porcentaje}%`} · ECC{' '}
+                        {e.complejidad}
                         {e.texto_marca ? ` · “${e.texto_marca}”` : ''}
                       </p>
                       {p.actualizado_en ? (
@@ -621,35 +622,72 @@ export default function QrEstiloSection({ onSaved }) {
               </div>
             </label>
 
-            <label className="block">
-              <span className="mb-1 block text-sm font-medium text-gray-700">
-                Tamaño del logo (% del QR)
-              </span>
-              <input
-                type="range"
-                min={8}
-                max={40}
-                step={1}
-                value={form.logo_porcentaje ?? 20}
-                onChange={(e) => updateField('logo_porcentaje', Number(e.target.value))}
-                className="w-full accent-blue-700"
-              />
-              <div className="mt-1 flex items-center justify-between gap-2">
-                <span className="text-xs text-gray-500">8%</span>
-                <div className="flex items-center gap-1">
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="flex items-center gap-2 text-sm font-medium text-gray-700">
                   <input
-                    type="number"
+                    type="checkbox"
+                    className="rounded border-gray-300 text-blue-700 focus:ring-blue-600"
+                    checked={form.mostrar_logo !== false}
+                    onChange={(e) => updateField('mostrar_logo', e.target.checked)}
+                  />
+                  Mostrar logo Aguará en el centro
+                </label>
+                {form.mostrar_logo !== false ? (
+                  <button
+                    type="button"
+                    className="rounded-md border border-red-200 bg-white px-2.5 py-1 text-xs font-medium text-red-700 transition hover:bg-red-50"
+                    onClick={() => updateField('mostrar_logo', false)}
+                  >
+                    Quitar logo
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="rounded-md border border-blue-200 bg-white px-2.5 py-1 text-xs font-medium text-blue-700 transition hover:bg-blue-50"
+                    onClick={() => updateField('mostrar_logo', true)}
+                  >
+                    Restaurar logo
+                  </button>
+                )}
+              </div>
+              {form.mostrar_logo === false ? (
+                <p className="text-xs text-gray-500">
+                  El QR se genera sin imagen central. Guardá el estilo activo para aplicarlo a las
+                  tiradas.
+                </p>
+              ) : (
+                <label className="block">
+                  <span className="mb-1 block text-sm font-medium text-gray-700">
+                    Tamaño del logo (% del QR)
+                  </span>
+                  <input
+                    type="range"
                     min={8}
                     max={40}
+                    step={1}
                     value={form.logo_porcentaje ?? 20}
                     onChange={(e) => updateField('logo_porcentaje', Number(e.target.value))}
-                    className="w-24 rounded-md border border-gray-300 px-2 py-1 text-sm"
+                    className="w-full accent-blue-700"
                   />
-                  <span className="text-sm text-gray-600">%</span>
-                </div>
-                <span className="text-xs text-gray-500">40%</span>
-              </div>
-            </label>
+                  <div className="mt-1 flex items-center justify-between gap-2">
+                    <span className="text-xs text-gray-500">8%</span>
+                    <div className="flex items-center gap-1">
+                      <input
+                        type="number"
+                        min={8}
+                        max={40}
+                        value={form.logo_porcentaje ?? 20}
+                        onChange={(e) => updateField('logo_porcentaje', Number(e.target.value))}
+                        className="w-24 rounded-md border border-gray-300 px-2 py-1 text-sm"
+                      />
+                      <span className="text-sm text-gray-600">%</span>
+                    </div>
+                    <span className="text-xs text-gray-500">40%</span>
+                  </div>
+                </label>
+              )}
+            </div>
 
             <label className="block">
               <span className="mb-1 block text-sm font-medium text-gray-700">Texto de marca</span>
@@ -792,7 +830,8 @@ export default function QrEstiloSection({ onSaved }) {
             <p className="mt-3 text-xs text-gray-500">
               {estiloNorm.tamano_ancho_cm}×{estiloNorm.tamano_alto_cm} cm · nombre{' '}
               {form.nombre_posicion} · gap {estiloNorm.nombre_espacio}px · logo{' '}
-              {estiloNorm.logo_porcentaje}% · ECC {form.complejidad}
+              {estiloNorm.mostrar_logo === false ? 'off' : `${estiloNorm.logo_porcentaje}%`} · ECC{' '}
+              {form.complejidad}
               {previewLive ? ' · actualización en vivo' : ''}
               {previewLoading ? ' · regenerando…' : ''}
             </p>

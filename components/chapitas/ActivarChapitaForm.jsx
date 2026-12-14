@@ -13,13 +13,16 @@ import { generateChapitaQrSvg } from '@/lib/chapitas/chapitaQr';
 import { listarClinicas } from '@/lib/chapitas/tutorPortal';
 import { verificarTutorAntesDeCrear } from '@/lib/chapitas/verificarTutorAlta';
 import {
+  MASCOTA_PHOTO_TYPES,
+  prepareMascotaPhotoFile,
+} from '@/lib/chapitas/mascotasTutor';
+import {
   buscarTutorPorContacto,
   crearTutor,
   normalizePhoneDigits,
 } from '@/lib/chapitas/tutores';
 
-const MAX_PHOTO_BYTES = 4 * 1024 * 1024;
-const PHOTO_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const PHOTO_TYPES = MASCOTA_PHOTO_TYPES;
 
 const initialTutorForm = {
   nombre_dueno: '',
@@ -78,7 +81,7 @@ function ActivarChapitaForm({ chapitaId, onActivated }) {
     setPetForm((prev) => ({ ...prev, [name]: value }));
   };
 
-  const handlePhoto = (event) => {
+  const handlePhoto = async (event) => {
     const file = event.target.files?.[0] ?? null;
     if (!file) {
       if (previewRef.current) URL.revokeObjectURL(previewRef.current);
@@ -92,27 +95,33 @@ function ActivarChapitaForm({ chapitaId, onActivated }) {
       event.target.value = '';
       return;
     }
-    if (file.size > MAX_PHOTO_BYTES) {
-      setError('La foto no puede superar 4 MB.');
-      event.target.value = '';
-      return;
-    }
     setError('');
-    if (previewRef.current) URL.revokeObjectURL(previewRef.current);
-    const url = URL.createObjectURL(file);
-    previewRef.current = url;
-    setFoto(file);
-    setPreview(url);
+    try {
+      const prepared = await prepareMascotaPhotoFile(file);
+      if (previewRef.current) URL.revokeObjectURL(previewRef.current);
+      const url = URL.createObjectURL(prepared);
+      previewRef.current = url;
+      setFoto(prepared);
+      setPreview(url);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo procesar la foto.');
+      event.target.value = '';
+    }
   };
 
   const uploadFoto = async (insertId) => {
     if (!foto) return null;
+    const uploadFile = await prepareMascotaPhotoFile(foto);
     const extension =
-      foto.type === 'image/png' ? 'png' : foto.type === 'image/webp' ? 'webp' : 'jpg';
+      uploadFile.type === 'image/png'
+        ? 'png'
+        : uploadFile.type === 'image/webp'
+          ? 'webp'
+          : 'jpg';
     const path = `${insertId}/${crypto.randomUUID()}.${extension}`;
     const { error: uploadError } = await supabase.storage
       .from('mascotas-fotos')
-      .upload(path, foto, { contentType: foto.type, upsert: false });
+      .upload(path, uploadFile, { contentType: uploadFile.type, upsert: false });
     if (uploadError) {
       throw new Error(
         /bucket not found/i.test(uploadError.message)

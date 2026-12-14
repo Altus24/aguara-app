@@ -11,7 +11,7 @@ import {
   primaryBtnClass,
   secondaryBtnClass,
 } from "@/components/clinica/ui";
-import { IconEdit } from "@/components/clinica/v3/icons";
+import { IconEdit } from "@/components/panel/icons";
 import ReadField from "@/components/shared/ReadField";
 import { confirmGuardar } from "@/lib/confirmAction";
 import { actualizarClinica } from "@/lib/chapitas/clinicas";

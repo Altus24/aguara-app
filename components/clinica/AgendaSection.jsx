@@ -9,8 +9,8 @@ import {
   IconList,
   IconPlus,
   IconSearch,
-} from "@/components/clinica/v3/icons";
-import { V3Modal } from "@/components/clinica/v3/ui";
+} from "@/components/panel/icons";
+import { PanelModal } from "@/components/panel/ui";
 import {
   EstadoBadge,
   formatDate,
@@ -1262,7 +1262,7 @@ export default function AgendaSection({
         </div>
       ) : null}
 
-      <V3Modal
+      <PanelModal
         open={Boolean(selectedCita) && !showForm}
         size="md"
         hideHeader
@@ -1476,9 +1476,9 @@ export default function AgendaSection({
             </div>
           </div>
         ) : null}
-      </V3Modal>
+      </PanelModal>
 
-      <V3Modal
+      <PanelModal
         open={showForm}
         size="xl"
         title={
@@ -1533,7 +1533,7 @@ export default function AgendaSection({
             await reload();
           }}
         />
-      </V3Modal>
+      </PanelModal>
 
       {error ? (
         <p className="text-sm text-red-700" role="alert">

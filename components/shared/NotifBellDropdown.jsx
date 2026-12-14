@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { IconBell } from "@/components/clinica/v3/icons";
+import { IconBell } from "@/components/panel/icons";
 import {
   listarNotificacionesClinica,
   marcarNotificacionLeida,
@@ -32,6 +32,27 @@ export default function NotifBellDropdown({
   const [unread, setUnread] = useState(0);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
+  /** 'left' | 'right' — se recalcula al abrir para no salirse del viewport */
+  const [panelAlign, setPanelAlign] = useState(align);
+
+  useEffect(() => {
+    if (!open) {
+      setPanelAlign(align);
+      return;
+    }
+    const el = rootRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const panelW = Math.min(22 * 16, window.innerWidth - 24);
+    const spaceRight = window.innerWidth - rect.left;
+    const spaceLeft = rect.right;
+    // Preferir el lado pedido si cabe; si no, el que tenga más espacio.
+    if (align === "left") {
+      setPanelAlign(spaceRight >= panelW || spaceRight >= spaceLeft ? "left" : "right");
+    } else {
+      setPanelAlign(spaceLeft >= panelW || spaceLeft >= spaceRight ? "right" : "left");
+    }
+  }, [open, align]);
 
   const refresh = useCallback(async () => {
     if (!audienceId) {
@@ -162,7 +183,7 @@ export default function NotifBellDropdown({
         <div
           role="menu"
           className={`absolute top-[calc(100%+0.4rem)] z-[60] w-[min(22rem,calc(100vw-1.5rem))] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl ${
-            align === "left" ? "left-0" : "right-0"
+            panelAlign === "left" ? "left-0" : "right-0"
           }`}
         >
           <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-3 py-2.5">

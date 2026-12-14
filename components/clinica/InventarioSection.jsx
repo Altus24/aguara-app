@@ -8,17 +8,17 @@ import {
   IconEdit,
   IconPlus,
   IconTrash,
-} from "@/components/clinica/v3/icons";
-import ProveedoresSectionV3 from "@/components/clinica/v3/ProveedoresSectionV3";
+} from "@/components/panel/icons";
+import ProveedoresSection from "@/components/clinica/ProveedoresSection";
 import {
-  V3Badge,
-  V3KpiCard,
-  V3Modal,
-  V3PageHeader,
-  v3Field,
-  v3PrimaryBtn,
-  v3SecondaryBtn,
-} from "@/components/clinica/v3/ui";
+  PanelBadge,
+  PanelKpiCard,
+  PanelModal,
+  PanelPageHeader,
+  panelField,
+  panelPrimaryBtn,
+  panelSecondaryBtn,
+} from "@/components/panel/ui";
 import { useClinicAuth } from "@/context/ClinicAuthContext";
 import { confirmEliminar, confirmGuardar } from "@/lib/confirmAction";
 import { money } from "@/lib/chapitas/clinicaOps";
@@ -147,7 +147,7 @@ function formFromProducto(p, { modo = "existente" } = {}) {
   };
 }
 
-export default function InventarioSectionV3({ clinicaId, readOnly = false }) {
+export default function InventarioSection({ clinicaId, readOnly = false }) {
   const { clinica } = useClinicAuth();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -401,14 +401,14 @@ export default function InventarioSectionV3({ clinicaId, readOnly = false }) {
 
   return (
     <div className="space-y-6">
-      <V3PageHeader
+      <PanelPageHeader
         title="Inventario"
         subtitle="Stock, costos, vencimientos y alertas de reposición"
         action={
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              className={v3SecondaryBtn}
+              className={panelSecondaryBtn}
               onClick={() => {
                 setDownloadIds(categorias.map((c) => c.id));
                 setDownloadOpen(true);
@@ -419,7 +419,7 @@ export default function InventarioSectionV3({ clinicaId, readOnly = false }) {
               Descargar
             </button>
             {readOnly ? null : (
-              <button type="button" className={v3PrimaryBtn} onClick={openModal}>
+              <button type="button" className={panelPrimaryBtn} onClick={openModal}>
                 <IconPlus />
                 Nuevo ítem
               </button>
@@ -435,21 +435,21 @@ export default function InventarioSectionV3({ clinicaId, readOnly = false }) {
       ) : null}
 
       <div className="grid gap-4 sm:grid-cols-3">
-        <V3KpiCard
+        <PanelKpiCard
           tone="blue"
           label="Total de ítems"
           value={String(productos.length)}
           hint="Productos en catálogo"
           icon={<IconBox className="h-5 w-5" />}
         />
-        <V3KpiCard
+        <PanelKpiCard
           tone="red"
           label="Bajo stock"
           value={String(bajoStock.length)}
           hint="Según el mínimo de cada ítem"
           icon={<IconBox className="h-5 w-5" />}
         />
-        <V3KpiCard
+        <PanelKpiCard
           tone="yellow"
           label="Próximos vencimientos"
           value={String(proximosVencimientos.length)}
@@ -537,7 +537,7 @@ export default function InventarioSectionV3({ clinicaId, readOnly = false }) {
       </div>
 
       {tab === "proveedores" ? (
-        <ProveedoresSectionV3
+        <ProveedoresSection
           clinicaId={clinicaId}
           embedded
           onChanged={load}
@@ -547,8 +547,9 @@ export default function InventarioSectionV3({ clinicaId, readOnly = false }) {
           <div>
             <h2 className="text-base font-semibold text-slate-900">Categorías</h2>
             <p className="mt-1 text-sm text-slate-500">
-              Fármacos, Accesorios Descartables y Alimentos vienen por defecto. Podés
-              agregar, editar o eliminar otras.
+              Fármacos, Accesorios Descartables y Alimentos vienen por defecto. Las marcadas
+              como Sistema tienen un identificador fijo: podés cambiar el nombre visible. Podés
+              agregar categorías personalizadas y editarlas o eliminarlas.
             </p>
           </div>
 
@@ -573,13 +574,13 @@ export default function InventarioSectionV3({ clinicaId, readOnly = false }) {
               <input
                 required
                 minLength={2}
-                className={v3Field}
+                className={panelField}
                 placeholder="Ej: Vacunas"
                 value={nuevaCategoria}
                 onChange={(e) => setNuevaCategoria(e.target.value)}
               />
             </label>
-            <button type="submit" className={v3PrimaryBtn}>
+            <button type="submit" className={panelPrimaryBtn}>
               <IconPlus />
               Agregar
             </button>
@@ -637,7 +638,7 @@ export default function InventarioSectionV3({ clinicaId, readOnly = false }) {
                         required
                         minLength={2}
                         disabled={savingCategoria}
-                        className={`${v3Field} min-w-[180px] flex-1`}
+                        className={`${panelField} min-w-[180px] flex-1`}
                         value={editCategoriaNombre}
                         onChange={(e) => setEditCategoriaNombre(e.target.value)}
                         aria-label={`Nombre de la categoría ${c.nombre}`}
@@ -645,14 +646,14 @@ export default function InventarioSectionV3({ clinicaId, readOnly = false }) {
                       <button
                         type="submit"
                         disabled={savingCategoria}
-                        className={v3PrimaryBtn}
+                        className={panelPrimaryBtn}
                       >
                         Guardar
                       </button>
                       <button
                         type="button"
                         disabled={savingCategoria}
-                        className={v3SecondaryBtn}
+                        className={panelSecondaryBtn}
                         onClick={() => {
                           setEditCategoriaId(null);
                           setEditCategoriaNombre("");
@@ -802,9 +803,9 @@ export default function InventarioSectionV3({ clinicaId, readOnly = false }) {
                         <div className="tabular-nums">{formatFecha(p.fecha_vencimiento)}</div>
                         {venc ? (
                           <div className="mt-1">
-                            <V3Badge tone={productoVencido(p) ? "red" : venc.tone}>
+                            <PanelBadge tone={productoVencido(p) ? "red" : venc.tone}>
                               {venc.label}
-                            </V3Badge>
+                            </PanelBadge>
                           </div>
                         ) : (
                           <span className="text-xs text-slate-400">Sin fecha</span>
@@ -819,7 +820,7 @@ export default function InventarioSectionV3({ clinicaId, readOnly = false }) {
                         ) : null}
                       </td>
                       <td className="px-5 py-3">
-                        <V3Badge tone={estado.tone}>{estado.label}</V3Badge>
+                        <PanelBadge tone={estado.tone}>{estado.label}</PanelBadge>
                       </td>
                       <td className="px-5 py-3">
                         <div className="flex items-center justify-end gap-1">
@@ -853,7 +854,7 @@ export default function InventarioSectionV3({ clinicaId, readOnly = false }) {
       </section>
       )}
 
-      <V3Modal
+      <PanelModal
         open={modalOpen}
         title={
           form.modo === "editar"
@@ -867,7 +868,7 @@ export default function InventarioSectionV3({ clinicaId, readOnly = false }) {
           <>
             <button
               type="button"
-              className={v3SecondaryBtn}
+              className={panelSecondaryBtn}
               disabled={saving}
               onClick={() => setModalOpen(false)}
             >
@@ -876,7 +877,7 @@ export default function InventarioSectionV3({ clinicaId, readOnly = false }) {
             <button
               type="submit"
               form="v3-inventario-form"
-              className={v3PrimaryBtn}
+              className={panelPrimaryBtn}
               disabled={saving}
             >
               {saving
@@ -928,7 +929,7 @@ export default function InventarioSectionV3({ clinicaId, readOnly = false }) {
               <span className="text-xs font-medium text-slate-600">Producto cargado</span>
               <select
                 required
-                className={v3Field}
+                className={panelField}
                 value={form.productoId}
                 onChange={(e) => pickProductoExistente(e.target.value)}
               >
@@ -945,7 +946,7 @@ export default function InventarioSectionV3({ clinicaId, readOnly = false }) {
               <span className="text-xs font-medium text-slate-600">Nombre</span>
               <input
                 required
-                className={v3Field}
+                className={panelField}
                 value={form.nombre}
                 onChange={(e) => setForm((f) => ({ ...f, nombre: e.target.value }))}
               />
@@ -956,7 +957,7 @@ export default function InventarioSectionV3({ clinicaId, readOnly = false }) {
             <label className="block space-y-1.5">
               <span className="text-xs font-medium text-slate-600">Categoría</span>
               <select
-                className={v3Field}
+                className={panelField}
                 value={form.categoria_id}
                 onChange={(e) => setForm((f) => ({ ...f, categoria_id: e.target.value }))}
               >
@@ -973,6 +974,10 @@ export default function InventarioSectionV3({ clinicaId, readOnly = false }) {
                   {" "}
                   <code>57_clinica_producto_categorias.sql</code>
                   {" "}
+                  y
+                  {" "}
+                  <code>80_clinica_producto_categorias_codigo_sistema.sql</code>
+                  {" "}
                   y recargá.
                 </span>
               ) : null}
@@ -980,7 +985,7 @@ export default function InventarioSectionV3({ clinicaId, readOnly = false }) {
             <label className="block space-y-1.5">
               <span className="text-xs font-medium text-slate-600">Proveedor</span>
               <select
-                className={v3Field}
+                className={panelField}
                 value={form.proveedor_id}
                 onChange={(e) => setForm((f) => ({ ...f, proveedor_id: e.target.value }))}
               >
@@ -1013,7 +1018,7 @@ export default function InventarioSectionV3({ clinicaId, readOnly = false }) {
                 type="number"
                 min="0"
                 step="1"
-                className={v3Field}
+                className={panelField}
                 value={form.stock}
                 onChange={(e) => setForm((f) => ({ ...f, stock: e.target.value }))}
               />
@@ -1025,7 +1030,7 @@ export default function InventarioSectionV3({ clinicaId, readOnly = false }) {
                 type="number"
                 min="0"
                 step="1"
-                className={v3Field}
+                className={panelField}
                 value={form.stock_minimo}
                 onChange={(e) => setForm((f) => ({ ...f, stock_minimo: e.target.value }))}
               />
@@ -1033,7 +1038,7 @@ export default function InventarioSectionV3({ clinicaId, readOnly = false }) {
             <label className="block space-y-1.5">
               <span className="text-xs font-medium text-slate-600">Unidad</span>
               <input
-                className={v3Field}
+                className={panelField}
                 value={form.unidad}
                 onChange={(e) => setForm((f) => ({ ...f, unidad: e.target.value }))}
               />
@@ -1051,7 +1056,7 @@ export default function InventarioSectionV3({ clinicaId, readOnly = false }) {
                   type="number"
                   min="0"
                   step="0.01"
-                  className={v3Field}
+                  className={panelField}
                   value={form.precio_costo_sin_iva}
                   onChange={(e) => onCostoSinIvaChange(e.target.value)}
                 />
@@ -1062,7 +1067,7 @@ export default function InventarioSectionV3({ clinicaId, readOnly = false }) {
                   type="number"
                   min="0"
                   step="0.01"
-                  className={v3Field}
+                  className={panelField}
                   value={form.precio_costo_con_iva}
                   onChange={(e) => onCostoConIvaChange(e.target.value)}
                 />
@@ -1078,7 +1083,7 @@ export default function InventarioSectionV3({ clinicaId, readOnly = false }) {
                 min="0"
                 step="0.01"
                 placeholder="Ej: 30"
-                className={v3Field}
+                className={panelField}
                 value={form.ganancia_porcentaje}
                 onChange={(e) => onGananciaChange(e.target.value)}
               />
@@ -1092,7 +1097,7 @@ export default function InventarioSectionV3({ clinicaId, readOnly = false }) {
                 type="number"
                 min="0"
                 step="0.01"
-                className={v3Field}
+                className={panelField}
                 value={form.precio}
                 onChange={(e) => setForm((f) => ({ ...f, precio: e.target.value }))}
               />
@@ -1108,7 +1113,7 @@ export default function InventarioSectionV3({ clinicaId, readOnly = false }) {
                 <span className="text-xs font-medium text-slate-600">Fecha de vencimiento</span>
                 <input
                   type="date"
-                  className={v3Field}
+                  className={panelField}
                   value={form.fecha_vencimiento}
                   onChange={(e) =>
                     setForm((f) => ({ ...f, fecha_vencimiento: e.target.value }))
@@ -1124,7 +1129,7 @@ export default function InventarioSectionV3({ clinicaId, readOnly = false }) {
                   min="0"
                   step="1"
                   required
-                  className={v3Field}
+                  className={panelField}
                   value={form.dias_alerta_vencimiento}
                   onChange={(e) =>
                     setForm((f) => ({ ...f, dias_alerta_vencimiento: e.target.value }))
@@ -1143,9 +1148,9 @@ export default function InventarioSectionV3({ clinicaId, readOnly = false }) {
             </p>
           ) : null}
         </form>
-      </V3Modal>
+      </PanelModal>
 
-      <V3Modal
+      <PanelModal
         open={downloadOpen}
         title="Descargar inventario"
         onClose={() => setDownloadOpen(false)}
@@ -1153,14 +1158,14 @@ export default function InventarioSectionV3({ clinicaId, readOnly = false }) {
           <>
             <button
               type="button"
-              className={v3SecondaryBtn}
+              className={panelSecondaryBtn}
               onClick={() => setDownloadOpen(false)}
             >
               Cancelar
             </button>
             <button
               type="button"
-              className={v3PrimaryBtn}
+              className={panelPrimaryBtn}
               onClick={() => {
                 try {
                   const seleccionadas = categorias.filter((c) =>
@@ -1196,14 +1201,14 @@ export default function InventarioSectionV3({ clinicaId, readOnly = false }) {
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              className={v3SecondaryBtn}
+              className={panelSecondaryBtn}
               onClick={() => setDownloadIds(categorias.map((c) => c.id))}
             >
               Todas
             </button>
             <button
               type="button"
-              className={v3SecondaryBtn}
+              className={panelSecondaryBtn}
               onClick={() => setDownloadIds([])}
             >
               Ninguna
@@ -1242,7 +1247,7 @@ export default function InventarioSectionV3({ clinicaId, readOnly = false }) {
             </p>
           ) : null}
         </div>
-      </V3Modal>
+      </PanelModal>
     </div>
   );
 }

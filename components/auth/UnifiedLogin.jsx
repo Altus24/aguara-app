@@ -5,7 +5,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
 import AuthShell from "@/components/auth/AuthShell";
-import { v3Field, v3PrimaryBtn } from "@/components/clinica/v3/ui";
+import PasswordInput from "@/components/shared/PasswordInput";
+import { panelField, panelPrimaryBtn } from "@/components/panel/ui";
 import { useClinicAuth } from "@/context/ClinicAuthContext";
 import { useTutorAuth } from "@/context/TutorAuthContext";
 
@@ -144,7 +145,7 @@ export default function UnifiedLogin() {
               required
               value={email}
               onChange={(event) => setEmail(event.target.value)}
-              className={v3Field}
+              className={panelField}
             />
           </div>
           <div>
@@ -154,14 +155,13 @@ export default function UnifiedLogin() {
             >
               Contraseña
             </label>
-            <input
+            <PasswordInput
               id="login-password"
-              type="password"
               autoComplete="current-password"
               required
               value={password}
               onChange={(event) => setPassword(event.target.value)}
-              className={v3Field}
+              className={panelField}
             />
             <p className="mt-1.5 text-xs text-slate-500">Temporal: ingresá nuevamente tu email.</p>
           </div>
@@ -175,7 +175,7 @@ export default function UnifiedLogin() {
           <button
             type="submit"
             disabled={submitting}
-            className={`${v3PrimaryBtn} h-10 w-full`}
+            className={`${panelPrimaryBtn} h-10 w-full`}
           >
             {submitting ? "Ingresando…" : "Ingresar"}
           </button>

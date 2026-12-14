@@ -5,6 +5,13 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
 import MapLocationPicker from "@/components/shared/MapLocationPicker";
+import PasswordInput from "@/components/shared/PasswordInput";
+import {
+  IncompleteDot,
+  incompleteGroupBoxClass,
+  isBlankValue,
+  withIncompleteFieldClass,
+} from "@/components/clinica/ui";
 import { useClinicAuth } from "@/context/ClinicAuthContext";
 import {
   coordsDesdeMapsUrl,
@@ -12,10 +19,7 @@ import {
   searchDirecciones,
 } from "@/lib/chapitas/clinicaCercania";
 import { PLAZO_APROBACION_DIAS } from "@/lib/chapitas/clinicaRegistro";
-import {
-  ESPECIALIDADES_VET,
-  opcionesEspecialidad,
-} from "@/lib/chapitas/especialidadesVet";
+import { nombresCatalogoServicios } from "@/lib/chapitas/clinicas";
 import {
   ciudadesDeProvincia,
   provinciaPorDefecto,
@@ -37,9 +41,9 @@ const emptyForm = {
   provincia: provinciaPorDefecto(),
   maps_url: "",
   descripcion: "",
-  especialidades: [],
-  especialidad_otra: "",
-  mostrar_otra_especialidad: false,
+  servicios: [],
+  servicio_otro: "",
+  mostrar_otro_servicio: false,
   director_nombre: "",
   director_matricula: "",
   director_email: "",
@@ -54,8 +58,8 @@ export default function ClinicaRegistro({ embedded = false }) {
 
   const provincias = useMemo(() => provinciasDisponibles(), []);
   const ciudades = useMemo(() => ciudadesDeProvincia(form.provincia), [form.provincia]);
-  const especialidadesOpts = useMemo(() => opcionesEspecialidad(), []);
-  const [espAbiertas, setEspAbiertas] = useState(false);
+  const serviciosOpts = useMemo(() => nombresCatalogoServicios(), []);
+  const [serviciosAbiertos, setServiciosAbiertos] = useState(false);
 
   useEffect(() => {
     if (!authLoading && isAuthenticated) {
@@ -96,15 +100,15 @@ export default function ClinicaRegistro({ embedded = false }) {
     });
   }
 
-  function toggleEspecialidad(esp) {
+  function toggleServicio(nombre) {
     setForm((prev) => {
-      const current = prev.especialidades || [];
-      const exists = current.includes(esp);
+      const current = prev.servicios || [];
+      const exists = current.includes(nombre);
       return {
         ...prev,
-        especialidades: exists
-          ? current.filter((e) => e !== esp)
-          : [...current, esp],
+        servicios: exists
+          ? current.filter((e) => e !== nombre)
+          : [...current, nombre],
       };
     });
   }
@@ -114,11 +118,27 @@ export default function ClinicaRegistro({ embedded = false }) {
     setError("");
     setSubmitting(true);
     try {
-      const seleccion = [...(form.especialidades || [])];
-      const otra = String(form.especialidad_otra || "").trim();
-      if (form.mostrar_otra_especialidad && otra) seleccion.push(otra);
+      const seleccion = [...(form.servicios || [])];
+      const otra = String(form.servicio_otro || "").trim();
+      if (form.mostrar_otro_servicio && otra) seleccion.push(otra);
 
-      let payload = { ...form, especialidades: seleccion };
+      let payload = {
+        nombre: form.nombre,
+        email: form.email,
+        password: form.password,
+        telefono: form.telefono,
+        direccion: form.direccion,
+        sin_local_comercial: form.sin_local_comercial,
+        zonas_cobertura: form.zonas_cobertura,
+        ciudad: form.ciudad,
+        provincia: form.provincia,
+        maps_url: form.maps_url,
+        descripcion: form.descripcion,
+        especialidades: seleccion,
+        director_nombre: form.director_nombre,
+        director_matricula: form.director_matricula,
+        director_email: form.director_email,
+      };
       if (!payload.sin_local_comercial && !String(payload.ciudad || "").trim()) {
         const coords = coordsDesdeMapsUrl(payload.maps_url);
         if (coords) {
@@ -190,7 +210,11 @@ export default function ClinicaRegistro({ embedded = false }) {
         }
       >
         <div>
-          <label htmlFor="reg-nombre" className="mb-1 block text-sm font-medium text-stone-800">
+          <label
+            htmlFor="reg-nombre"
+            className="mb-1 flex items-center gap-1.5 text-sm font-medium text-stone-800"
+          >
+            <IncompleteDot show={isBlankValue(form.nombre)} />
             Nombre de la clínica
           </label>
           <input
@@ -199,11 +223,15 @@ export default function ClinicaRegistro({ embedded = false }) {
             minLength={2}
             value={form.nombre}
             onChange={updateField("nombre")}
-            className={fieldClass}
+            className={withIncompleteFieldClass(fieldClass, isBlankValue(form.nombre))}
           />
         </div>
         <div>
-          <label htmlFor="reg-email" className="mb-1 block text-sm font-medium text-stone-800">
+          <label
+            htmlFor="reg-email"
+            className="mb-1 flex items-center gap-1.5 text-sm font-medium text-stone-800"
+          >
+            <IncompleteDot show={isBlankValue(form.email)} />
             Email
           </label>
           <input
@@ -213,26 +241,33 @@ export default function ClinicaRegistro({ embedded = false }) {
             autoComplete="email"
             value={form.email}
             onChange={updateField("email")}
-            className={fieldClass}
+            className={withIncompleteFieldClass(fieldClass, isBlankValue(form.email))}
           />
         </div>
         <div>
-          <label htmlFor="reg-password" className="mb-1 block text-sm font-medium text-stone-800">
+          <label
+            htmlFor="reg-password"
+            className="mb-1 flex items-center gap-1.5 text-sm font-medium text-stone-800"
+          >
+            <IncompleteDot show={isBlankValue(form.password)} />
             Contraseña
           </label>
-          <input
+          <PasswordInput
             id="reg-password"
-            type="password"
             required
             autoComplete="new-password"
             value={form.password}
             onChange={updateField("password")}
-            className={fieldClass}
+            className={withIncompleteFieldClass(fieldClass, isBlankValue(form.password))}
           />
           <p className="mt-1.5 text-xs text-stone-500">Temporal: repetí el email como contraseña.</p>
         </div>
         <div>
-          <label htmlFor="reg-telefono" className="mb-1 block text-sm font-medium text-stone-800">
+          <label
+            htmlFor="reg-telefono"
+            className="mb-1 flex items-center gap-1.5 text-sm font-medium text-stone-800"
+          >
+            <IncompleteDot show={isBlankValue(form.telefono)} />
             Teléfono
           </label>
           <input
@@ -241,7 +276,7 @@ export default function ClinicaRegistro({ embedded = false }) {
             minLength={6}
             value={form.telefono}
             onChange={updateField("telefono")}
-            className={fieldClass}
+            className={withIncompleteFieldClass(fieldClass, isBlankValue(form.telefono))}
           />
         </div>
         <div>
@@ -278,8 +313,9 @@ export default function ClinicaRegistro({ embedded = false }) {
             <div>
               <label
                 htmlFor="reg-provincia"
-                className="mb-1 block text-sm font-medium text-stone-800"
+                className="mb-1 flex items-center gap-1.5 text-sm font-medium text-stone-800"
               >
+                <IncompleteDot show={isBlankValue(form.provincia)} />
                 Provincia
               </label>
               <select
@@ -287,7 +323,7 @@ export default function ClinicaRegistro({ embedded = false }) {
                 required
                 value={form.provincia}
                 onChange={updateField("provincia")}
-                className={fieldClass}
+                className={withIncompleteFieldClass(fieldClass, isBlankValue(form.provincia))}
               >
                 {provincias.map((p) => (
                   <option key={p} value={p}>
@@ -297,11 +333,20 @@ export default function ClinicaRegistro({ embedded = false }) {
               </select>
             </div>
             <div>
-              <p className="mb-1 text-sm font-medium text-stone-800">Zonas de cobertura</p>
+              <p className="mb-1 flex items-center gap-1.5 text-sm font-medium text-stone-800">
+                <IncompleteDot show={isBlankValue(form.zonas_cobertura)} />
+                Zonas de cobertura
+              </p>
               <p className="mb-2 text-xs text-stone-500">
                 Marcá los departamentos donde ofrecés atención a domicilio.
               </p>
-              <div className="grid max-h-56 gap-2 overflow-y-auto rounded-xl border border-stone-200 bg-stone-50 p-3 sm:grid-cols-2">
+              <div
+                className={`grid max-h-56 gap-2 overflow-y-auto p-3 sm:grid-cols-2 ${
+                  isBlankValue(form.zonas_cobertura)
+                    ? incompleteGroupBoxClass
+                    : "rounded-xl border border-stone-200 bg-stone-50"
+                }`}
+              >
                 {ciudades.map((departamento) => {
                   const checked = (form.zonas_cobertura || []).includes(departamento);
                   return (
@@ -366,79 +411,78 @@ export default function ClinicaRegistro({ embedded = false }) {
 
         <div className="relative">
           <p className="mb-1 text-sm font-medium text-stone-800">
-            Especialidades (opcional)
+            Servicios que ofrecen (opcional)
           </p>
           <p className="mb-2 text-xs text-stone-500">
-            Qué ofrece la clínica. Podés marcar más de una.
+            Se activan en la agenda. Si no marcás ninguno, quedan los servicios básicos por
+            defecto (consulta, vacunación, urgencias).
           </p>
           <button
             type="button"
-            id="reg-especialidades"
-            aria-expanded={espAbiertas}
-            onClick={() => setEspAbiertas((v) => !v)}
+            id="reg-servicios"
+            aria-expanded={serviciosAbiertos}
+            onClick={() => setServiciosAbiertos((v) => !v)}
             className={`${fieldClass} flex items-center justify-between text-left`}
           >
             <span className="truncate text-slate-700">
               {(() => {
-                const parts = [...(form.especialidades || [])];
-                const otra = String(form.especialidad_otra || "").trim();
-                if (form.mostrar_otra_especialidad && otra) parts.push(otra);
-                return parts.length ? parts.join(", ") : "Seleccioná especialidades…";
+                const parts = [...(form.servicios || [])];
+                const otra = String(form.servicio_otro || "").trim();
+                if (form.mostrar_otro_servicio && otra) parts.push(otra);
+                return parts.length ? parts.join(", ") : "Seleccioná servicios…";
               })()}
             </span>
             <span className="ml-2 shrink-0 text-stone-400" aria-hidden>
-              {espAbiertas ? "▴" : "▾"}
+              {serviciosAbiertos ? "▴" : "▾"}
             </span>
           </button>
-          {espAbiertas ? (
+          {serviciosAbiertos ? (
             <div className="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-xl border border-stone-200 bg-white p-2 shadow-lg">
-              {(especialidadesOpts.length ? especialidadesOpts : ESPECIALIDADES_VET).map(
-                (esp) => {
-                  const checked = (form.especialidades || []).includes(esp);
-                  return (
-                    <label
-                      key={esp}
-                      className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-stone-800 hover:bg-stone-50"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() => toggleEspecialidad(esp)}
-                      />
-                      {esp}
-                    </label>
-                  );
-                },
-              )}
+              {serviciosOpts.map((nombre) => {
+                const checked = (form.servicios || []).includes(nombre);
+                return (
+                  <label
+                    key={nombre}
+                    className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-stone-800 hover:bg-stone-50"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggleServicio(nombre)}
+                    />
+                    {nombre}
+                  </label>
+                );
+              })}
               <label className="mt-1 flex cursor-pointer items-center gap-2 rounded-lg border-t border-stone-100 px-2 py-1.5 text-sm text-stone-800 hover:bg-stone-50">
                 <input
                   type="checkbox"
-                  checked={form.mostrar_otra_especialidad}
+                  checked={form.mostrar_otro_servicio}
                   onChange={(e) => {
                     const on = e.target.checked;
                     setForm((prev) => ({
                       ...prev,
-                      mostrar_otra_especialidad: on,
-                      especialidad_otra: on ? prev.especialidad_otra : "",
+                      mostrar_otro_servicio: on,
+                      servicio_otro: on ? prev.servicio_otro : "",
                     }));
                   }}
                 />
-                Otra (agregar)…
+                Otro (agregar)…
               </label>
             </div>
           ) : null}
-          {form.mostrar_otra_especialidad ? (
+          {form.mostrar_otro_servicio ? (
             <input
               className={`${fieldClass} mt-2`}
-              value={form.especialidad_otra}
+              value={form.servicio_otro}
               onChange={(e) =>
                 setForm((prev) => ({
                   ...prev,
-                  especialidad_otra: e.target.value,
+                  servicio_otro: e.target.value,
                 }))
               }
-              placeholder="Escribí la especialidad"
-              aria-label="Nueva especialidad"
+              placeholder="Escribí el servicio"
+              aria-label="Nuevo servicio"
             />
           ) : null}
         </div>
@@ -453,8 +497,9 @@ export default function ClinicaRegistro({ embedded = false }) {
             <div>
               <label
                 htmlFor="reg-dir-nombre"
-                className="mb-1 block text-sm font-medium text-stone-800"
+                className="mb-1 flex items-center gap-1.5 text-sm font-medium text-stone-800"
               >
+                <IncompleteDot show={isBlankValue(form.director_nombre)} />
                 Nombre y apellido
               </label>
               <input
@@ -463,15 +508,19 @@ export default function ClinicaRegistro({ embedded = false }) {
                 minLength={2}
                 value={form.director_nombre}
                 onChange={updateField("director_nombre")}
-                className={fieldClass}
+                className={withIncompleteFieldClass(
+                  fieldClass,
+                  isBlankValue(form.director_nombre),
+                )}
                 placeholder="Ej.: Dra. María López"
               />
             </div>
             <div>
               <label
                 htmlFor="reg-dir-matricula"
-                className="mb-1 block text-sm font-medium text-stone-800"
+                className="mb-1 flex items-center gap-1.5 text-sm font-medium text-stone-800"
               >
+                <IncompleteDot show={isBlankValue(form.director_matricula)} />
                 Matrícula profesional
               </label>
               <input
@@ -480,7 +529,10 @@ export default function ClinicaRegistro({ embedded = false }) {
                 minLength={2}
                 value={form.director_matricula}
                 onChange={updateField("director_matricula")}
-                className={fieldClass}
+                className={withIncompleteFieldClass(
+                  fieldClass,
+                  isBlankValue(form.director_matricula),
+                )}
                 placeholder="Ej.: MP 12345"
               />
             </div>

@@ -8,33 +8,30 @@ import ReadField from "@/components/shared/ReadField";
 import { confirmEliminar } from "@/lib/confirmAction";
 import {
   Field,
+  IncompleteDot,
   cardClass,
   fieldClass,
   formatTime,
+  incompleteGroupBoxClass,
+  isBlankValue,
   primaryBtnClass,
   secondaryBtnClass,
+  withIncompleteFieldClass,
 } from "@/components/clinica/ui";
-import { IconEdit, IconEye, IconPlus, IconTrash } from "@/components/clinica/v3/icons";
-import { V3Modal, V3PageHeader, v3PrimaryBtn, v3SecondaryBtn } from "@/components/clinica/v3/ui";
+import { IconEdit, IconEye, IconPlus, IconTrash } from "@/components/panel/icons";
+import { PanelModal, PanelPageHeader, panelPrimaryBtn, panelSecondaryBtn } from "@/components/panel/ui";
 import {
   actualizarVeterinario,
   crearVeterinario,
   eliminarVeterinario,
   listarVeterinarios,
 } from "@/lib/chapitas/clinicaOps";
-import {
-  ESPECIALIDADES_VET,
-  formatEspecialidades,
-  normalizeEspecialidades,
-  opcionesEspecialidad,
-  parseEspecialidades,
-} from "@/lib/chapitas/especialidadesVet";
+import { formatEspecialidades } from "@/lib/chapitas/especialidadesVet";
 import { confirmGuardar } from "@/lib/confirmAction";
 import {
-  ESPECIES_CLINICA,
+  CATALOGO_ESPECIES_CLINICA,
   etiquetasEspeciesAceptadas,
   normalizeEspeciesAceptadas,
-  normalizeEspeciesOtros,
 } from "@/lib/chapitas/especiesClinica";
 import {
   ciudadesDeProvincia,
@@ -57,10 +54,16 @@ import {
   listarHorarios,
   listarIdsServiciosDeVeterinario,
   listarServicios,
+  listarServiciosActivos,
   listarServiciosDeVeterinario,
   listarServiciosGenerales,
   subirLogoClinica,
 } from "@/lib/chapitas/clinicas";
+import {
+  IMAGE_COMPRESS_LOGO,
+  IMAGE_UPLOAD_TYPES,
+  prepareImageFileForUpload,
+} from "@/lib/compressImage";
 import ConfigPagosPanel from "@/components/clinica/ConfigPagosPanel";
 import RecetaConfigPanel from "@/components/clinica/RecetaConfigPanel";
 import { useClinicAccess } from "@/context/ClinicAccessContext";
@@ -122,7 +125,7 @@ export default function ConfigSection({ clinica, onSaved, compactHeader = false 
   if (compactHeader) {
     return (
       <div className="config-v3 space-y-6">
-        <V3PageHeader
+        <PanelPageHeader
           title="Configuración"
           subtitle="Perfil, receta, horarios, servicios, equipo y pagos"
         />
@@ -188,11 +191,10 @@ function buildClinicaPerfilForm(clinica) {
           ? clinica.ciudad.split(",")
           : [],
     ),
-    especies_aceptadas: normalizeEspeciesAceptadas(clinica.especies_aceptadas),
-    especies_otros: normalizeEspeciesOtros(clinica.especies_otros, clinica.especies_aceptadas),
-    especialidades: normalizeEspecialidades(clinica.especialidades),
-    especialidad_otra: "",
-    mostrar_otra_especialidad: false,
+    especies_aceptadas: normalizeEspeciesAceptadas(
+      clinica.especies_aceptadas,
+      clinica.especies_otros,
+    ),
     ciudad: clinica.ciudad || "",
     provincia: clinica.provincia || provinciaPorDefecto(),
     descripcion: clinica.descripcion || "",
@@ -229,37 +231,40 @@ function Ubicacion({ clinica, onSaved }) {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [logoError, setLogoError] = useState("");
   const [editing, setEditing] = useState(() => !clinicaPerfilCompleto(clinica));
   const clinicaIdRef = useRef(clinica.id);
 
   const provincias = useMemo(() => provinciasDisponibles(), []);
   const ciudades = useMemo(() => ciudadesDeProvincia(form.provincia), [form.provincia]);
-  const especialidadesOpts = useMemo(
-    () => opcionesEspecialidad(form.especialidades),
-    [form.especialidades],
-  );
-  const [espAbiertasClinica, setEspAbiertasClinica] = useState(false);
+  const [serviciosActivos, setServiciosActivos] = useState([]);
 
   function resetFromClinica(next = clinica) {
-    const catalog = new Set(opcionesEspecialidad());
-    const parsed = normalizeEspecialidades(next.especialidades);
-    const known = parsed.filter((e) => catalog.has(e));
-    const custom = parsed.filter((e) => !catalog.has(e));
-    setForm({
-      ...buildClinicaPerfilForm(next),
-      especialidades: known,
-      especialidad_otra: custom.join(", "),
-      mostrar_otra_especialidad: custom.length > 0,
-    });
+    setForm(buildClinicaPerfilForm(next));
     setLogoUrl(next.logo_url || "");
     setLogoPreview(next.logo_url || "");
     setLogoFile(null);
     setQuitarLogo(false);
-    setEspAbiertasClinica(false);
     if (logoInputRef.current) logoInputRef.current.value = "";
     setError("");
+    setLogoError("");
     setMessage("");
   }
+
+  useEffect(() => {
+    if (editing) return undefined;
+    let cancelled = false;
+    listarServiciosActivos(clinica.id)
+      .then((rows) => {
+        if (!cancelled) setServiciosActivos(rows || []);
+      })
+      .catch(() => {
+        if (!cancelled) setServiciosActivos([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [clinica.id, editing]);
 
   useEffect(() => {
     resetFromClinica(clinica);
@@ -270,7 +275,7 @@ function Ubicacion({ clinica, onSaved }) {
       setEditing(!clinicaPerfilCompleto(clinica));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clinica.id, clinica.logo_url, clinica.nombre, clinica.telefono, clinica.direccion, clinica.sin_local_comercial, clinica.ciudad, clinica.provincia, clinica.zonas_cobertura, clinica.especies_aceptadas, clinica.especies_otros, clinica.especialidades, clinica.descripcion, clinica.maps_url, clinica.permite_citas_tutor]);
+  }, [clinica.id, clinica.logo_url, clinica.nombre, clinica.telefono, clinica.direccion, clinica.sin_local_comercial, clinica.ciudad, clinica.provincia, clinica.zonas_cobertura, clinica.especies_aceptadas, clinica.especies_otros, clinica.descripcion, clinica.maps_url, clinica.permite_citas_tutor]);
 
   useEffect(() => {
     return () => {
@@ -278,26 +283,27 @@ function Ubicacion({ clinica, onSaved }) {
     };
   }, []);
 
-  function onLogoChange(event) {
+  async function onLogoChange(event) {
     const file = event.target.files?.[0];
     if (!file) return;
-    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
-      setError("El logo tiene que ser JPG, PNG o WebP.");
+    if (!IMAGE_UPLOAD_TYPES.has(file.type)) {
+      setLogoError("El logo tiene que ser JPG, PNG o WebP.");
       event.target.value = "";
       return;
     }
-    if (file.size > 2 * 1024 * 1024) {
-      setError("El logo no puede superar 2 MB.");
+    setLogoError("");
+    try {
+      const prepared = await prepareImageFileForUpload(file, IMAGE_COMPRESS_LOGO);
+      if (logoPreviewRef.current) URL.revokeObjectURL(logoPreviewRef.current);
+      const url = URL.createObjectURL(prepared);
+      logoPreviewRef.current = url;
+      setLogoFile(prepared);
+      setLogoPreview(url);
+      setQuitarLogo(false);
+    } catch (err) {
+      setLogoError(err instanceof Error ? err.message : "No se pudo procesar el logo.");
       event.target.value = "";
-      return;
     }
-    setError("");
-    if (logoPreviewRef.current) URL.revokeObjectURL(logoPreviewRef.current);
-    const url = URL.createObjectURL(file);
-    logoPreviewRef.current = url;
-    setLogoFile(file);
-    setLogoPreview(url);
-    setQuitarLogo(false);
   }
 
   function cancelEdit() {
@@ -315,11 +321,21 @@ function Ubicacion({ clinica, onSaved }) {
     if (!(await confirmGuardar("el perfil de la clínica"))) return;
     setSaving(true);
     setError("");
+    setLogoError("");
     setMessage("");
     try {
       let nextLogoUrl = logoUrl || null;
       if (quitarLogo) nextLogoUrl = null;
-      else if (logoFile) nextLogoUrl = await subirLogoClinica(clinica.id, logoFile);
+      else if (logoFile) {
+        try {
+          nextLogoUrl = await subirLogoClinica(clinica.id, logoFile);
+        } catch (logoErr) {
+          setLogoError(
+            logoErr instanceof Error ? logoErr.message : "No se pudo subir el logo.",
+          );
+          return;
+        }
+      }
 
       const sinLocal = Boolean(form.sin_local_comercial);
       const zonas = normalizeZonasCobertura(form.zonas_cobertura);
@@ -333,15 +349,6 @@ function Ubicacion({ clinica, onSaved }) {
         throw new Error("Seleccioná la ciudad / departamento.");
       }
       const especies = normalizeEspeciesAceptadas(form.especies_aceptadas);
-      const especiesOtros = normalizeEspeciesOtros(form.especies_otros, especies);
-      if (especies.includes("otros") && !especiesOtros) {
-        throw new Error("Indicá qué especies incluye “Otros”.");
-      }
-      const especialidadesSel = [...(form.especialidades || [])];
-      const otraEsp = String(form.especialidad_otra || "").trim();
-      if (form.mostrar_otra_especialidad && otraEsp) {
-        especialidadesSel.push(...parseEspecialidades(otraEsp));
-      }
       const updated = await actualizarClinica(clinica.id, {
         nombre: form.nombre.trim(),
         telefono: form.telefono.trim(),
@@ -349,8 +356,7 @@ function Ubicacion({ clinica, onSaved }) {
         sin_local_comercial: sinLocal,
         zonas_cobertura: sinLocal ? zonas : [],
         especies_aceptadas: especies,
-        especies_otros: especiesOtros || null,
-        especialidades: normalizeEspecialidades(especialidadesSel),
+        especies_otros: null,
         ciudad: sinLocal ? zonas.join(", ") : form.ciudad.trim(),
         provincia: form.provincia.trim(),
         descripcion: form.descripcion.trim() || null,
@@ -365,6 +371,7 @@ function Ubicacion({ clinica, onSaved }) {
       if (logoInputRef.current) logoInputRef.current.value = "";
       setForm(buildClinicaPerfilForm(updated));
       onSaved?.(updated);
+      setLogoError("");
       setMessage("Perfil guardado.");
       setEditing(false);
     } catch (err) {
@@ -452,20 +459,21 @@ function Ubicacion({ clinica, onSaved }) {
             </ReadField>
             <ReadField label="Descripción" value={clinica.descripcion} className="sm:col-span-2" />
             <div className="space-y-4 sm:col-span-2">
-              <ReadField label="Especialidades">
-                {(() => {
-                  const list = normalizeEspecialidades(clinica.especialidades);
-                  if (!list.length) {
-                    return <p className="text-sm text-aguara-ink">—</p>;
-                  }
-                  return (
-                    <ul className="mt-0.5 space-y-0.5 text-sm text-aguara-ink">
-                      {list.map((esp) => (
-                        <li key={esp}>{esp}</li>
-                      ))}
-                    </ul>
-                  );
-                })()}
+              <ReadField label="Servicios que ofrece">
+                {serviciosActivos.length ? (
+                  <ul className="mt-0.5 space-y-0.5 text-sm text-aguara-ink">
+                    {serviciosActivos.map((s) => (
+                      <li key={s.id}>{s.nombre}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-sm text-aguara-ink">
+                    —{" "}
+                    <span className="text-stone-500">
+                      Activá servicios en la pestaña Servicios.
+                    </span>
+                  </p>
+                )}
               </ReadField>
               <ReadField label="Especies que acepta">
                 {(() => {
@@ -477,9 +485,11 @@ function Ubicacion({ clinica, onSaved }) {
                     return <p className="text-sm text-aguara-ink">—</p>;
                   }
                   return (
-                    <ul className="mt-0.5 space-y-0.5 text-sm text-aguara-ink">
+                    <ul className="mt-1 grid grid-cols-1 gap-x-4 gap-y-1 text-sm text-aguara-ink sm:grid-cols-2 md:grid-cols-3">
                       {list.map((esp) => (
-                        <li key={esp}>{esp}</li>
+                        <li key={esp} className="min-w-0 truncate" title={esp}>
+                          {esp}
+                        </li>
                       ))}
                     </ul>
                   );
@@ -535,7 +545,8 @@ function Ubicacion({ clinica, onSaved }) {
                     onChange={onLogoChange}
                   />
                   <p className="text-xs text-stone-400">
-                    JPG, PNG o WebP · máx. 2 MB. Lo ven los tutores en turnos y perfil.
+                    JPG, PNG o WebP · máx. 2 MB (comprimimos automáticamente si hace falta). Lo ven
+                    los tutores en turnos y perfil.
                   </p>
                   {logoPreview || logoUrl ? (
                     <button
@@ -559,21 +570,26 @@ function Ubicacion({ clinica, onSaved }) {
                   ) : null}
                 </div>
               </div>
+              {logoError ? (
+                <p className="mt-2 text-sm text-red-700" role="alert">
+                  {logoError}
+                </p>
+              ) : null}
             </Field>
-            <Field label="Nombre" id="cfg-nombre">
+            <Field label="Nombre" id="cfg-nombre" incomplete={isBlankValue(form.nombre)}>
               <input
                 id="cfg-nombre"
                 required
-                className={fieldClass}
+                className={withIncompleteFieldClass(fieldClass, isBlankValue(form.nombre))}
                 value={form.nombre}
                 onChange={(e) => setForm((f) => ({ ...f, nombre: e.target.value }))}
               />
             </Field>
-            <Field label="Teléfono" id="cfg-tel">
+            <Field label="Teléfono" id="cfg-tel" incomplete={isBlankValue(form.telefono)}>
               <input
                 id="cfg-tel"
                 required
-                className={fieldClass}
+                className={withIncompleteFieldClass(fieldClass, isBlankValue(form.telefono))}
                 value={form.telefono}
                 onChange={(e) => setForm((f) => ({ ...f, telefono: e.target.value }))}
               />
@@ -607,21 +623,31 @@ function Ubicacion({ clinica, onSaved }) {
               </span>
             </label>
             {!form.sin_local_comercial ? (
-              <Field label="Dirección" id="cfg-dir" className="sm:col-span-2">
+              <Field
+                label="Dirección"
+                id="cfg-dir"
+                className="sm:col-span-2"
+                incomplete={isBlankValue(form.direccion)}
+              >
                 <input
                   id="cfg-dir"
                   required
-                  className={fieldClass}
+                  className={withIncompleteFieldClass(fieldClass, isBlankValue(form.direccion))}
                   value={form.direccion}
                   onChange={(e) => setForm((f) => ({ ...f, direccion: e.target.value }))}
                 />
               </Field>
             ) : null}
-            <Field label="Provincia" id="cfg-prov" className="sm:col-span-2">
+            <Field
+              label="Provincia"
+              id="cfg-prov"
+              className="sm:col-span-2"
+              incomplete={isBlankValue(form.provincia)}
+            >
               <select
                 id="cfg-prov"
                 required
-                className={fieldClass}
+                className={withIncompleteFieldClass(fieldClass, isBlankValue(form.provincia))}
                 value={form.provincia}
                 onChange={(e) => {
                   const provincia = e.target.value;
@@ -645,11 +671,20 @@ function Ubicacion({ clinica, onSaved }) {
             </Field>
             {form.sin_local_comercial ? (
               <div className="sm:col-span-2">
-                <p className="mb-1 text-sm font-medium text-stone-800">Zonas de cobertura</p>
+                <p className="mb-1 flex items-center gap-1.5 text-sm font-medium text-stone-800">
+                  <IncompleteDot show={isBlankValue(form.zonas_cobertura)} />
+                  Zonas de cobertura
+                </p>
                 <p className="mb-2 text-xs text-stone-500">
                   Departamentos donde ofrecés atención a domicilio.
                 </p>
-                <div className="grid max-h-56 gap-2 overflow-y-auto rounded-xl border border-stone-200 bg-stone-50 p-3 sm:grid-cols-2">
+                <div
+                  className={`grid max-h-56 gap-2 overflow-y-auto p-3 sm:grid-cols-2 ${
+                    isBlankValue(form.zonas_cobertura)
+                      ? incompleteGroupBoxClass
+                      : "rounded-xl border border-stone-200 bg-stone-50"
+                  }`}
+                >
                   {ciudades.map((departamento) => {
                     const checked = (form.zonas_cobertura || []).includes(departamento);
                     return (
@@ -679,11 +714,16 @@ function Ubicacion({ clinica, onSaved }) {
                 </div>
               </div>
             ) : (
-              <Field label="Ciudad / departamento" id="cfg-ciudad" className="sm:col-span-2">
+              <Field
+                label="Ciudad / departamento"
+                id="cfg-ciudad"
+                className="sm:col-span-2"
+                incomplete={isBlankValue(form.ciudad)}
+              >
                 <select
                   id="cfg-ciudad"
                   required
-                  className={fieldClass}
+                  className={withIncompleteFieldClass(fieldClass, isBlankValue(form.ciudad))}
                   value={form.ciudad}
                   onChange={(e) => setForm((f) => ({ ...f, ciudad: e.target.value }))}
                   disabled={!ciudades.length}
@@ -718,100 +758,21 @@ function Ubicacion({ clinica, onSaved }) {
                 onChange={(e) => setForm((f) => ({ ...f, descripcion: e.target.value }))}
               />
             </Field>
-            <div className="relative sm:col-span-2">
-              <p className="mb-1 text-sm font-medium text-stone-800">Especialidades</p>
-              <p className="mb-2 text-xs text-stone-500">
-                Qué ofrece la clínica. Podés marcar más de una.
-              </p>
-              <button
-                type="button"
-                id="cfg-especialidades"
-                aria-expanded={espAbiertasClinica}
-                onClick={() => setEspAbiertasClinica((v) => !v)}
-                className={`${fieldClass} flex items-center justify-between text-left`}
-              >
-                <span className="truncate text-slate-700">
-                  {(() => {
-                    const parts = [...(form.especialidades || [])];
-                    const otra = String(form.especialidad_otra || "").trim();
-                    if (form.mostrar_otra_especialidad && otra) parts.push(otra);
-                    return parts.length ? parts.join(", ") : "Seleccioná especialidades…";
-                  })()}
-                </span>
-                <span className="ml-2 shrink-0 text-slate-400" aria-hidden>
-                  {espAbiertasClinica ? "▴" : "▾"}
-                </span>
-              </button>
-              {espAbiertasClinica ? (
-                <div className="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white p-2 shadow-lg">
-                  {(especialidadesOpts.length ? especialidadesOpts : ESPECIALIDADES_VET).map(
-                    (esp) => {
-                      const checked = (form.especialidades || []).includes(esp);
-                      return (
-                        <label
-                          key={esp}
-                          className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-slate-800 hover:bg-slate-50"
-                        >
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={() =>
-                              setForm((f) => {
-                                const current = f.especialidades || [];
-                                return {
-                                  ...f,
-                                  especialidades: checked
-                                    ? current.filter((e) => e !== esp)
-                                    : [...current, esp],
-                                };
-                              })
-                            }
-                          />
-                          {esp}
-                        </label>
-                      );
-                    },
-                  )}
-                  <label className="mt-1 flex cursor-pointer items-center gap-2 rounded-lg border-t border-slate-100 px-2 py-1.5 text-sm text-slate-800 hover:bg-slate-50">
-                    <input
-                      type="checkbox"
-                      checked={form.mostrar_otra_especialidad}
-                      onChange={(e) => {
-                        const on = e.target.checked;
-                        setForm((f) => ({
-                          ...f,
-                          mostrar_otra_especialidad: on,
-                          especialidad_otra: on ? f.especialidad_otra : "",
-                        }));
-                      }}
-                    />
-                    Otra (agregar)…
-                  </label>
-                </div>
-              ) : null}
-              {form.mostrar_otra_especialidad ? (
-                <input
-                  className={`${fieldClass} mt-2`}
-                  value={form.especialidad_otra}
-                  onChange={(e) =>
-                    setForm((f) => ({ ...f, especialidad_otra: e.target.value }))
-                  }
-                  placeholder="Escribí la especialidad"
-                  aria-label="Nueva especialidad"
-                />
-              ) : null}
+            <div className="sm:col-span-2 rounded-xl border border-stone-200 bg-stone-50 px-3 py-2.5 text-sm text-stone-600">
+              La oferta de la clínica (qué aparece en turnos y para tutores) se gestiona en la
+              pestaña <span className="font-medium text-stone-800">Servicios</span>.
             </div>
             <div className="sm:col-span-2">
               <p className="mb-1 text-sm font-medium text-stone-800">Especies que acepta</p>
               <p className="mb-2 text-xs text-stone-500">
                 Marcá las especies que atienden en esta clínica.
               </p>
-              <div className="grid gap-2 rounded-xl border border-stone-200 bg-stone-50 p-3 sm:grid-cols-2">
-                {ESPECIES_CLINICA.map((especie) => {
-                  const checked = (form.especies_aceptadas || []).includes(especie.codigo);
+              <div className="grid max-h-64 gap-2 overflow-y-auto rounded-xl border border-stone-200 bg-stone-50 p-3 sm:grid-cols-2">
+                {CATALOGO_ESPECIES_CLINICA.map((especie) => {
+                  const checked = (form.especies_aceptadas || []).includes(especie);
                   return (
                     <label
-                      key={especie.codigo}
+                      key={especie}
                       className="flex items-start gap-2 text-sm text-stone-800"
                     >
                       <input
@@ -822,36 +783,17 @@ function Ubicacion({ clinica, onSaved }) {
                           setForm((f) => {
                             const current = f.especies_aceptadas || [];
                             const next = checked
-                              ? current.filter((c) => c !== especie.codigo)
-                              : [...current, especie.codigo];
-                            return {
-                              ...f,
-                              especies_aceptadas: next,
-                              especies_otros:
-                                especie.codigo === "otros" && checked ? "" : f.especies_otros,
-                            };
+                              ? current.filter((c) => c !== especie)
+                              : [...current, especie];
+                            return { ...f, especies_aceptadas: next };
                           })
                         }
                       />
-                      <span>{especie.label}</span>
+                      <span>{especie}</span>
                     </label>
                   );
                 })}
               </div>
-              {(form.especies_aceptadas || []).includes("otros") ? (
-                <Field label="Especificá otras especies" id="cfg-especies-otros" className="mt-3">
-                  <input
-                    id="cfg-especies-otros"
-                    required
-                    className={fieldClass}
-                    placeholder="Ej: conejos, hurones, cerdos vietnamitas"
-                    value={form.especies_otros || ""}
-                    onChange={(e) =>
-                      setForm((f) => ({ ...f, especies_otros: e.target.value }))
-                    }
-                  />
-                </Field>
-              ) : null}
             </div>
             <label className="flex items-center gap-2 text-sm text-stone-700 sm:col-span-2">
               <input
@@ -991,15 +933,28 @@ function Veterinarios({ clinicaId }) {
       };
       if (editingId) {
         await actualizarVeterinario(editingId, payload);
+        await reload();
+        setError("");
+        setMessage("Datos del veterinario guardados.");
+        setShowForm(false);
+        setEditingId(null);
+        setForm(emptyVetForm);
       } else {
-        await crearVeterinario(clinicaId, payload);
+        const created = await crearVeterinario(clinicaId, payload);
+        await reload();
+        // Mantener el modal abierto en modo edición para cargar agenda y servicios.
+        setEditingId(created.id);
+        setForm({
+          nombre: created.nombre || payload.nombre,
+          email: created.email || payload.email || "",
+          matricula: created.matricula || payload.matricula,
+          firma_digital: created.firma_digital || payload.firma_digital || "",
+        });
+        setError("");
+        setMessage(
+          "Veterinario registrado. Completá su agenda y servicios en la sección de abajo.",
+        );
       }
-      await reload();
-      setShowForm(false);
-      setEditingId(null);
-      setForm(emptyVetForm);
-      setError("");
-      setMessage("Datos guardados");
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo guardar el veterinario.");
     } finally {
@@ -1108,14 +1063,14 @@ function Veterinarios({ clinicaId }) {
         )}
       </div>
 
-      <V3Modal
+      <PanelModal
         open={showForm}
         size="lg"
         title={editingId ? "Editar veterinario" : "Nuevo veterinario"}
         onClose={closeForm}
         footer={
           <>
-            <button type="button" className={v3SecondaryBtn} onClick={closeForm} disabled={saving}>
+            <button type="button" className={panelSecondaryBtn} onClick={closeForm} disabled={saving}>
               Cerrar
             </button>
             <button
@@ -1181,7 +1136,8 @@ function Veterinarios({ clinicaId }) {
               onChange={(dataUrl) => setForm((f) => ({ ...f, firma_digital: dataUrl }))}
             />
             <p className="mt-1 text-xs text-stone-500">
-              Podés firmar en pantalla o subir una foto/escaneo (JPG, PNG o WebP, máx. 2 MB). Se usa
+              Podés firmar en pantalla o subir una foto/escaneo (JPG, PNG o WebP, máx. 2 MB; comprimimos
+              si hace falta). Se usa
               al cerrar historias clínicas.
             </p>
           </Field>
@@ -1204,9 +1160,9 @@ function Veterinarios({ clinicaId }) {
             />
           </div>
         ) : null}
-      </V3Modal>
+      </PanelModal>
 
-      <V3Modal
+      <PanelModal
         open={Boolean(viewingVet)}
         size="lg"
         title={viewingVet ? viewingVet.nombre : "Veterinario"}
@@ -1216,7 +1172,7 @@ function Veterinarios({ clinicaId }) {
             <>
               <button
                 type="button"
-                className={v3SecondaryBtn}
+                className={panelSecondaryBtn}
                 onClick={() => setViewingVet(null)}
               >
                 Cerrar
@@ -1312,7 +1268,7 @@ function Veterinarios({ clinicaId }) {
             </div>
           </div>
         ) : null}
-      </V3Modal>
+      </PanelModal>
     </div>
   );
 }
@@ -1350,12 +1306,31 @@ function toTimeInput(value) {
   return String(value).slice(0, 5);
 }
 
-function HorarioFranjaForm({ confirmLabel, onSave, initial = null, onCancelEdit }) {
+function HorarioFranjaForm({
+  confirmLabel,
+  onSave,
+  initial = null,
+  onCancelEdit,
+  diasHabilitados = null,
+}) {
   const editing = Boolean(initial?.id);
+  const diasOpts = useMemo(() => {
+    const all = DIAS_SEMANA.map((n, i) => ({ i, n }));
+    if (!Array.isArray(diasHabilitados) || !diasHabilitados.length) return all;
+    const set = new Set(diasHabilitados.map((d) => Number(d)));
+    if (initial?.id != null && initial.dia_semana != null) {
+      set.add(Number(initial.dia_semana));
+    }
+    const filtered = all.filter((d) => set.has(d.i));
+    return filtered.length ? filtered : all;
+  }, [diasHabilitados, initial?.id, initial?.dia_semana]);
+  const primerDia = String(diasOpts[0]?.i ?? 1);
+  const ultimoDia = String(diasOpts[diasOpts.length - 1]?.i ?? 5);
+
   const [modo, setModo] = useState("dia"); // dia | rango
-  const [diaSemana, setDiaSemana] = useState("1");
-  const [diaDesde, setDiaDesde] = useState("1");
-  const [diaHasta, setDiaHasta] = useState("5");
+  const [diaSemana, setDiaSemana] = useState(primerDia);
+  const [diaDesde, setDiaDesde] = useState(primerDia);
+  const [diaHasta, setDiaHasta] = useState(ultimoDia);
   const [horaInicio, setHoraInicio] = useState("09:00");
   const [horaFin, setHoraFin] = useState("18:00");
   const [saving, setSaving] = useState(false);
@@ -1363,21 +1338,35 @@ function HorarioFranjaForm({ confirmLabel, onSave, initial = null, onCancelEdit 
   useEffect(() => {
     if (!initial?.id) {
       setModo("dia");
-      setDiaSemana("1");
-      setDiaDesde("1");
-      setDiaHasta("5");
+      setDiaSemana(primerDia);
+      setDiaDesde(primerDia);
+      setDiaHasta(ultimoDia);
       setHoraInicio("09:00");
       setHoraFin("18:00");
       return;
     }
     setModo("dia");
-    setDiaSemana(String(initial.dia_semana ?? "1"));
+    setDiaSemana(String(initial.dia_semana ?? primerDia));
     setHoraInicio(toTimeInput(initial.hora_inicio) || "09:00");
     setHoraFin(toTimeInput(initial.hora_fin) || "18:00");
-  }, [initial?.id, initial?.dia_semana, initial?.hora_inicio, initial?.hora_fin]);
+  }, [initial?.id, initial?.dia_semana, initial?.hora_inicio, initial?.hora_fin, primerDia, ultimoDia]);
 
+  useEffect(() => {
+    if (editing) return;
+    const allowed = new Set(diasOpts.map((d) => String(d.i)));
+    if (!allowed.has(String(diaSemana))) setDiaSemana(primerDia);
+    if (!allowed.has(String(diaDesde))) setDiaDesde(primerDia);
+    if (!allowed.has(String(diaHasta))) setDiaHasta(ultimoDia);
+  }, [diasOpts, diaSemana, diaDesde, diaHasta, primerDia, ultimoDia, editing]);
+
+  const diasHabilitadosSet = useMemo(
+    () => new Set(diasOpts.map((d) => d.i)),
+    [diasOpts],
+  );
   const dias =
-    !editing && modo === "rango" ? diasEnRango(diaDesde, diaHasta) : [Number(diaSemana)];
+    !editing && modo === "rango"
+      ? diasEnRango(diaDesde, diaHasta).filter((d) => diasHabilitadosSet.has(d))
+      : [Number(diaSemana)];
   const labelDias = etiquetaRangoDias(dias);
 
   return (
@@ -1436,7 +1425,7 @@ function HorarioFranjaForm({ confirmLabel, onSave, initial = null, onCancelEdit 
             onChange={(e) => setDiaSemana(e.target.value)}
             aria-label="Día"
           >
-            {DIAS_SEMANA.map((n, i) => (
+            {diasOpts.map(({ i, n }) => (
               <option key={n} value={i}>
                 {n}
               </option>
@@ -1488,7 +1477,7 @@ function HorarioFranjaForm({ confirmLabel, onSave, initial = null, onCancelEdit 
                 value={diaDesde}
                 onChange={(e) => setDiaDesde(e.target.value)}
               >
-                {DIAS_SEMANA.map((n, i) => (
+                {diasOpts.map(({ i, n }) => (
                   <option key={n} value={i}>
                     {n}
                   </option>
@@ -1502,7 +1491,7 @@ function HorarioFranjaForm({ confirmLabel, onSave, initial = null, onCancelEdit 
                 value={diaHasta}
                 onChange={(e) => setDiaHasta(e.target.value)}
               >
-                {DIAS_SEMANA.map((n, i) => (
+                {diasOpts.map(({ i, n }) => (
                   <option key={n} value={i}>
                     {n}
                   </option>
@@ -1554,12 +1543,14 @@ function HorarioFranjaForm({ confirmLabel, onSave, initial = null, onCancelEdit 
 
 function VetHorariosPanel({ clinicaId, veterinarioId }) {
   const [items, setItems] = useState([]);
+  const [apertura, setApertura] = useState([]);
   const [error, setError] = useState("");
   const [editing, setEditing] = useState(null);
 
   async function reload() {
-    const all = await listarHorarios(clinicaId, { veterinarioId });
-    setItems(all.filter((h) => h.veterinario_id === veterinarioId));
+    const all = await listarHorarios(clinicaId);
+    setApertura((all || []).filter((h) => !h.veterinario_id && h.activo !== false));
+    setItems((all || []).filter((h) => h.veterinario_id === veterinarioId));
   }
 
   useEffect(() => {
@@ -1572,15 +1563,40 @@ function VetHorariosPanel({ clinicaId, veterinarioId }) {
       <div>
         <h5 className="text-sm font-semibold text-aguara-ink">Su agenda semanal</h5>
         <p className="text-xs text-stone-500">
-          Podés cargar un día o un rango (ej. lunes a viernes) con el mismo horario. Solo dentro de
-          la apertura del local.
+          Podés cargar un día o un rango (ej. lunes a viernes) con el mismo horario. Debe quedar
+          dentro de la apertura del local.
         </p>
+        {apertura.length === 0 ? (
+          <p className="mt-1 text-xs text-amber-800">
+            Todavía no hay horario de apertura. Configuralo en Configuración → Horario antes de
+            cargar la agenda del veterinario.
+          </p>
+        ) : (
+          <div className="mt-2">
+            <p className="mb-1 text-xs font-medium text-stone-600">Apertura del local</p>
+            <ul className="grid grid-cols-1 gap-x-4 gap-y-1 text-xs text-stone-600 sm:grid-cols-2 md:grid-cols-3">
+              {[...apertura]
+                .sort((a, b) => Number(a.dia_semana) - Number(b.dia_semana))
+                .map((h) => (
+                  <li key={h.id || `${h.dia_semana}-${h.hora_inicio}`}>
+                    <span className="font-medium text-stone-700">
+                      {DIAS_SEMANA[h.dia_semana]}
+                    </span>
+                    {` ${formatTime(h.hora_inicio)}–${formatTime(h.hora_fin)}`}
+                  </li>
+                ))}
+            </ul>
+          </div>
+        )}
       </div>
       <HorarioFranjaForm
         confirmLabel={
           editing ? "los cambios del horario del veterinario" : "el horario del veterinario"
         }
         initial={editing}
+        diasHabilitados={[
+          ...new Set(apertura.map((h) => Number(h.dia_semana)).filter((d) => d >= 0 && d <= 6)),
+        ]}
         onCancelEdit={() => setEditing(null)}
         onSave={async ({ dias, horaInicio, horaFin, horarioId }) => {
           setError("");
@@ -2031,7 +2047,7 @@ function Servicios({ clinicaId }) {
         </div>
       </div>
 
-      <V3Modal
+      <PanelModal
         open={modalOpen}
         title="Nuevo servicio"
         onClose={closeModal}
@@ -2039,7 +2055,7 @@ function Servicios({ clinicaId }) {
           <>
             <button
               type="button"
-              className={v3SecondaryBtn}
+              className={panelSecondaryBtn}
               disabled={savingNuevo}
               onClick={closeModal}
             >
@@ -2048,7 +2064,7 @@ function Servicios({ clinicaId }) {
             <button
               type="submit"
               form="cfg-nuevo-servicio"
-              className={v3PrimaryBtn}
+              className={panelPrimaryBtn}
               disabled={savingNuevo || !nombre.trim()}
             >
               {savingNuevo ? "Guardando…" : "Guardar servicio"}
@@ -2088,7 +2104,7 @@ function Servicios({ clinicaId }) {
             />
           </Field>
         </form>
-      </V3Modal>
+      </PanelModal>
     </div>
   );
 }

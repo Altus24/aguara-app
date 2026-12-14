@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
+import PasswordInput from '@/components/shared/PasswordInput';
 import { useAuth } from '@/context/AuthContext';
 
 function AdminLogin() {
@@ -70,9 +71,8 @@ function AdminLogin() {
           <label htmlFor="password" className="block text-sm font-medium text-gray-700 mb-1">
             Contraseña
           </label>
-          <input
+          <PasswordInput
             id="password"
-            type="password"
             required
             value={password}
             onChange={(e) => setPassword(e.target.value)}

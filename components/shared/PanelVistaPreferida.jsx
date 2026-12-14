@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { primaryBtnClass, secondaryBtnClass } from "@/components/clinica/ui";
-import { IconEdit } from "@/components/clinica/v3/icons";
+import { IconEdit } from "@/components/panel/icons";
 import { usePanelView } from "@/context/PanelViewContext";
 import { confirmGuardar } from "@/lib/confirmAction";
 import {

@@ -11,8 +11,8 @@ import {
   IconCalendar,
   IconPill,
   IconPlus,
-} from "@/components/clinica/v3/icons";
-import { V3Modal } from "@/components/clinica/v3/ui";
+} from "@/components/panel/icons";
+import { PanelModal } from "@/components/panel/ui";
 import {
   Field,
   fieldClass,
@@ -915,7 +915,7 @@ function MedicacionCard({
 
       {message ? <p className="text-sm text-emerald-700">{message}</p> : null}
 
-      <V3Modal
+      <PanelModal
         open={Boolean(showAdd && pets.length > 0)}
         onClose={() => onShowAddChange(false)}
         title="Agregar medicamento"
@@ -997,7 +997,7 @@ function MedicacionCard({
             fechaFinLabel="Hasta / próxima fecha"
           />
         </form>
-      </V3Modal>
+      </PanelModal>
     </section>
   );
 }

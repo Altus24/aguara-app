@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
 
-import { V3Modal } from "@/components/clinica/v3/ui";
+import { PanelModal } from "@/components/panel/ui";
 import MascotaRegistroFields, {
   EMPTY_PET_FORM,
   validateMascotaRegistroForm,
@@ -17,8 +17,10 @@ import {
 } from "@/components/tutor/ui";
 import { confirmGuardar } from "@/lib/confirmAction";
 import {
+  MASCOTA_PHOTO_TYPES,
   chapitaDisponibleParaActivar,
   crearMascotaSinChapita,
+  prepareMascotaPhotoFile,
   vincularChapitaAMascotaDigital,
 } from "@/lib/chapitas/mascotasTutor";
 import { listarClinicas, listarMascotasTutorCompletas } from "@/lib/chapitas/tutorPortal";
@@ -27,8 +29,7 @@ const TutorMascotaPerfil = dynamic(() => import("@/components/tutor/TutorMascota
   loading: () => <p className="text-sm text-stone-500">Cargando ficha…</p>,
 });
 
-const MAX_PHOTO_BYTES = 4 * 1024 * 1024;
-const PHOTO_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+const PHOTO_TYPES = MASCOTA_PHOTO_TYPES;
 
 export default function MascotasSection({
   tutor,
@@ -138,7 +139,7 @@ export default function MascotasSection({
     setError("");
   }
 
-  function handlePhoto(event) {
+  async function handlePhoto(event) {
     const file = event.target.files?.[0] ?? null;
     if (!file) {
       if (previewRef.current) URL.revokeObjectURL(previewRef.current);
@@ -152,17 +153,18 @@ export default function MascotasSection({
       event.target.value = "";
       return;
     }
-    if (file.size > MAX_PHOTO_BYTES) {
-      setError("La foto no puede superar 4 MB.");
-      event.target.value = "";
-      return;
-    }
     setError("");
-    if (previewRef.current) URL.revokeObjectURL(previewRef.current);
-    const url = URL.createObjectURL(file);
-    previewRef.current = url;
-    setFoto(file);
-    setPreview(url);
+    try {
+      const prepared = await prepareMascotaPhotoFile(file);
+      if (previewRef.current) URL.revokeObjectURL(previewRef.current);
+      const url = URL.createObjectURL(prepared);
+      previewRef.current = url;
+      setFoto(prepared);
+      setPreview(url);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo procesar la foto.");
+      event.target.value = "";
+    }
   }
 
   async function handleCrear(event) {
@@ -276,7 +278,7 @@ export default function MascotasSection({
       ) : null}
       {message ? <p className="text-sm text-emerald-700">{message}</p> : null}
 
-      <V3Modal
+      <PanelModal
         open={mode === "crear"}
         size="lg"
         title="Nueva mascota"
@@ -319,9 +321,9 @@ export default function MascotasSection({
             clinicas={clinicas}
           />
         </form>
-      </V3Modal>
+      </PanelModal>
 
-      <V3Modal
+      <PanelModal
         open={mode === "vincular"}
         size="md"
         title="Vincular identificador QR"
@@ -399,7 +401,7 @@ export default function MascotasSection({
             </>
           )}
         </form>
-      </V3Modal>
+      </PanelModal>
 
       {loading ? (
         <p className="text-sm text-stone-500">Cargando…</p>

@@ -1,11 +1,16 @@
 export {
   Field,
+  IncompleteDot,
   cardClass,
   fieldClass,
   formatDate,
   formatDateTime,
   formatTime,
   EstadoBadge,
+  incompleteFieldAccentClass,
+  incompleteGroupBoxClass,
+  isBlankValue,
   primaryBtnClass,
   secondaryBtnClass,
+  withIncompleteFieldClass,
 } from "@/components/clinica/ui";

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import PasswordInput from "@/components/shared/PasswordInput";
 import { useTutorAuth } from "@/context/TutorAuthContext";
 
 const fieldClass =
@@ -81,9 +82,8 @@ export default function TutorLogin() {
           <label htmlFor="tutor-password" className="mb-1 block text-sm font-medium text-stone-800">
             Contraseña
           </label>
-          <input
+          <PasswordInput
             id="tutor-password"
-            type="password"
             autoComplete="current-password"
             required
             value={password}

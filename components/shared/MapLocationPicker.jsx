@@ -11,6 +11,10 @@ import {
   searchDirecciones,
 } from "@/lib/chapitas/clinicaCercania";
 import {
+  IncompleteDot,
+  withIncompleteFieldClass,
+} from "@/components/clinica/ui";
+import {
   GPS_AUTO_SEND_MAX_ACCURACY_M,
   formatAccuracyLabel,
   getCurrentPositionHighAccuracy,
@@ -582,12 +586,18 @@ export default function MapLocationPicker({
         ? "text-emerald-700"
         : "text-stone-600";
   const hasPin = Boolean(pin);
+  const addressIncomplete = required && !String(address || "").trim();
 
   return (
     <div className="space-y-3">
       <div className="relative">
-        <label htmlFor={id} className="mb-1 block text-sm font-medium text-stone-800">
-          Dirección {required ? "*" : <span className="font-normal text-stone-500">(opcional)</span>}
+        <label
+          htmlFor={id}
+          className="mb-1 flex items-center gap-1.5 text-sm font-medium text-stone-800"
+        >
+          <IncompleteDot show={addressIncomplete} />
+          Dirección{" "}
+          {required ? "*" : <span className="font-normal text-stone-500">(opcional)</span>}
         </label>
         <div className="flex gap-2">
           <input
@@ -610,7 +620,7 @@ export default function MapLocationPicker({
                 handleBuscarDireccion();
               }
             }}
-            className={fieldClass}
+            className={withIncompleteFieldClass(fieldClass, addressIncomplete)}
             placeholder="Empezá a escribir la dirección…"
           />
           <button

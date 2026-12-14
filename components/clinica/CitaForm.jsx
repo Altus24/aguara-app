@@ -39,8 +39,8 @@ import {
 } from "@/lib/chapitas/clinicas";
 import { DESPARASITACION_TIPOS } from "@/lib/chapitas/desparasitaciones";
 import {
-  MASCOTA_MAX_PHOTO_BYTES,
   MASCOTA_PHOTO_TYPES,
+  prepareMascotaPhotoFile,
 } from "@/lib/chapitas/mascotasTutor";
 import {
   VET_SEGUN_DISPONIBILIDAD,
@@ -178,7 +178,7 @@ export default function CitaForm({
     setPreview(null);
   }
 
-  function handlePhoto(event) {
+  async function handlePhoto(event) {
     const file = event.target.files?.[0] ?? null;
     if (!file) {
       clearFoto();
@@ -189,17 +189,18 @@ export default function CitaForm({
       event.target.value = "";
       return;
     }
-    if (file.size > MASCOTA_MAX_PHOTO_BYTES) {
-      setError("La foto no puede superar 4 MB.");
-      event.target.value = "";
-      return;
-    }
     setError("");
-    if (previewRef.current) URL.revokeObjectURL(previewRef.current);
-    const url = URL.createObjectURL(file);
-    previewRef.current = url;
-    setFoto(file);
-    setPreview(url);
+    try {
+      const prepared = await prepareMascotaPhotoFile(file);
+      if (previewRef.current) URL.revokeObjectURL(previewRef.current);
+      const url = URL.createObjectURL(prepared);
+      previewRef.current = url;
+      setFoto(prepared);
+      setPreview(url);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo procesar la foto.");
+      event.target.value = "";
+    }
   }
 
   useEffect(() => {

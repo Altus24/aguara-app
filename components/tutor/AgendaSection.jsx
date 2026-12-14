@@ -15,8 +15,8 @@ import {
   IconPhone,
   IconPlus,
   IconX,
-} from "@/components/clinica/v3/icons";
-import { V3Modal } from "@/components/clinica/v3/ui";
+} from "@/components/panel/icons";
+import { PanelModal } from "@/components/panel/ui";
 import {
   Field,
   cardClass,
@@ -38,7 +38,6 @@ import {
   listarServiciosDeVeterinario,
   servicioRequiereOrdenMedica,
 } from "@/lib/chapitas/clinicas";
-import { ESPECIALIDADES_VET } from "@/lib/chapitas/especialidadesVet";
 import { parseAppDate } from "@/lib/dateFormat";
 import {
   VET_SEGUN_DISPONIBILIDAD,
@@ -541,7 +540,7 @@ export default function AgendaSection({ tutor, prefill = null, onPrefillConsumed
       </section>
 
       {detalleCita && detallePet && detalleClinica ? (
-        <V3Modal
+        <PanelModal
           open
           onClose={() => setDetalleCita(null)}
           title="Detalle del turno"
@@ -656,7 +655,7 @@ export default function AgendaSection({ tutor, prefill = null, onPrefillConsumed
               ) : null}
             </dl>
           </div>
-        </V3Modal>
+        </PanelModal>
       ) : null}
     </div>
   );
@@ -720,7 +719,7 @@ function CitaForm({ tutor, mascotas, clinicas, initial, preferMascotaId, onCance
   );
 
   const especialidadesDisponibles = useMemo(() => {
-    const set = new Set(ESPECIALIDADES_VET);
+    const set = new Set();
     for (const list of espPorClinica.values()) {
       for (const esp of list) set.add(esp);
     }
@@ -1215,7 +1214,7 @@ function CitaForm({ tutor, mascotas, clinicas, initial, preferMascotaId, onCance
               </div>
               <div>
                 <label htmlFor="t-cita-esp" className="sr-only">
-                  Especialidad
+                  Servicio
                 </label>
                 <select
                   id="t-cita-esp"
@@ -1223,7 +1222,7 @@ function CitaForm({ tutor, mascotas, clinicas, initial, preferMascotaId, onCance
                   value={filtroEspecialidad}
                   onChange={(e) => setFiltroEspecialidad(e.target.value)}
                 >
-                  <option value="">Todas las especialidades</option>
+                  <option value="">Todos los servicios</option>
                   {especialidadesDisponibles.map((esp) => (
                     <option key={esp} value={esp}>
                       {esp}
@@ -1291,7 +1290,7 @@ function CitaForm({ tutor, mascotas, clinicas, initial, preferMascotaId, onCance
                 ) : null}
                 {(espPorClinica.get(clinicaSeleccionada.id) || []).length > 0 ? (
                   <p className="mt-1 text-xs text-stone-500">
-                    Especialidades: {(espPorClinica.get(clinicaSeleccionada.id) || []).join(" · ")}
+                    Servicios: {(espPorClinica.get(clinicaSeleccionada.id) || []).join(" · ")}
                   </p>
                 ) : null}
               </div>
