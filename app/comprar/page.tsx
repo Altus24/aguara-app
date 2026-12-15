@@ -28,17 +28,10 @@ export default function ComprarPage() {
       <LandingHeader />
       <main className="flex-1 bg-[radial-gradient(circle_at_top,rgba(243,112,33,0.1),transparent_40%),linear-gradient(180deg,#fffaf5,transparent_28%)]">
         <div className="mx-auto max-w-3xl px-6 py-12 sm:py-16">
-          <p className="text-sm font-medium text-aguara-orange">Ecommerce Aguará</p>
-          <h1 className="mt-2 text-balance text-3xl font-semibold tracking-tight text-aguara-ink sm:text-4xl">
-            Comprar identificador QR para tu mascota
-          </h1>
-          <p className="mt-3 max-w-xl text-pretty text-sm leading-7 text-stone-600 sm:text-base">
-            Pasador de collar con QR. Activás el perfil digital al escanearlo y quien la encuentre
-            te contacta al toque. Desde {formatArs(PRECIO_IDENTIFICADOR_ARS)}. Envío a domicilio o
-            retiro en comercios adheridos.
-          </p>
+          <h1 className="sr-only">Comprar identificador QR para tu mascota</h1>
+          
 
-          <div className="mt-8 rounded-[1.75rem] border border-stone-200 bg-white p-5 shadow-[0_24px_60px_-40px_rgba(28,25,23,0.5)] sm:p-8">
+          <div className="rounded-[1.75rem] border border-stone-200 bg-white p-5 shadow-[0_24px_60px_-40px_rgba(28,25,23,0.5)] sm:p-8">
             <ComprarFlow />
           </div>
 

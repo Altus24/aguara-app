@@ -16,49 +16,87 @@ import {
 } from "@/lib/ecommerce/config";
 import { primaryButtonClass } from "@/components/ui/form";
 
-function OptionCard({ selected, onSelect, title, description, children }) {
+function OptionCard({ selected, onSelect, title, description, icon, marker = "check" }) {
   return (
     <button
       type="button"
       onClick={onSelect}
-      className={`flex w-full flex-col rounded-2xl border px-4 py-4 text-left transition ${
+      className={`flex w-full items-center gap-3 rounded-2xl border px-4 py-3.5 text-left transition ${
         selected
-          ? "border-aguara-orange bg-aguara-cream/40 shadow-[0_8px_24px_-16px_rgba(243,112,33,0.9)] ring-1 ring-aguara-orange/30"
+          ? "border-aguara-orange bg-aguara-orange/10 shadow-[0_8px_24px_-16px_rgba(243,112,33,0.9)]"
           : "border-stone-200 bg-white hover:border-stone-300"
       }`}
     >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="font-semibold text-aguara-ink">{title}</p>
-          <p className="mt-1 text-sm leading-6 text-stone-500">{description}</p>
-        </div>
-        <span
-          className={`mt-0.5 grid size-6 shrink-0 place-items-center rounded-full border ${
-            selected
-              ? "border-aguara-orange bg-aguara-orange text-white"
-              : "border-stone-300 bg-white text-transparent"
-          }`}
-          aria-hidden
-        >
-          {selected ? (
+      {icon ? <span className="shrink-0 text-aguara-orange">{icon}</span> : null}
+      <div className="min-w-0 flex-1">
+        <p className="font-semibold text-aguara-ink">{title}</p>
+        {description ? (
+          <p className="mt-0.5 text-sm leading-5 text-stone-500">{description}</p>
+        ) : null}
+      </div>
+      <span
+        className={`grid size-6 shrink-0 place-items-center rounded-full border ${
+          selected
+            ? "border-aguara-orange bg-aguara-orange text-white"
+            : "border-stone-300 bg-white text-transparent"
+        }`}
+        aria-hidden
+      >
+        {selected ? (
+          marker === "radio" ? (
+            <span className="size-2 rounded-full bg-white" />
+          ) : (
             <svg viewBox="0 0 20 20" className="size-3.5" fill="currentColor">
               <path d="M7.7 13.3 4.4 10l-1.4 1.4 4.7 4.7 9-9-1.4-1.4z" />
             </svg>
-          ) : null}
-        </span>
-      </div>
-      {children}
+          )
+        ) : null}
+      </span>
     </button>
   );
 }
 
 function StepTitle({ n, children }) {
   return (
-    <div className="mb-3 flex items-center gap-2">
+    <div className="mb-3 flex items-center gap-2.5">
       <span className="grid size-7 place-items-center rounded-full bg-aguara-ink text-xs font-semibold text-white">
         {n}
       </span>
-      <h2 className="text-base font-semibold text-aguara-ink">{children}</h2>
+      {children ? (
+        <h2 className="text-base font-semibold text-aguara-ink">{children}</h2>
+      ) : null}
+    </div>
+  );
+}
+
+function CopyDatoRow({ label, value }) {
+  const [copied, setCopied] = useState(false);
+
+  if (!value) return null;
+
+  async function handleCopy() {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1600);
+    } catch {
+      setCopied(false);
+    }
+  }
+
+  return (
+    <div className="flex items-center justify-between gap-3 rounded-xl border border-stone-200 bg-white px-3 py-2.5">
+      <div className="min-w-0">
+        <p className="text-xs font-medium uppercase tracking-wide text-stone-500">{label}</p>
+        <p className="truncate font-medium text-aguara-ink">{value}</p>
+      </div>
+      <button
+        type="button"
+        onClick={handleCopy}
+        className="shrink-0 rounded-lg border border-stone-200 bg-stone-50 px-2.5 py-1.5 text-xs font-semibold text-aguara-ink transition hover:border-aguara-orange hover:bg-aguara-orange/10"
+      >
+        {copied ? "Copiado" : "Copiar"}
+      </button>
     </div>
   );
 }
@@ -66,31 +104,47 @@ function StepTitle({ n, children }) {
 function PagoIcon({ id }) {
   if (id === "bank") {
     return (
-      <svg viewBox="0 0 24 24" className="size-6 text-aguara-orange" aria-hidden>
-        <path
-          fill="currentColor"
-          d="M12 3 2 8v2h20V8L12 3zm-7 8v6H3v2h18v-2h-2v-6h-2v6h-3v-6h-2v6H7v-6H5z"
-        />
+      <svg viewBox="0 0 24 24" className="size-7" fill="currentColor" aria-hidden>
+        <path d="M12 3 2 8v2h20V8L12 3zm-7 8v6H3v2h18v-2h-2v-6h-2v6h-3v-6h-2v6H7v-6H5z" />
       </svg>
     );
   }
   if (id === "cuotas") {
     return (
-      <svg viewBox="0 0 24 24" className="size-6 text-aguara-orange" aria-hidden>
+      <svg viewBox="0 0 24 24" className="size-7" fill="none" aria-hidden>
+        <circle cx="8" cy="12" r="3.2" stroke="currentColor" strokeWidth="1.7" />
+        <circle cx="14" cy="12" r="3.2" stroke="currentColor" strokeWidth="1.7" />
+        <circle cx="11" cy="8.2" r="3.2" stroke="currentColor" strokeWidth="1.7" />
         <path
-          fill="currentColor"
-          d="M12 6V3L8 7l4 4V8c2.8 0 5 2.2 5 5a5 5 0 0 1-8.9 3.1L6.7 17.5A7 7 0 0 0 19 13c0-3.9-3.1-7-7-7zm-5 5c0-1.1.3-2.1.8-3L6.4 6.6A7 7 0 0 0 5 11c0 3.9 3.1 7 7 7v3l4-4-4-4v3c-2.8 0-5-2.2-5-5z"
+          d="M16.2 6.2c1.6.4 2.9 1.5 3.5 3"
+          stroke="currentColor"
+          strokeWidth="1.7"
+          strokeLinecap="round"
+        />
+        <path
+          d="M18.6 7.2 19.8 9.2 17.6 9.8"
+          stroke="currentColor"
+          strokeWidth="1.7"
+          strokeLinecap="round"
+          strokeLinejoin="round"
         />
       </svg>
     );
   }
+  // Pago QR / Débito: QR + tarjeta
   return (
-    <svg viewBox="0 0 24 24" className="size-6 text-aguara-orange" aria-hidden>
-      <path
+    <span className="relative inline-flex size-7 items-center justify-center" aria-hidden>
+      <svg viewBox="0 0 24 24" className="absolute left-0 top-0 size-[1.05rem]" fill="currentColor">
+        <path d="M3 3h7v7H3V3zm2 2v3h3V5H5zm9-2h7v7h-7V3zm2 2v3h3V5h-3zM3 14h7v7H3v-7zm2 2v3h3v-3H5zm11 0h2v2h-2v-2zm-3-2h2v2h-2v-2zm3 4h2v5h-2v-5zm3-4h2v2h-2v-2zm0 4h2v2h-2v-2zm-6 2h2v3h-2v-3z" />
+      </svg>
+      <svg
+        viewBox="0 0 24 24"
+        className="absolute bottom-0 right-0 size-[1.05rem]"
         fill="currentColor"
-        d="M3 5h8v8H3V5zm2 2v4h4V7H5zm8-2h8v2h-8V5zm0 4h8v2h-8V9zm0 4h8v2h-8v-2zM3 15h8v2H3v-2zm0 4h18v2H3v-2z"
-      />
-    </svg>
+      >
+        <path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h13A2.5 2.5 0 0 1 21 6.5v11a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5v-11zM5 8h14v2H5V8zm0 5h6v2H5v-2z" />
+      </svg>
+    </span>
   );
 }
 
@@ -118,7 +172,9 @@ export default function ComprarFlow({ compact = false }) {
         setCatalog(cat);
         if (cat.TALLES[0]) setTalleId(cat.TALLES[0].id);
         if (cat.ENTREGAS[0]) setEntregaId(cat.ENTREGAS[0].id);
-        if (cat.PAGOS[0]) setPagoId(cat.PAGOS[0].id);
+        const preferredPago =
+          cat.PAGOS.find((p) => p.id === "qr_debito") || cat.PAGOS[0];
+        if (preferredPago) setPagoId(preferredPago.id);
       } catch {
         if (cancelled) return;
         setCatalog({
@@ -153,16 +209,15 @@ export default function ComprarFlow({ compact = false }) {
     [talleId, entregaId, cantidad, catalog],
   );
 
-  const showPagoQr =
-    Boolean(catalog?.pago_qr_url) &&
-    (pagoId === "qr_debito" || pagoId === "transferencia");
+  const showPagoQr = Boolean(catalog?.pago_qr_url) && pagoId === "qr_debito";
 
   const showTransferenciaDatos =
     pagoId === "transferencia" &&
     Boolean(
       catalog?.transferencia?.alias ||
         catalog?.transferencia?.cbu ||
-        catalog?.transferencia?.titular,
+        catalog?.transferencia?.titular ||
+        catalog?.transferencia?.banco,
     );
 
   async function handleContinuar() {
@@ -190,10 +245,16 @@ export default function ComprarFlow({ compact = false }) {
   }
 
   return (
-    <div className={compact ? "space-y-8" : "space-y-10"}>
+    <div className={compact ? "space-y-7" : "space-y-8"}>
+      {!compact ? (
+        <h2 className="text-balance text-xl font-bold tracking-tight text-aguara-ink sm:text-2xl">
+          Comprar tu Identificador QR Pasador
+        </h2>
+      ) : null}
+
       <div>
         <StepTitle n={1}>Selector de Talle</StepTitle>
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-2.5">
           {talles.map((t) => (
             <OptionCard
               key={t.id}
@@ -201,6 +262,7 @@ export default function ComprarFlow({ compact = false }) {
               onSelect={() => setTalleId(t.id)}
               title={t.label}
               description={t.descripcion}
+              marker="check"
             />
           ))}
         </div>
@@ -208,7 +270,7 @@ export default function ComprarFlow({ compact = false }) {
 
       <div>
         <StepTitle n={2}>Opción de Entrega</StepTitle>
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-2.5">
           {entregas.map((e) => (
             <OptionCard
               key={e.id}
@@ -216,14 +278,15 @@ export default function ComprarFlow({ compact = false }) {
               onSelect={() => setEntregaId(e.id)}
               title={e.label}
               description={e.descripcion}
+              marker="radio"
             />
           ))}
         </div>
       </div>
 
       <div>
-        <StepTitle n={3}>Métodos de Pago</StepTitle>
-        <div className="grid gap-3 sm:grid-cols-3">
+        <StepTitle n={3} />
+        <div className="grid gap-2.5 sm:grid-cols-3">
           {pagos.map((p) => (
             <OptionCard
               key={p.id}
@@ -231,11 +294,9 @@ export default function ComprarFlow({ compact = false }) {
               onSelect={() => setPagoId(p.id)}
               title={p.label}
               description={p.descripcion}
-            >
-              <div className="mt-3">
-                <PagoIcon id={p.icon} />
-              </div>
-            </OptionCard>
+              icon={<PagoIcon id={p.icon} />}
+              marker="radio"
+            />
           ))}
         </div>
 
@@ -252,26 +313,40 @@ export default function ComprarFlow({ compact = false }) {
         ) : null}
 
         {showTransferenciaDatos ? (
-          <div className="mt-4 space-y-1 rounded-2xl border border-stone-200 bg-white px-4 py-4 text-sm text-stone-600">
+          <div className="mt-4 space-y-3 rounded-2xl border border-stone-200 bg-stone-50 px-4 py-4 text-sm">
             <p className="font-semibold text-aguara-ink">Datos para transferir</p>
             {catalog.transferencia.titular ? (
-              <p>Titular: {catalog.transferencia.titular}</p>
+              <p className="text-stone-600">
+                Titular:{" "}
+                <span className="font-medium text-aguara-ink">
+                  {catalog.transferencia.titular}
+                </span>
+              </p>
             ) : null}
-            {catalog.transferencia.banco ? <p>Banco: {catalog.transferencia.banco}</p> : null}
-            {catalog.transferencia.alias ? <p>Alias: {catalog.transferencia.alias}</p> : null}
-            {catalog.transferencia.cbu ? <p>CBU/CVU: {catalog.transferencia.cbu}</p> : null}
+            {catalog.transferencia.banco ? (
+              <p className="text-stone-600">
+                Banco:{" "}
+                <span className="font-medium text-aguara-ink">
+                  {catalog.transferencia.banco}
+                </span>
+              </p>
+            ) : null}
+            <div className="space-y-2">
+              <CopyDatoRow label="Alias" value={catalog.transferencia.alias} />
+              <CopyDatoRow label="CBU / CVU" value={catalog.transferencia.cbu} />
+            </div>
           </div>
         ) : null}
       </div>
 
-      <div className="flex flex-wrap items-end justify-between gap-4 rounded-2xl border border-stone-200 bg-white px-4 py-4">
+      <div className="flex flex-wrap items-end justify-between gap-4 rounded-2xl border border-stone-200 bg-stone-50/80 px-4 py-4">
         <label className="text-sm text-stone-600">
           Cantidad
           <input
             type="number"
             min={1}
             max={20}
-            className="mt-1 block h-10 w-24 rounded-xl border border-stone-200 px-3 text-sm text-aguara-ink outline-none focus:border-aguara-orange focus:ring-4 focus:ring-aguara-orange/15"
+            className="mt-1 block h-10 w-24 rounded-xl border border-stone-200 bg-white px-3 text-sm text-aguara-ink outline-none focus:border-aguara-orange focus:ring-4 focus:ring-aguara-orange/15"
             value={cantidad}
             onChange={(e) => setCantidad(Number(e.target.value) || 1)}
           />
@@ -298,15 +373,17 @@ export default function ComprarFlow({ compact = false }) {
 
       <button
         type="button"
-        className={`${primaryButtonClass} h-12 w-full text-base uppercase tracking-wide`}
+        className={`${primaryButtonClass} flex h-auto w-full flex-col items-center justify-center gap-0.5 py-3.5 text-base uppercase tracking-wide`}
         disabled={busy}
         onClick={handleContinuar}
       >
-        {busy ? "Redirigiendo a Mercado Pago…" : "Continuar compra"}
+        <span>{busy ? "Redirigiendo a Mercado Pago…" : "Continuar compra"}</span>
+        {!busy ? (
+          <span className="text-xs font-medium normal-case tracking-normal text-white/90">
+            Total: {formatArs(totales.total)}
+          </span>
+        ) : null}
       </button>
-      <p className="-mt-6 text-center text-sm font-medium text-stone-600">
-        Total: {formatArs(totales.total)}
-      </p>
     </div>
   );
 }

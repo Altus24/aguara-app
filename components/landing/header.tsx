@@ -7,15 +7,18 @@ import { LogoLink } from "@/components/logo";
 import { primaryButtonClass } from "@/components/ui/form";
 
 const CENTER_LINKS = [
-  { href: "/#como-funciona", label: "Cómo funciona" },
-  { href: "/#beneficios", label: "Beneficios" },
-  { href: "/#clinicas", label: "Para clínicas" },
+  { href: "/faq", label: "FAQ's" },
+  { href: "/blog", label: "Blog" },
 ] as const;
 
 const MOBILE_LINKS = [
   ...CENTER_LINKS,
   { href: "/login", label: "Ingresar" },
 ] as const;
+
+function isHashHref(href: string) {
+  return href.startsWith("/#") || href.startsWith("#");
+}
 
 export function LandingHeader() {
   const [open, setOpen] = useState(false);
@@ -38,16 +41,26 @@ export function LandingHeader() {
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
         <LogoLink />
 
-        <nav className="hidden items-center gap-8 text-sm text-stone-600 lg:flex">
-          {CENTER_LINKS.map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              className="transition hover:text-aguara-ink"
-            >
-              {item.label}
-            </Link>
-          ))}
+        <nav className="hidden items-center gap-5 text-sm text-stone-600 xl:gap-7 lg:flex">
+          {CENTER_LINKS.map((item) =>
+            isHashHref(item.href) ? (
+              <a
+                key={item.href}
+                href={item.href}
+                className="transition hover:text-aguara-ink"
+              >
+                {item.label}
+              </a>
+            ) : (
+              <Link
+                key={item.href}
+                href={item.href}
+                className="transition hover:text-aguara-ink"
+              >
+                {item.label}
+              </Link>
+            ),
+          )}
         </nav>
 
         <div className="flex items-center gap-2 sm:gap-3">
@@ -103,16 +116,27 @@ export function LandingHeader() {
           className="border-t border-stone-200 bg-aguara-paper lg:hidden"
         >
           <nav className="mx-auto flex max-w-6xl flex-col gap-1 px-4 py-3 sm:px-6">
-            {MOBILE_LINKS.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                className="rounded-xl px-3 py-3 text-sm font-medium text-stone-700 hover:bg-aguara-cream/60 hover:text-aguara-ink"
-                onClick={() => setOpen(false)}
-              >
-                {item.label}
-              </Link>
-            ))}
+            {MOBILE_LINKS.map((item) =>
+              isHashHref(item.href) ? (
+                <a
+                  key={item.href}
+                  href={item.href}
+                  className="rounded-xl px-3 py-3 text-sm font-medium text-stone-700 hover:bg-aguara-cream/60 hover:text-aguara-ink"
+                  onClick={() => setOpen(false)}
+                >
+                  {item.label}
+                </a>
+              ) : (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className="rounded-xl px-3 py-3 text-sm font-medium text-stone-700 hover:bg-aguara-cream/60 hover:text-aguara-ink"
+                  onClick={() => setOpen(false)}
+                >
+                  {item.label}
+                </Link>
+              ),
+            )}
           </nav>
         </div>
       ) : null}

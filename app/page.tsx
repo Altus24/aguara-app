@@ -41,8 +41,8 @@ export default function HomePage() {
         <HowItWorks />
         <Benefits />
         <Audiences />
-        <Trust />
-        <FinalCta />
+        {/* <Trust /> */}
+        {/* <FinalCta /> */}
       </main>
       <LandingFooter />
       <WhatsAppFloat />

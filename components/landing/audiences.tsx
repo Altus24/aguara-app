@@ -39,41 +39,45 @@ export function Audiences() {
   return (
     <section id="audiencias" className="scroll-mt-20 border-t border-stone-200/80">
       <div className="mx-auto grid max-w-6xl gap-8 px-6 py-20 sm:py-24 lg:grid-cols-2">
-        <Reveal delay={0}>
+        <Reveal delay={0} className="flex flex-col self-stretch">
           <article
             id="tutores"
-            className="scroll-mt-20 rounded-3xl border border-stone-200/80 bg-white p-8 shadow-[0_18px_40px_-28px_rgba(26,19,17,0.35)] sm:p-10"
+            className="flex flex-1 scroll-mt-20 flex-col rounded-3xl border border-stone-200/80 bg-white p-8 shadow-[0_18px_40px_-28px_rgba(26,19,17,0.35)] sm:p-10"
           >
             <p className="text-sm font-medium text-aguara-orange">Para tutores</p>
             <h2 className="mt-3 text-balance text-2xl font-semibold tracking-tight text-aguara-ink sm:text-3xl">
               Todo en un solo lugar
             </h2>
             <FeatureList items={tutorItems} />
-            <Link
-              href="/registro?rol=tutor"
-              className={`${primaryButtonClass} landing-cta-primary mt-8`}
-            >
-              Soy tutor · Crear mi cuenta
-            </Link>
+            <div className="mt-auto pt-8">
+              <Link
+                href="/registro?rol=tutor"
+                className={`${primaryButtonClass} landing-cta-primary w-fit`}
+              >
+                Soy tutor · Crear mi cuenta
+              </Link>
+            </div>
           </article>
         </Reveal>
 
-        <Reveal delay={120}>
+        <Reveal delay={120} className="flex flex-col self-stretch">
           <article
             id="clinicas"
-            className="scroll-mt-20 rounded-3xl border border-aguara-orange/20 bg-gradient-to-br from-aguara-cream/50 via-aguara-paper to-white p-8 ring-1 ring-aguara-orange/15 sm:p-10"
+            className="flex flex-1 scroll-mt-20 flex-col rounded-3xl border border-aguara-orange/20 bg-gradient-to-br from-aguara-cream/50 via-aguara-paper to-white p-8 ring-1 ring-aguara-orange/15 sm:p-10"
           >
             <p className="text-sm font-medium text-aguara-orange">Para clínicas</p>
             <h2 className="mt-3 text-balance text-2xl font-semibold tracking-tight text-aguara-ink sm:text-3xl">
               Agenda, pacientes e historias clínicas en un solo panel
             </h2>
             <FeatureList items={clinicaItems} />
-            <Link
-              href="/registro?rol=clinica"
-              className={`${secondaryButtonClass} landing-cta-secondary mt-8`}
-            >
-              Registrar mi clínica
-            </Link>
+            <div className="mt-auto pt-8">
+              <Link
+                href="/registro?rol=clinica"
+                className={`${secondaryButtonClass} landing-cta-secondary w-fit`}
+              >
+                Registrar mi clínica
+              </Link>
+            </div>
           </article>
         </Reveal>
       </div>

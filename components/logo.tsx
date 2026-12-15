@@ -7,9 +7,9 @@ export function Logo({ compact = false }: { compact?: boolean }) {
       <Image
         src="/logo.png"
         alt=""
-        width={40}
-        height={40}
-        className="size-9 rounded-xl object-cover shadow-sm ring-1 ring-black/10"
+        width={48}
+        height={48}
+        className="size-11 rounded-xl object-contain shadow-sm"
         priority
       />
       {compact ? (

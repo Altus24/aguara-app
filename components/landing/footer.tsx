@@ -17,19 +17,19 @@ export function LandingFooter() {
           <p className="text-sm font-medium text-aguara-ink">Producto</p>
           <ul className="mt-4 space-y-2 text-sm text-stone-600">
             <li>
-              <Link href="/#como-funciona" className="hover:text-aguara-ink">
+              <a href="/#como-funciona" className="hover:text-aguara-ink">
                 Cómo funciona
-              </Link>
+              </a>
             </li>
             <li>
-              <Link href="/#beneficios" className="hover:text-aguara-ink">
+              <a href="/#beneficios" className="hover:text-aguara-ink">
                 Beneficios
-              </Link>
+              </a>
             </li>
             <li>
-              <Link href="/#clinicas" className="hover:text-aguara-ink">
+              <a href="/#clinicas" className="hover:text-aguara-ink">
                 Para clínicas
-              </Link>
+              </a>
             </li>
             <li>
               <Link href="/faq" className="hover:text-aguara-ink">
@@ -57,7 +57,7 @@ export function LandingFooter() {
               </Link>
             </li>
             <li>
-              <Link href="/registro?rol=tutor" className="hover:text-aguara-ink">
+              <Link href="/login?rol=tutor" className="hover:text-aguara-ink">
                 Registrar tutor
               </Link>
             </li>
@@ -79,7 +79,20 @@ export function LandingFooter() {
         </div>
       </div>
       <div className="border-t border-stone-200/80">
-        <p className="mx-auto max-w-6xl px-6 py-6 text-sm text-stone-500">© 2026 Aguará App</p>
+        <div className="mx-auto flex max-w-6xl flex-col items-center gap-1 px-6 py-6 text-center text-sm text-stone-500">
+          <p>© 2026 Aguará App</p>
+          <p>
+            Diseñado y Desarrollado por{" "}
+            <a
+              href="https://aldana-ingrassia.dev/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-medium text-aguara-ink transition hover:text-aguara-orange"
+            >
+              AltusDev
+            </a>
+          </p>
+        </div>
       </div>
     </footer>
   );

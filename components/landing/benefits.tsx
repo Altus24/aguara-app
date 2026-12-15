@@ -1,27 +1,27 @@
-import { ClipboardPlus, Droplets, MessageCircle, Wallet } from "lucide-react";
+import Image from "next/image";
 
 import { Reveal } from "@/components/landing/reveal";
 
 const benefits = [
   {
-    icon: MessageCircle,
-    title: "Recuperación rápida",
-    body: "Contacto inmediato por WhatsApp o llamada + posibilidad de compartir ubicación.",
+    src: "/landing/beneficio-seguridad.png",
+    title: "Seguridad total",
+    body: "Si se pierde, quien la encuentra abre el perfil y avisa al tutor al instante.",
   },
   {
-    icon: Wallet,
+    src: "/landing/beneficio-cuotas.png",
     title: "Sin cuotas mensuales",
-    body: "Pagás el QR una vez. El perfil y la app quedan gratis para siempre.",
+    body: "Pagás el tag una vez. El perfil digital y el registro quedan sin abono recurrente.",
   },
   {
-    icon: Droplets,
-    title: "Resistente al agua",
-    body: "Aguanta paseos, lluvia y baños. No se borra ni se rompe.",
+    src: "/landing/beneficio-ficha.png",
+    title: "Ficha médica digital",
+    body: "Vacunas, controles y tratamientos quedan en la historia clínica de la mascota.",
   },
   {
-    icon: ClipboardPlus,
-    title: "Ficha médica siempre a mano",
-    body: "Vacunas, tratamientos y recordatorios en un solo lugar (vos y tu veterinario).",
+    src: "/landing/beneficio-confianza.png",
+    title: "Confianza y control de datos",
+    body: "Solo quien escanea ve la ficha de esa mascota. Vos autorizás a las clínicas que pueden ver la historia clínica completa.",
   },
 ] as const;
 
@@ -32,16 +32,22 @@ export function Benefits() {
         <Reveal>
           <p className="text-sm font-medium text-aguara-orange">Beneficios principales</p>
           <h2 className="mt-3 max-w-2xl text-balance text-3xl font-semibold tracking-tight text-aguara-ink sm:text-4xl">
-            Todo lo que necesitás para cuidarla (y recuperarla)
+            Beneficios clave
           </h2>
         </Reveal>
         <div className="mt-12 grid gap-5 sm:grid-cols-2">
           {benefits.map((benefit, index) => (
             <Reveal key={benefit.title} delay={index * 80}>
-              <article className="landing-card-lift flex h-full gap-4 rounded-2xl border border-stone-200/80 bg-aguara-paper p-6">
-                <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-white text-aguara-orange ring-1 ring-stone-200">
-                  <benefit.icon className="size-5" aria-hidden="true" />
-                </span>
+              <article className="landing-card-lift flex h-full gap-4 overflow-visible rounded-2xl border border-stone-200/80 bg-aguara-paper p-6">
+                <div className="grid size-28 shrink-0 place-items-center overflow-visible sm:size-32">
+                  <Image
+                    src={benefit.src}
+                    alt=""
+                    width={360}
+                    height={360}
+                    className="size-full object-contain"
+                  />
+                </div>
                 <div>
                   <h3 className="text-lg font-semibold tracking-tight text-aguara-ink">
                     {benefit.title}
