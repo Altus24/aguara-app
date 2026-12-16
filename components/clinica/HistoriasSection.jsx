@@ -38,6 +38,7 @@ import MascotaRegistroFields, {
   validateMascotaRegistroForm,
 } from "@/components/mascotas/MascotaRegistroFields";
 import { normalizeHorarios } from "@/components/mascotas/MedicacionExtrasFields";
+import HistoriaClinicaDocumento from "@/components/clinica/HistoriaClinicaDocumento";
 import PedidoEstudioDocumento from "@/components/clinica/PedidoEstudioDocumento";
 import RecetaDocumento, { exportRecetaJpeg } from "@/components/clinica/RecetaDocumento";
 import { recetaConfigDeClinica } from "@/lib/chapitas/recetaConfig";
@@ -73,10 +74,6 @@ import {
   obtenerPaciente,
 } from "@/lib/chapitas/clinicaOps";
 import { obtenerClinica } from "@/lib/chapitas/clinicas";
-import {
-  buildConsultaText,
-  downloadTextFile,
-} from "@/lib/chapitas/tutorPortal";
 import { crearTratamiento } from "@/lib/chapitas/mascotaPerfil";
 import {
   MASCOTA_PHOTO_TYPES,
@@ -163,31 +160,52 @@ export default function HistoriasSection({
   /** null | string | string[] */
   const [autoOpenDoc, setAutoOpenDoc] = useState(null);
   const [startEditingDetalle, setStartEditingDetalle] = useState(false);
+  const [hcExport, setHcExport] = useState(null);
+  const [hcExportBusy, setHcExportBusy] = useState(false);
+  const hcDocRef = useRef(null);
+
+  const loadCatalogos = useCallback(async () => {
+    const [p, cl, v] = await Promise.all([
+      listarPacientes(clinicaId),
+      listarClientes(clinicaId),
+      listarVeterinarios(clinicaId),
+    ]);
+    setPacientes(p || []);
+    setClientes(cl || []);
+    setVets(v || []);
+  }, [clinicaId]);
+
+  const loadConsultas = useCallback(async () => {
+    const c = await listarConsultas(clinicaId);
+    setConsultas(c || []);
+    const archivosRows = await listarArchivosPorConsultaIds((c || []).map((row) => row.id));
+    setArchivos(archivosRows || []);
+    return c || [];
+  }, [clinicaId]);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
-      const [c, p, cl, v] = await Promise.all([
-        listarConsultas(clinicaId),
-        listarPacientes(clinicaId),
-        listarClientes(clinicaId),
-        listarVeterinarios(clinicaId),
-      ]);
-      setConsultas(c);
-      setPacientes(p);
-      setClientes(cl);
-      setVets(v);
-      const archivosRows = await listarArchivosPorConsultaIds(
-        (c || []).map((row) => row.id),
-      );
-      setArchivos(archivosRows);
+      await Promise.all([loadCatalogos(), loadConsultas()]);
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudieron cargar las historias.");
     } finally {
       setLoading(false);
     }
-  }, [clinicaId]);
+  }, [loadCatalogos, loadConsultas]);
+
+  function mergeConsultaEnLista(saved) {
+    if (!saved?.id) return;
+    setConsultas((prev) => {
+      const id = String(saved.id);
+      const idx = (prev || []).findIndex((row) => String(row.id) === id);
+      if (idx < 0) return [saved, ...(prev || [])];
+      const next = [...prev];
+      next[idx] = { ...next[idx], ...saved };
+      return next;
+    });
+  }
 
   useEffect(() => {
     load();
@@ -205,9 +223,11 @@ export default function HistoriasSection({
       onFocusConsultaConsumed?.();
       return undefined;
     }
-    void load().finally(() => {
-      if (!cancelled) onFocusConsultaConsumed?.();
-    });
+    void loadConsultas()
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) onFocusConsultaConsumed?.();
+      });
     return () => {
       cancelled = true;
     };
@@ -327,12 +347,87 @@ export default function HistoriasSection({
     setSelectedId(c.id);
   }
 
-  function descargarConsulta(c) {
-    const nombre = c.clinica_pacientes?.nombre || "mascota";
-    downloadTextFile(
-      `consulta-${slugNombre(nombre)}-${String(c.fecha || "").slice(0, 10)}.txt`,
-      buildConsultaText(c),
+  function descargarBlobLocal(blob, filename) {
+    const objectUrl = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = objectUrl;
+    link.download = filename;
+    link.click();
+    URL.revokeObjectURL(objectUrl);
+  }
+
+  async function waitForHcDocReady({ timeoutMs = 6000 } = {}) {
+    const start = Date.now();
+    while (!hcDocRef.current) {
+      if (Date.now() - start > timeoutMs) {
+        throw new Error("El documento no está listo para exportar.");
+      }
+      await new Promise((r) => requestAnimationFrame(r));
+    }
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const imgs = Array.from(hcDocRef.current.querySelectorAll("img"));
+    await Promise.all(
+      imgs.map((img) =>
+        img.complete
+          ? Promise.resolve()
+          : new Promise((resolve) => {
+              img.addEventListener("load", resolve, { once: true });
+              img.addEventListener("error", resolve, { once: true });
+            }),
+      ),
     );
+    await new Promise((r) => setTimeout(r, 80));
+  }
+
+  async function descargarConsulta(c) {
+    if (!c?.id || hcExportBusy) return;
+    setHcExportBusy(true);
+    setError("");
+    try {
+      const consultaFull = await obtenerConsulta(c.id);
+      const pacienteId = consultaFull.paciente_id || c.paciente_id;
+      const clienteId =
+        consultaFull.cliente_id ||
+        c.cliente_id ||
+        consultaFull.clinica_pacientes?.cliente_id ||
+        null;
+      const [clinicaData, pacienteData, clienteData] = await Promise.all([
+        obtenerClinica(clinicaId),
+        pacienteId ? obtenerPaciente(pacienteId).catch(() => null) : Promise.resolve(null),
+        clienteId ? obtenerCliente(clienteId).catch(() => null) : Promise.resolve(null),
+      ]);
+      const paciente =
+        pacienteData ||
+        consultaFull.clinica_pacientes ||
+        c.clinica_pacientes ||
+        null;
+      const cliente =
+        clienteData ||
+        paciente?.clinica_clientes ||
+        null;
+      setHcExport({
+        consulta: consultaFull,
+        clinica: clinicaData,
+        paciente,
+        cliente,
+      });
+      await waitForHcDocReady();
+      const nombre = paciente?.nombre || c.clinica_pacientes?.nombre || "mascota";
+      const filename = `historia-clinica-${slugNombre(nombre)}-${String(
+        consultaFull.fecha || c.fecha || "",
+      ).slice(0, 10)}.jpg`;
+      const file = await exportRecetaJpeg(hcDocRef.current, filename);
+      descargarBlobLocal(file, file.name);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "No se pudo descargar la historia clínica.",
+      );
+    } finally {
+      setHcExport(null);
+      setHcExportBusy(false);
+    }
   }
 
   return (
@@ -505,7 +600,7 @@ export default function HistoriasSection({
           onClientesChange={setClientes}
           onSaved={async (saved, meta) => {
             setNuevoOpen(false);
-            await load();
+            mergeConsultaEnLista(saved);
             if (saved?.id) {
               setSelectedId(saved.id);
               const docs =
@@ -517,6 +612,7 @@ export default function HistoriasSection({
                     ].filter(Boolean);
               if (docs.length) setAutoOpenDoc(docs);
             }
+            void loadConsultas();
           }}
           onCancel={() => setNuevoOpen(false)}
         />
@@ -540,13 +636,29 @@ export default function HistoriasSection({
             autoOpenDoc={autoOpenDoc}
             onAutoOpenDocConsumed={() => setAutoOpenDoc(null)}
             onOpenPaciente={onOpenPaciente}
-            onChanged={async () => {
+            onChanged={async (saved) => {
               setStartEditingDetalle(false);
-              await load();
+              if (saved?.id) mergeConsultaEnLista(saved);
+              void loadConsultas();
             }}
           />
         ) : null}
       </PanelModal>
+
+      {hcExport ? (
+        <div
+          aria-hidden
+          className="pointer-events-none fixed left-[-10000px] top-0 z-[-1] opacity-0"
+        >
+          <HistoriaClinicaDocumento
+            ref={hcDocRef}
+            clinica={hcExport.clinica}
+            paciente={hcExport.paciente}
+            cliente={hcExport.cliente}
+            consulta={hcExport.consulta}
+          />
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -1740,11 +1852,7 @@ export function DetalleConsulta({
         files: [file],
       });
       await loadArchivosConsulta(paciente.id, consulta.id);
-      try {
-        await onChanged?.();
-      } catch {
-        // La receta ya quedó guardada; el listado puede refrescarse al volver.
-      }
+      void onChanged?.(consulta);
       if (closeOnSuccess) cerrarRecetaModal();
       setFichaMsg("Receta guardada por separado en esta historia.");
       return true;
@@ -1824,11 +1932,7 @@ export function DetalleConsulta({
         files: [file],
       });
       await loadArchivosConsulta(paciente.id, consulta.id);
-      try {
-        await onChanged?.();
-      } catch {
-        // El pedido ya quedó guardado; el listado puede refrescarse al volver.
-      }
+      void onChanged?.(consulta);
       if (closeOnSuccess) cerrarPedidoModal();
       setFichaMsg("Pedido de estudio guardado por separado en esta historia.");
       return true;
@@ -1953,10 +2057,11 @@ export function DetalleConsulta({
         vets={vets}
         initial={consulta}
         onCancel={() => setEditing(false)}
-        onSaved={async (_saved, meta) => {
+        onSaved={async (saved, meta) => {
           setEditing(false);
-          await load();
-          await onChanged();
+          if (saved) setConsulta((prev) => ({ ...prev, ...saved }));
+          else await load();
+          void onChanged?.(saved);
           const docs =
             Array.isArray(meta?.abrirDocs) && meta.abrirDocs.length
               ? meta.abrirDocs
@@ -2442,13 +2547,14 @@ export function DetalleConsulta({
                           const firmadoPor = `${vet.nombre}${
                             vet.matricula ? ` · Mat. ${vet.matricula}` : ""
                           }`;
-                          await cerrarConsulta(consulta.id, {
+                          const closed = await cerrarConsulta(consulta.id, {
                             firmadoPor,
                             firmaImagen: vet.firma_digital,
                             clinicaId,
                           });
-                          await load();
-                          await onChanged();
+                          if (closed) setConsulta((prev) => ({ ...prev, ...closed }));
+                          else await load();
+                          void onChanged?.(closed || consulta);
                         } catch (err) {
                           setError(err instanceof Error ? err.message : "No se pudo cerrar.");
                         } finally {

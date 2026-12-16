@@ -633,6 +633,7 @@ export default function ClinicaPanel() {
           <AgendaSection
             clinicaId={clinica.id}
             compactHeader
+            isActive={tab === "citas"}
             focusPendientes={agendaFocusPendientes}
             onFocusPendientesConsumed={() => setAgendaFocusPendientes(false)}
             onConsultaCreada={(consultaId) => goHistorial(consultaId)}

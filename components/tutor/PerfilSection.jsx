@@ -117,7 +117,9 @@ export default function PerfilSection({ tutor, onSolicitudesChange, compactHeade
         const [profile, clinics, pets, sols, shares, accesos] = await Promise.all([
           obtenerTutor(tutor.id),
           listarClinicas(),
-          listarMascotasTutorCompletas(tutor.id, tutor.email),
+          listarMascotasTutorCompletas(tutor.id, tutor.email, {
+            includeClinicos: false,
+          }),
           listarSolicitudesPerfilTutor(tutor.id, { soloPendientes: true }),
           listarSolicitudesCompartirTutor(tutor.id, { soloPendientes: true }),
           listarSolicitudesAccesoMascotaTutor(tutor.id, { soloPendientes: true }),

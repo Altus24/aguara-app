@@ -47,6 +47,8 @@ function ActivarChapitaForm({ chapitaId, onActivated }) {
   const [foto, setFoto] = useState(null);
   const [preview, setPreview] = useState(null);
   const previewRef = useRef(null);
+  /** Evita re-verificar el mismo tutor al pasar de paso 1 → submit. */
+  const tutorVerifRef = useRef(null);
   const [submitting, setSubmitting] = useState(false);
   const [lookingUp, setLookingUp] = useState(false);
   const [error, setError] = useState('');
@@ -215,15 +217,17 @@ function ActivarChapitaForm({ chapitaId, onActivated }) {
       return;
     }
     if (!validateTutorNuevo()) return;
-    if (
-      !(await verificarTutorAntesDeCrear(null, {
-        email: tutorForm.email_tutor,
-        telefono: tutorForm.telefono_contacto,
-        telefono_secundario: tutorForm.telefono_secundario,
-      }))
-    ) {
-      return;
-    }
+    const verif = await verificarTutorAntesDeCrear(null, {
+      email: tutorForm.email_tutor,
+      telefono: tutorForm.telefono_contacto,
+      telefono_secundario: tutorForm.telefono_secundario,
+    });
+    if (!verif) return;
+    tutorVerifRef.current = {
+      email: String(tutorForm.email_tutor || '').trim().toLowerCase(),
+      telefono: String(tutorForm.telefono_contacto || '').trim(),
+      verif,
+    };
     setStep(2);
   };
 
@@ -249,24 +253,43 @@ function ActivarChapitaForm({ chapitaId, onActivated }) {
           setStep(1);
           return;
         }
-        if (
-          !(await verificarTutorAntesDeCrear(null, {
+        const emailNorm = String(tutorForm.email_tutor || '').trim().toLowerCase();
+        const telNorm = String(tutorForm.telefono_contacto || '').trim();
+        const cached = tutorVerifRef.current;
+        const sameAsCached =
+          cached &&
+          cached.email === emailNorm &&
+          cached.telefono === telNorm &&
+          cached.verif;
+        if (!sameAsCached) {
+          const verif = await verificarTutorAntesDeCrear(null, {
             email: tutorForm.email_tutor,
             telefono: tutorForm.telefono_contacto,
             telefono_secundario: tutorForm.telefono_secundario,
-          }))
-        ) {
-          setSubmitting(false);
-          setStep(1);
-          return;
+          });
+          if (!verif) {
+            setSubmitting(false);
+            setStep(1);
+            return;
+          }
+          tutorVerifRef.current = { email: emailNorm, telefono: telNorm, verif };
         }
-        tutor = await crearTutor({
-          nombreCompleto: tutorForm.nombre_dueno,
-          email: tutorForm.email_tutor,
-          telefono: tutorForm.telefono_contacto,
-          telefonoSecundario: tutorForm.telefono_secundario,
-          direccion: tutorForm.direccion,
-        });
+        const knownTutor =
+          tutorVerifRef.current?.verif?.coincidencia?.tutor ||
+          (tutorVerifRef.current?.verif?.coincidencia?.tipo === 'tutor'
+            ? tutorVerifRef.current.verif.coincidencia.registro
+            : null);
+        if (knownTutor?.id) {
+          tutor = knownTutor;
+        } else {
+          tutor = await crearTutor({
+            nombreCompleto: tutorForm.nombre_dueno,
+            email: tutorForm.email_tutor,
+            telefono: tutorForm.telefono_contacto,
+            telefonoSecundario: tutorForm.telefono_secundario,
+            direccion: tutorForm.direccion,
+          });
+        }
       }
 
       let qrSvg;

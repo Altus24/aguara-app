@@ -18,7 +18,7 @@ import {
   buscarMascotaPorIdentificador,
   crearCliente,
   crearPaciente,
-  listarPacientes,
+  listarPacientesPaginado,
 } from "@/lib/chapitas/clinicaOps";
 import {
   MASCOTA_PHOTO_TYPES,
@@ -102,8 +102,12 @@ export default function RegistrarClienteMascotaPanel({
     let cancelled = false;
     (async () => {
       try {
-        const rows = await listarPacientes(clinicaId);
-        if (!cancelled) setPacientesClinica(rows || []);
+        const result = await listarPacientesPaginado(clinicaId, {
+          limit: 40,
+          offset: 0,
+          reconciliar: false,
+        });
+        if (!cancelled) setPacientesClinica(result.rows || []);
       } catch {
         if (!cancelled) setPacientesClinica([]);
       }
@@ -173,16 +177,13 @@ export default function RegistrarClienteMascotaPanel({
       return;
     }
 
-    if (
-      !(await verificarTutorAntesDeCrear(clinicaId, {
-        email,
-        telefono,
-        telefono_secundario: owner.telefono_secundario,
-        dni: owner.dni,
-      }))
-    ) {
-      return;
-    }
+    const verif = await verificarTutorAntesDeCrear(clinicaId, {
+      email,
+      telefono,
+      telefono_secundario: owner.telefono_secundario,
+      dni: owner.dni,
+    });
+    if (!verif) return;
 
     const confirmMsg =
       mascotaModo === "crear"
@@ -192,14 +193,18 @@ export default function RegistrarClienteMascotaPanel({
 
     setSaving(true);
     try {
-      const cliente = await crearCliente(clinicaId, {
-        nombre_completo: nombre,
-        email,
-        telefono,
-        telefono_secundario: owner.telefono_secundario.trim() || null,
-        direccion: owner.direccion.trim() || null,
-        dni: owner.dni.trim() || null,
-      });
+      const cliente = await crearCliente(
+        clinicaId,
+        {
+          nombre_completo: nombre,
+          email,
+          telefono,
+          telefono_secundario: owner.telefono_secundario.trim() || null,
+          direccion: owner.direccion.trim() || null,
+          dni: owner.dni.trim() || null,
+        },
+        { tutorKnown: verif.coincidencia },
+      );
 
       let paciente = null;
       if (mascotaModo === "crear") {

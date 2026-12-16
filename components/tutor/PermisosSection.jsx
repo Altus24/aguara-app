@@ -88,7 +88,7 @@ export default function PermisosSection({ tutor }) {
       setMessage(
         `Permiso quitado a ${clinicaLabel}. Esa mascota ya no les aparece en gestión.`,
       );
-      await reload();
+      void reload();
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo quitar el permiso.");
     } finally {
@@ -112,7 +112,7 @@ export default function PermisosSection({ tutor }) {
     try {
       await quitarClinicaCabeceraTutor(tutor.id, item.mascota_id);
       setMessage(`Se quitó la clínica de cabecera de ${mascotaLabel}.`);
-      await reload();
+      void reload();
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo quitar la clínica de cabecera.");
     } finally {

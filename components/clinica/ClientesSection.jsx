@@ -54,21 +54,17 @@ import { formatIdentificadorPublico } from "@/lib/chapitas/chapitaId";
 import ClinicReadOnlyBanner from "@/components/clinica/ClinicReadOnlyBanner";
 import { usePanelNestedView } from "@/components/shared/PanelNavContext";
 import {
-  conteoPacientesPorCliente,
-  listarClientesPaginado,
-} from "@/lib/chapitas/clinicaOps";
-
-import {
   asociarMascotaExistenteACliente,
   buscarMascotaPorIdentificador,
+  conteoPacientesPorClienteIds,
   crearCliente,
   crearPaciente,
   crearPago,
   listarCitasRango,
-  listarClientes,
+  listarClientesPaginado,
   listarConsultasRecientesPorPacientes,
-  listarPacientes,
   listarPacientesDeCliente,
+  listarPacientesPaginado,
   listarPagos,
   listarSolicitudesPerfilClinica,
   listarVeterinarios,
@@ -78,6 +74,7 @@ import {
   solicitarCompartirPerfilTutor,
 } from "@/lib/chapitas/clinicaOps";
 import { listarServiciosActivos } from "@/lib/chapitas/clinicas";
+import { loadCached } from "@/lib/chapitas/clinicaCatalogCache";
 import {
   MASCOTA_PHOTO_TYPES,
   prepareMascotaPhotoFile,
@@ -133,9 +130,16 @@ export default function ClientesSection({
     return () => clearTimeout(t);
   }, [busqueda]);
 
-  async function refreshConteos() {
+  async function refreshConteosPara(rows, { merge = false } = {}) {
     try {
-      setConteoMascotas(await conteoPacientesPorCliente(clinicaId));
+      const ids = (rows || []).map((c) => c.id).filter(Boolean);
+      const partial = await conteoPacientesPorClienteIds(clinicaId, ids);
+      setConteoMascotas((prev) => {
+        if (!merge) return partial;
+        const next = new Map(prev);
+        for (const [id, n] of partial) next.set(id, n);
+        return next;
+      });
     } catch {
       /* el listado sigue usable sin conteos */
     }
@@ -147,27 +151,26 @@ export default function ClientesSection({
     else if (!silent) setLoading(true);
     setError("");
     try {
-      const [result] = await Promise.all([
-        listarClientesPaginado(clinicaId, {
-          q: busquedaDebounced,
-          limit: pageSize,
-          offset,
-        }),
-        offset === 0 && !append ? refreshConteos() : Promise.resolve(),
-      ]);
+      const result = await listarClientesPaginado(clinicaId, {
+        q: busquedaDebounced,
+        limit: pageSize,
+        offset,
+      });
       if (seq !== requestSeq.current) return;
       setTotal(result.total || 0);
+      const rows = result.rows ?? [];
       setClientes((prev) => {
-        if (!append) return result.rows ?? [];
+        if (!append) return rows;
         const seen = new Set(prev.map((c) => c.id));
         const merged = [...prev];
-        for (const row of result.rows || []) {
+        for (const row of rows) {
           if (seen.has(row.id)) continue;
           seen.add(row.id);
           merged.push(row);
         }
         return merged;
       });
+      void refreshConteosPara(rows, { merge: append });
     } catch (err) {
       if (seq !== requestSeq.current) return;
       setError(err instanceof Error ? err.message : "No se pudieron cargar los clientes.");
@@ -449,7 +452,8 @@ export default function ClientesSection({
               setTotal((t) => t + 1);
             }
             if (close) setModalNuevo(false);
-            await reload({ silent: true });
+            // Refresco en segundo plano: no bloquear el “guardado OK” con conteos/listado.
+            void reload({ silent: true });
           }}
         />
       </PanelModal>
@@ -481,7 +485,6 @@ export default function ClientesSection({
                 setClientes((prev) => mergeClienteEnLista(prev, updated));
               }
               setClienteEditId(null);
-              await reload({ silent: true });
             }}
           />
         ) : null}
@@ -553,8 +556,12 @@ export function NuevoClienteForm({ clinicaId, clinicaNombre, onCreated }) {
     let cancelled = false;
     (async () => {
       try {
-        const rows = await listarPacientes(clinicaId);
-        if (!cancelled) setPacientesClinica(rows || []);
+        const result = await listarPacientesPaginado(clinicaId, {
+          limit: 40,
+          offset: 0,
+          reconciliar: false,
+        });
+        if (!cancelled) setPacientesClinica(result.rows || []);
       } catch {
         if (!cancelled) setPacientesClinica([]);
       }
@@ -605,16 +612,13 @@ export function NuevoClienteForm({ clinicaId, clinicaNombre, onCreated }) {
       }
     }
 
-    if (
-      !(await verificarTutorAntesDeCrear(clinicaId, {
-        email: form.email,
-        telefono: form.telefono,
-        telefono_secundario: form.telefono_secundario,
-        dni: form.dni,
-      }))
-    ) {
-      return;
-    }
+    const verif = await verificarTutorAntesDeCrear(clinicaId, {
+      email: form.email,
+      telefono: form.telefono,
+      telefono_secundario: form.telefono_secundario,
+      dni: form.dni,
+    });
+    if (!verif) return;
 
     const confirmLabel =
       mascotaModo === "crear"
@@ -626,7 +630,9 @@ export function NuevoClienteForm({ clinicaId, clinicaNombre, onCreated }) {
 
     setSaving(true);
     try {
-      const cliente = await crearCliente(clinicaId, form);
+      const cliente = await crearCliente(clinicaId, form, {
+        tutorKnown: verif.coincidencia,
+      });
       try {
         if (mascotaModo === "crear") {
           await crearPaciente(clinicaId, {
@@ -1518,49 +1524,61 @@ export function FichaCliente({
   });
   const [savingPago, setSavingPago] = useState(false);
 
+  async function loadCatalogos() {
+    const [vetsRows, serviciosRows] = await Promise.all([
+      loadCached(clinicaId, "vets", () => listarVeterinarios(clinicaId)),
+      loadCached(clinicaId, "servicios", () => listarServiciosActivos(clinicaId)),
+    ]);
+    setVets((vetsRows || []).filter((vet) => vet.activo !== false));
+    setServicios(serviciosRows || []);
+  }
+
+  /** Datos del cliente + mascotas/pagos/citas (sin re-pedir catálogos). */
+  async function loadDatos({ withCatalogos = false } = {}) {
+    const ahora = new Date();
+    const hasta = new Date(ahora);
+    hasta.setDate(hasta.getDate() + 90);
+    const tasks = [
+      obtenerCliente(clienteId),
+      listarPacientesDeCliente(clienteId),
+      listarPagos(clinicaId, { clienteId }),
+      listarSolicitudesPerfilClinica(clinicaId, { soloPendientes: true }),
+      listarCitasRango(clinicaId, ahora.toISOString(), hasta.toISOString()),
+    ];
+    if (withCatalogos) tasks.push(loadCatalogos());
+    const [c, m, p, sols, citasRango] = await Promise.all(tasks);
+    setCliente(c);
+    setMascotas(m);
+    setPagos(p);
+    setPendientes((sols || []).filter((s) => s.cliente_id === clienteId));
+    setForm({
+      nombre_completo: c.nombre_completo || "",
+      email: c.email || "",
+      telefono: c.telefono || "",
+      telefono_secundario: c.telefono_secundario || "",
+      direccion: c.direccion || "",
+      dni: c.dni || "",
+    });
+    const proxima = (citasRango || []).find(
+      (cita) =>
+        cita.cliente_id === clienteId &&
+        !["cancelada", "lista_espera", "no_asistio"].includes(String(cita.estado || "")),
+    );
+    setProximaCita(proxima || null);
+    setVisitas(
+      await listarConsultasRecientesPorPacientes(
+        clinicaId,
+        (m || []).map((mascota) => mascota.id),
+        { limit: 8 },
+      ),
+    );
+  }
+
   async function load() {
     setLoading(true);
     setError("");
     try {
-      const ahora = new Date();
-      const hasta = new Date(ahora);
-      hasta.setDate(hasta.getDate() + 90);
-      const [c, m, p, sols, vetsRows, serviciosRows, citasRango] = await Promise.all([
-        obtenerCliente(clienteId),
-        listarPacientesDeCliente(clienteId),
-        listarPagos(clinicaId, { clienteId }),
-        listarSolicitudesPerfilClinica(clinicaId, { soloPendientes: true }),
-        listarVeterinarios(clinicaId),
-        listarServiciosActivos(clinicaId),
-        listarCitasRango(clinicaId, ahora.toISOString(), hasta.toISOString()),
-      ]);
-      setCliente(c);
-      setMascotas(m);
-      setPagos(p);
-      setPendientes((sols || []).filter((s) => s.cliente_id === clienteId));
-      setVets((vetsRows || []).filter((vet) => vet.activo !== false));
-      setServicios(serviciosRows || []);
-      setForm({
-        nombre_completo: c.nombre_completo || "",
-        email: c.email || "",
-        telefono: c.telefono || "",
-        telefono_secundario: c.telefono_secundario || "",
-        direccion: c.direccion || "",
-        dni: c.dni || "",
-      });
-      const proxima = (citasRango || []).find(
-        (cita) =>
-          cita.cliente_id === clienteId &&
-          !["cancelada", "lista_espera", "no_asistio"].includes(String(cita.estado || "")),
-      );
-      setProximaCita(proxima || null);
-      setVisitas(
-        await listarConsultasRecientesPorPacientes(
-          clinicaId,
-          (m || []).map((mascota) => mascota.id),
-          { limit: 8 },
-        ),
-      );
+      await loadDatos({ withCatalogos: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo cargar el cliente.");
     } finally {
@@ -1614,7 +1632,7 @@ export function FichaCliente({
         setMessage("Sin cambios en el perfil.");
       }
       setEditing(false);
-      await load();
+      void loadDatos();
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo guardar.");
     } finally {
@@ -1969,7 +1987,7 @@ export function FichaCliente({
               onSaved={async () => {
                 setShowCitaForm(false);
                 setMessage("Turno creado y confirmado.");
-                await load();
+                void loadDatos();
               }}
             />
           </div>
@@ -1990,7 +2008,7 @@ export function FichaCliente({
               onSaved={async () => {
                 setShowConsultaForm(false);
                 setMessage("Consulta / historia clínica creada.");
-                await load();
+                void loadDatos();
               }}
             />
           </div>
@@ -2233,7 +2251,7 @@ export function FichaCliente({
                   ? `Mascota “${mascotaNombre}” agregada al cliente.`
                   : "Mascota agregada al cliente.",
               );
-              await load();
+              void loadDatos();
             }}
           />
         </PanelModal>
@@ -2247,20 +2265,21 @@ export function FichaCliente({
               if (!(await confirmGuardar("el pago"))) return;
               setSavingPago(true);
               try {
-                await crearPago(clinicaId, {
+                const pago = await crearPago(clinicaId, {
                   cliente_id: clienteId,
                   paciente_id: pagoForm.paciente_id || null,
                   monto: pagoForm.monto,
                   concepto: pagoForm.concepto,
                   metodo: pagoForm.metodo,
                 });
+                if (pago) setPagos((prev) => [pago, ...(prev || [])]);
                 setPagoForm({
                   monto: "",
                   concepto: "Consulta",
                   metodo: "efectivo",
                   paciente_id: "",
                 });
-                await load();
+                void loadDatos();
               } catch (err) {
                 setError(err instanceof Error ? err.message : "No se pudo registrar el pago.");
               } finally {

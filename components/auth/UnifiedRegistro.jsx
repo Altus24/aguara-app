@@ -8,12 +8,20 @@ import AuthShell from "@/components/auth/AuthShell";
 import ClinicaRegistro from "@/components/clinica/ClinicaRegistro";
 import TutorRegistro from "@/components/tutor/TutorRegistro";
 
+function safeInternalPath(value, fallback) {
+  const raw = String(value || "").trim();
+  if (!raw.startsWith("/") || raw.startsWith("//")) return fallback;
+  return raw;
+}
+
 export default function UnifiedRegistro() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const fromParam = searchParams.get("from");
   const initialRol =
     String(searchParams.get("rol") || "").toLowerCase() === "clinica" ? "clinica" : "tutor";
   const [rol, setRol] = useState(initialRol);
+  const tutorRedirectAfter = safeInternalPath(fromParam, "/tutor?tab=perfil");
 
   useEffect(() => {
     setRol(initialRol);
@@ -21,8 +29,18 @@ export default function UnifiedRegistro() {
 
   function changeRol(next) {
     setRol(next);
-    router.replace(`/registro?rol=${next}`, { scroll: false });
+    const qs = new URLSearchParams();
+    qs.set("rol", next);
+    if (fromParam) qs.set("from", fromParam);
+    router.replace(`/registro?${qs.toString()}`, { scroll: false });
   }
+
+  const loginHref = (() => {
+    const qs = new URLSearchParams();
+    qs.set("rol", rol);
+    if (fromParam) qs.set("from", fromParam);
+    return `/login?${qs.toString()}`;
+  })();
 
   return (
     <AuthShell
@@ -33,7 +51,7 @@ export default function UnifiedRegistro() {
         <p className="text-sm text-slate-500">
           ¿Ya tenés cuenta?{" "}
           <Link
-            href={`/login?rol=${rol}`}
+            href={loginHref}
             className="font-medium text-[#f37021] hover:text-[#d85a12]"
           >
             Iniciar sesión
@@ -51,7 +69,11 @@ export default function UnifiedRegistro() {
             : "Registrá tus datos y la primera mascota. Por ahora la contraseña es el mismo email."}
         </p>
         <div className="mt-5">
-          {rol === "clinica" ? <ClinicaRegistro embedded /> : <TutorRegistro embedded />}
+          {rol === "clinica" ? (
+            <ClinicaRegistro embedded />
+          ) : (
+            <TutorRegistro embedded redirectTo={tutorRedirectAfter} />
+          )}
         </div>
       </div>
     </AuthShell>

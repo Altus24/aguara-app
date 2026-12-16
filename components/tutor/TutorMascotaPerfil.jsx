@@ -294,7 +294,7 @@ export default function TutorMascotaPerfil({
         fallecido,
       });
       setEditing(false);
-      await reload();
+      void reload();
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudieron guardar los datos.");
     } finally {
@@ -373,7 +373,7 @@ export default function TutorMascotaPerfil({
         setClinicaRefMsg("Clínica de referencia guardada.");
         setShowClinicaRefModal(false);
         setEditing(false);
-        await reload();
+        void reload();
       } catch (err) {
         setClinicaRefMsg(
           err instanceof Error ? err.message : "No se pudo guardar la clínica.",
@@ -408,7 +408,7 @@ export default function TutorMascotaPerfil({
       setClinicaRefMsg(seleccion ? "Clínica de cabecera guardada." : "Clínica quitada.");
       setShowClinicaRefModal(false);
       setEditing(false);
-      await reload();
+      void reload();
     } catch (err) {
       setClinicaRefMsg(
         err instanceof Error ? err.message : "No se pudo guardar la clínica.",
@@ -429,7 +429,7 @@ export default function TutorMascotaPerfil({
     try {
       await actualizarFotoMascota(chapitaId, file);
       setFotoMsg("Foto actualizada.");
-      await reload();
+      void reload();
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo actualizar la foto.");
     } finally {
@@ -655,7 +655,7 @@ export default function TutorMascotaPerfil({
           ? "Aviso de mascota perdida activado."
           : "Marcaste a tu mascota como encontrada.",
       );
-      await reload();
+      void reload();
     } catch (err) {
       setError(
         err instanceof Error

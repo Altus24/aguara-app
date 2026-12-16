@@ -199,7 +199,9 @@ export default function RecordatoriosSection({ tutor }) {
     try {
       const [hist, pets, citas] = await Promise.all([
         historialClinicoTutor(tutor.id, tutor.email),
-        listarMascotasTutorCompletas(tutor.id, tutor.email),
+        listarMascotasTutorCompletas(tutor.id, tutor.email, {
+          includeClinicos: false,
+        }),
         listarCitasTutor(tutor.id, tutor.email),
       ]);
       setData({
@@ -435,7 +437,7 @@ export default function RecordatoriosSection({ tutor }) {
         onSaved={async () => {
           setShowAdd(false);
           setEditing(null);
-          await reload({ silent: true });
+          void reload({ silent: true });
         }}
       />
 

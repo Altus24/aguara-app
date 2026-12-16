@@ -39,6 +39,7 @@ import {
   provinciaPorDefecto,
   provinciasDisponibles,
 } from "@/lib/chapitas/ubicacionesAr";
+import { pathTurneroClinica } from "@/lib/chapitas/turneroPublico";
 import {
   DIAS_SEMANA,
   actualizarClinica,
@@ -235,8 +236,38 @@ function Ubicacion({ clinica, onSaved }) {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [logoError, setLogoError] = useState("");
+  const [linkMsg, setLinkMsg] = useState("");
   const [editing, setEditing] = useState(() => !clinicaPerfilCompleto(clinica));
   const clinicaIdRef = useRef(clinica.id);
+
+  const turneroPath = pathTurneroClinica(clinica.id);
+  const turneroUrl =
+    typeof window !== "undefined"
+      ? `${window.location.origin}${turneroPath}`
+      : turneroPath;
+
+  async function copiarLinkTurnero() {
+    setLinkMsg("");
+    try {
+      const url =
+        typeof window !== "undefined"
+          ? `${window.location.origin}${turneroPath}`
+          : turneroPath;
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url);
+      } else {
+        const input = document.createElement("input");
+        input.value = url;
+        document.body.appendChild(input);
+        input.select();
+        document.execCommand("copy");
+        document.body.removeChild(input);
+      }
+      setLinkMsg("Link copiado. Podés compartirlo con tutores.");
+    } catch {
+      setLinkMsg("No se pudo copiar. Copiá el link a mano.");
+    }
+  }
 
   const provincias = useMemo(() => provinciasDisponibles(), []);
   const ciudades = useMemo(() => ciudadesDeProvincia(form.provincia), [form.provincia]);
@@ -508,6 +539,30 @@ function Ubicacion({ clinica, onSaved }) {
               }
               className="sm:col-span-2"
             />
+            {clinica.permite_citas_tutor !== false ? (
+              <div className="sm:col-span-2 space-y-2 rounded-xl border border-aguara-orange/20 bg-[#fff4eb]/60 px-3 py-3">
+                <p className="text-sm font-medium text-aguara-ink">Link del turnero</p>
+                <p className="break-all text-xs text-stone-600">{turneroUrl}</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    className={secondaryBtnClass}
+                    onClick={copiarLinkTurnero}
+                  >
+                    Copiar link
+                  </button>
+                  <a
+                    href={turneroPath}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-sm font-medium text-aguara-orange hover:underline"
+                  >
+                    Abrir turnero
+                  </a>
+                </div>
+                {linkMsg ? <p className="text-xs text-emerald-700">{linkMsg}</p> : null}
+              </div>
+            ) : null}
           </div>
         </div>
       ) : (
@@ -808,6 +863,30 @@ function Ubicacion({ clinica, onSaved }) {
               />
               Permitir que tutores soliciten / reprogramen turnos online
             </label>
+            {form.permite_citas_tutor ? (
+              <div className="sm:col-span-2 space-y-2 rounded-xl border border-aguara-orange/20 bg-[#fff4eb]/60 px-3 py-3">
+                <p className="text-sm font-medium text-aguara-ink">Link del turnero</p>
+                <p className="break-all text-xs text-stone-600">{turneroUrl}</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    className={secondaryBtnClass}
+                    onClick={copiarLinkTurnero}
+                  >
+                    Copiar link
+                  </button>
+                  <a
+                    href={turneroPath}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-sm font-medium text-aguara-orange hover:underline"
+                  >
+                    Abrir turnero
+                  </a>
+                </div>
+                {linkMsg ? <p className="text-xs text-emerald-700">{linkMsg}</p> : null}
+              </div>
+            ) : null}
           </div>
           {error ? <p className="text-sm text-red-700">{error}</p> : null}
           {message ? <p className="text-sm text-emerald-700">{message}</p> : null}
@@ -847,6 +926,7 @@ function Veterinarios({ clinicaId }) {
   const [viewHorarios, setViewHorarios] = useState([]);
   const [viewServicios, setViewServicios] = useState([]);
   const [viewLoading, setViewLoading] = useState(false);
+  const vetServiciosSaveRef = useRef(null);
 
   async function reload() {
     setItems(await listarVeterinarios(clinicaId));
@@ -912,7 +992,13 @@ function Veterinarios({ clinicaId }) {
   async function handleSubmit(event) {
     event.preventDefault();
     event.stopPropagation();
-    if (!(await confirmGuardar(editingId ? "el perfil del veterinario" : "el nuevo veterinario"))) {
+    if (
+      !(await confirmGuardar(
+        editingId
+          ? "el perfil y los servicios del veterinario"
+          : "el nuevo veterinario",
+      ))
+    ) {
       return;
     }
     setSaving(true);
@@ -931,14 +1017,19 @@ function Veterinarios({ clinicaId }) {
         email: form.email,
         matricula: form.matricula,
         firma_digital: form.firma_digital,
-        // La especialidad se elige abajo (checkboxes); no la pisamos desde este formulario.
+        // La especialidad la sincroniza guardarServiciosDeVeterinario.
         especialidad: existing?.especialidad ?? null,
       };
       if (editingId) {
-        await actualizarVeterinario(editingId, payload);
+        const vetId = editingId;
+        await actualizarVeterinario(vetId, payload);
+        // Persistir checkboxes de servicios (antes estaban solo en un botón aparte).
+        if (typeof vetServiciosSaveRef.current === "function") {
+          await vetServiciosSaveRef.current();
+        }
         await reload();
         setError("");
-        setMessage("Datos del veterinario guardados.");
+        setMessage("Perfil y servicios del veterinario guardados.");
         setShowForm(false);
         setEditingId(null);
         setForm(emptyVetForm);
@@ -1159,6 +1250,7 @@ function Veterinarios({ clinicaId }) {
             <VetServiciosPanel
               clinicaId={clinicaId}
               veterinarioId={editingId}
+              saveRef={vetServiciosSaveRef}
               onSaved={() => reload().catch(() => {})}
             />
           </div>
@@ -1704,12 +1796,17 @@ function VetHorariosPanel({ clinicaId, veterinarioId }) {
   );
 }
 
-function VetServiciosPanel({ clinicaId, veterinarioId, onSaved }) {
+function VetServiciosPanel({ clinicaId, veterinarioId, onSaved, saveRef }) {
   const [servicios, setServicios] = useState([]);
   const [selected, setSelected] = useState([]);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
+  const selectedRef = useRef([]);
+
+  useEffect(() => {
+    selectedRef.current = selected;
+  }, [selected]);
 
   async function reload() {
     const [all, ids] = await Promise.all([
@@ -1722,8 +1819,12 @@ function VetServiciosPanel({ clinicaId, veterinarioId, onSaved }) {
       .slice()
       .sort((a, b) => String(a.nombre || "").localeCompare(String(b.nombre || ""), "es"));
     setServicios(disponibles);
-    const validIds = new Set(disponibles.map((s) => s.id));
-    setSelected(ids.filter((id) => validIds.has(id)));
+    const validIds = new Set(disponibles.map((s) => String(s.id)));
+    const nextSelected = (ids || [])
+      .map((id) => String(id))
+      .filter((id) => validIds.has(id));
+    setSelected(nextSelected);
+    selectedRef.current = nextSelected;
   }
 
   useEffect(() => {
@@ -1731,17 +1832,32 @@ function VetServiciosPanel({ clinicaId, veterinarioId, onSaved }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clinicaId, veterinarioId]);
 
+  // Permite que el "Guardar" del modal persista también estos checkboxes.
+  useEffect(() => {
+    if (!saveRef) return undefined;
+    saveRef.current = async () => {
+      await guardarServiciosDeVeterinario(veterinarioId, selectedRef.current);
+    };
+    return () => {
+      saveRef.current = null;
+    };
+  }, [saveRef, veterinarioId]);
+
   function toggle(id) {
-    setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+    const sid = String(id);
+    setSelected((prev) =>
+      prev.includes(sid) ? prev.filter((x) => x !== sid) : [...prev, sid],
+    );
   }
 
   return (
     <div className="space-y-3 rounded-xl border border-stone-200 bg-stone-50/70 p-3">
       <div>
-        <h5 className="text-sm font-semibold text-aguara-ink">Servicios</h5>
+        <h5 className="text-sm font-semibold text-aguara-ink">Servicios que atiende</h5>
         <p className="text-xs text-stone-500">
-          Solo aparecen los servicios activos de la clínica. Al crear un turno, se listarán estos
-          para este veterinario.
+          Marcá los servicios activos de la clínica que este veterinario ofrece. Se guardan al
+          pulsar <span className="font-medium text-stone-700">Guardar</span> abajo o el botón de
+          esta sección.
         </p>
       </div>
       {servicios.length === 0 ? (
@@ -1750,35 +1866,36 @@ function VetServiciosPanel({ clinicaId, veterinarioId, onSaved }) {
         </p>
       ) : (
         <ul className="grid gap-2 sm:grid-cols-2">
-          {servicios.map((s) => (
-            <li key={s.id}>
-              <label className="flex cursor-pointer items-center gap-2 text-sm text-aguara-ink">
-                <input
-                  type="checkbox"
-                  checked={selected.includes(s.id)}
-                  onChange={() => toggle(s.id)}
-                />
-                <span>{s.nombre}</span>
-              </label>
-            </li>
-          ))}
+          {servicios.map((s) => {
+            const sid = String(s.id);
+            return (
+              <li key={sid}>
+                <label className="flex cursor-pointer items-center gap-2 text-sm text-aguara-ink">
+                  <input
+                    type="checkbox"
+                    checked={selected.includes(sid)}
+                    onChange={() => toggle(sid)}
+                  />
+                  <span>{s.nombre}</span>
+                </label>
+              </li>
+            );
+          })}
         </ul>
       )}
       {error ? <p className="text-sm text-red-700">{error}</p> : null}
       {message ? <p className="text-sm text-emerald-700">{message}</p> : null}
       <button
         type="button"
-        className={`${primaryBtnClass} !h-10 !w-10 !px-0`}
+        className={`${primaryBtnClass} gap-2`}
         disabled={saving || servicios.length === 0}
-        title={saving ? "Guardando…" : "Guardar servicios"}
-        aria-label={saving ? "Guardando…" : "Guardar servicios"}
         onClick={async () => {
           setSaving(true);
           setError("");
           setMessage("");
           try {
             if (!(await confirmGuardar("los servicios del veterinario"))) return;
-            await guardarServiciosDeVeterinario(veterinarioId, selected);
+            await guardarServiciosDeVeterinario(veterinarioId, selectedRef.current);
             setMessage("Servicios actualizados.");
             await reload();
             onSaved?.();
@@ -1789,7 +1906,7 @@ function VetServiciosPanel({ clinicaId, veterinarioId, onSaved }) {
           }
         }}
       >
-        {saving ? <span className="text-xs">…</span> : <IconEdit className="h-4 w-4" />}
+        {saving ? "Guardando…" : "Guardar servicios"}
       </button>
     </div>
   );

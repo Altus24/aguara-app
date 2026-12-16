@@ -42,7 +42,9 @@ export default function DashboardSection({ tutor, onNavigate }) {
       setError("");
       try {
         const [mascotasData, citasData, historial, sols, shares] = await Promise.all([
-          listarMascotasTutorCompletas(tutor.id, tutor.email),
+          listarMascotasTutorCompletas(tutor.id, tutor.email, {
+            includeClinicos: false,
+          }),
           listarCitasTutor(tutor.id, tutor.email),
           historialClinicoTutor(tutor.id, tutor.email).catch(() => ({
             vacunas: [],

@@ -34,6 +34,7 @@ import {
   scoreCercaniaTexto,
 } from "@/lib/chapitas/clinicaCercania";
 import {
+  filtrarServiciosParaTurno,
   listarServiciosActivos,
   listarServiciosDeVeterinario,
   servicioRequiereOrdenMedica,
@@ -346,6 +347,10 @@ export default function AgendaSection({ tutor, prefill = null, onPrefillConsumed
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState(null);
   const [prefMascotaId, setPrefMascotaId] = useState(null);
+  const [prefClinicaId, setPrefClinicaId] = useState(null);
+  const [prefServicioId, setPrefServicioId] = useState(null);
+  const [prefFecha, setPrefFecha] = useState(null);
+  const [prefHora, setPrefHora] = useState(null);
   const [accionId, setAccionId] = useState("");
   const [detalleCita, setDetalleCita] = useState(null);
 
@@ -381,7 +386,7 @@ export default function AgendaSection({ tutor, prefill = null, onPrefillConsumed
     try {
       await cancelarCitaTutor(tutor.id, tutor.email, cita.id);
       setDetalleCita(null);
-      await reload();
+      void reload();
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo cancelar el turno.");
     } finally {
@@ -404,7 +409,9 @@ export default function AgendaSection({ tutor, prefill = null, onPrefillConsumed
     try {
       const [citas, pets, clinics] = await Promise.all([
         listarCitasTutor(tutor.id, tutor.email),
-        listarMascotasTutorCompletas(tutor.id, tutor.email),
+        listarMascotasTutorCompletas(tutor.id, tutor.email, {
+          includeClinicos: false,
+        }),
         listarClinicasParaTurnos(),
       ]);
       setProximas(citas.proximas);
@@ -423,15 +430,19 @@ export default function AgendaSection({ tutor, prefill = null, onPrefillConsumed
   }, [tutor.id, tutor.email]);
 
   useEffect(() => {
-    if (!prefill?.openForm && !prefill?.mascotaId) return;
+    if (!prefill?.openForm && !prefill?.mascotaId && !prefill?.clinicaId) return;
     if (loading) return;
     if (!permiteSolicitar || mascotas.length === 0) {
       onPrefillConsumed?.();
       return;
     }
     setPrefMascotaId(prefill.mascotaId || null);
+    setPrefClinicaId(prefill.clinicaId || null);
+    setPrefServicioId(prefill.servicioId || null);
+    setPrefFecha(prefill.fecha || null);
+    setPrefHora(prefill.hora || null);
     setEditing(null);
-    setShowForm(Boolean(prefill.openForm));
+    setShowForm(Boolean(prefill.openForm || prefill.clinicaId));
     onPrefillConsumed?.();
   }, [prefill, loading, permiteSolicitar, mascotas.length, onPrefillConsumed]);
 
@@ -482,16 +493,28 @@ export default function AgendaSection({ tutor, prefill = null, onPrefillConsumed
           clinicas={clinicas}
           initial={editing}
           preferMascotaId={prefMascotaId}
+          preferClinicaId={prefClinicaId}
+          preferServicioId={prefServicioId}
+          preferFecha={prefFecha}
+          preferHora={prefHora}
           onCancel={() => {
             setShowForm(false);
             setEditing(null);
             setPrefMascotaId(null);
+            setPrefClinicaId(null);
+            setPrefServicioId(null);
+            setPrefFecha(null);
+            setPrefHora(null);
           }}
           onSaved={async () => {
             setShowForm(false);
             setEditing(null);
             setPrefMascotaId(null);
-            await reload();
+            setPrefClinicaId(null);
+            setPrefServicioId(null);
+            setPrefFecha(null);
+            setPrefHora(null);
+            void reload();
           }}
         />
       ) : null}
@@ -674,22 +697,39 @@ function toTimeLabel(iso) {
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
-function CitaForm({ tutor, mascotas, clinicas, initial, preferMascotaId, onCancel, onSaved }) {
-  const defaultClinica = tutor.clinica_preferida_id || clinicas[0]?.id || "";
+function CitaForm({
+  tutor,
+  mascotas,
+  clinicas,
+  initial,
+  preferMascotaId,
+  preferClinicaId,
+  preferServicioId,
+  preferFecha,
+  preferHora,
+  onCancel,
+  onSaved,
+}) {
+  const defaultClinica =
+    preferClinicaId ||
+    tutor.clinica_preferida_id ||
+    clinicas[0]?.id ||
+    "";
   const [form, setForm] = useState({
     clinica_id: initial?.clinica_id || defaultClinica,
     veterinario_id: initial?.veterinario_id || "",
-    servicio_id: initial?.servicio_id || "",
+    servicio_id: initial?.servicio_id || preferServicioId || "",
     paciente_key: "",
-    fecha: toDateInput(initial?.inicio) || "",
-    hora: toTimeLabel(initial?.inicio) || "",
+    fecha: toDateInput(initial?.inicio) || preferFecha || "",
+    hora: toTimeLabel(initial?.inicio) || preferHora || "",
     motivo: initial?.motivo || "",
     notas: initial?.notas || "",
   });
   const [vets, setVets] = useState([]);
   const [loadingVets, setLoadingVets] = useState(false);
   const [servicios, setServicios] = useState([]);
-  const [serviciosVet, setServiciosVet] = useState([]);
+  /** null = sin vet / cargando; [] = vet sin mapa; [...] = servicios del vet. */
+  const [serviciosVet, setServiciosVet] = useState(null);
   const [slots, setSlots] = useState([]);
   const [loadingSlots, setLoadingSlots] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -790,6 +830,22 @@ function CitaForm({ tutor, mascotas, clinicas, initial, preferMascotaId, onCance
       );
     }
 
+    // Asegurar clínica del link público aunque el filtro de búsqueda la oculte.
+    if (
+      preferClinicaId &&
+      !rows.some((c) => String(c.id) === String(preferClinicaId))
+    ) {
+      const preferida = clinicas.find((c) => String(c.id) === String(preferClinicaId));
+      if (preferida) {
+        rows.unshift({
+          ...preferida,
+          especialidades: espPorClinica.get(preferida.id) || [],
+          _km: null,
+          _scoreTexto: 0,
+        });
+      }
+    }
+
     return rows;
   }, [
     clinicas,
@@ -799,6 +855,7 @@ function CitaForm({ tutor, mascotas, clinicas, initial, preferMascotaId, onCance
     ordenarCercania,
     origenCoords,
     origenTexto,
+    preferClinicaId,
   ]);
 
   useEffect(() => {
@@ -822,6 +879,8 @@ function CitaForm({ tutor, mascotas, clinicas, initial, preferMascotaId, onCance
     if (!form.clinica_id) return;
     if (clinicasOpciones.some((c) => c.id === form.clinica_id)) return;
     if (initial?.id) return;
+    // Prefill desde link público: no borrar aunque el filtro de lista la oculte.
+    if (preferClinicaId && String(preferClinicaId) === String(form.clinica_id)) return;
     setForm((f) => ({
       ...f,
       clinica_id: "",
@@ -829,7 +888,7 @@ function CitaForm({ tutor, mascotas, clinicas, initial, preferMascotaId, onCance
       servicio_id: "",
       hora: "",
     }));
-  }, [clinicasOpciones, form.clinica_id, initial?.id]);
+  }, [clinicasOpciones, form.clinica_id, initial?.id, preferClinicaId]);
 
   async function activarCercania() {
     setGeoMsg("");
@@ -883,6 +942,7 @@ function CitaForm({ tutor, mascotas, clinicas, initial, preferMascotaId, onCance
           paciente_key: m.key,
           clinica_id:
             initial?.clinica_id ||
+            preferClinicaId ||
             m.clinica_cabecera_id ||
             f.clinica_id ||
             defaultClinica,
@@ -894,7 +954,8 @@ function CitaForm({ tutor, mascotas, clinicas, initial, preferMascotaId, onCance
         setForm((f) => ({
           ...f,
           paciente_key: m.key,
-          clinica_id: f.clinica_id || m.clinica_cabecera_id || defaultClinica,
+          clinica_id:
+            preferClinicaId || f.clinica_id || m.clinica_cabecera_id || defaultClinica,
         }));
       }
     } else if (mascotas.length === 1) {
@@ -902,10 +963,28 @@ function CitaForm({ tutor, mascotas, clinicas, initial, preferMascotaId, onCance
       setForm((f) => ({
         ...f,
         paciente_key: m.key,
-        clinica_id: f.clinica_id || m.clinica_cabecera_id || defaultClinica,
+        clinica_id:
+          preferClinicaId || f.clinica_id || m.clinica_cabecera_id || defaultClinica,
+      }));
+    } else if (preferClinicaId) {
+      setForm((f) => ({
+        ...f,
+        clinica_id: preferClinicaId,
+        servicio_id: f.servicio_id || preferServicioId || "",
+        fecha: f.fecha || preferFecha || "",
+        hora: f.hora || preferHora || "",
       }));
     }
-  }, [initial, mascotas, defaultClinica, preferMascotaId]);
+  }, [
+    initial,
+    mascotas,
+    defaultClinica,
+    preferMascotaId,
+    preferClinicaId,
+    preferServicioId,
+    preferFecha,
+    preferHora,
+  ]);
 
   useEffect(() => {
     let cancelled = false;
@@ -970,10 +1049,29 @@ function CitaForm({ tutor, mascotas, clinicas, initial, preferMascotaId, onCance
   }, [form.clinica_id]);
 
   const segunDisponibilidad = form.veterinario_id === VET_SEGUN_DISPONIBILIDAD;
-  const serviciosDisponibles =
-    !segunDisponibilidad && form.veterinario_id && serviciosVet.length > 0
-      ? serviciosVet
-      : servicios;
+  const vetSeleccionado = useMemo(
+    () =>
+      (vets || []).find((v) => String(v.id) === String(form.veterinario_id)) || null,
+    [vets, form.veterinario_id],
+  );
+  const serviciosDisponibles = useMemo(
+    () =>
+      filtrarServiciosParaTurno({
+        serviciosClinica: servicios,
+        serviciosVeterinario:
+          segunDisponibilidad || !form.veterinario_id ? null : serviciosVet,
+        especialidad: vetSeleccionado?.especialidad,
+        veterinarioId: form.veterinario_id,
+        segunDisponibilidad,
+      }),
+    [
+      servicios,
+      serviciosVet,
+      vetSeleccionado?.especialidad,
+      form.veterinario_id,
+      segunDisponibilidad,
+    ],
+  );
 
   const servicioSeleccionado =
     serviciosDisponibles.find((s) => String(s.id) === String(form.servicio_id)) || null;
@@ -1008,19 +1106,32 @@ function CitaForm({ tutor, mascotas, clinicas, initial, preferMascotaId, onCance
   }, [form.clinica_id]);
 
   useEffect(() => {
+    if (!form.servicio_id) return;
+    if (
+      form.veterinario_id &&
+      form.veterinario_id !== VET_SEGUN_DISPONIBILIDAD &&
+      serviciosVet == null
+    ) {
+      return;
+    }
+    if (serviciosDisponibles.some((s) => String(s.id) === String(form.servicio_id))) {
+      return;
+    }
+    setForm((f) => ({ ...f, servicio_id: "", hora: "" }));
+  }, [form.servicio_id, form.veterinario_id, serviciosDisponibles, serviciosVet]);
+
+  useEffect(() => {
     let cancelled = false;
     async function loadServiciosVet() {
       if (!form.veterinario_id || form.veterinario_id === VET_SEGUN_DISPONIBILIDAD) {
-        setServiciosVet([]);
+        setServiciosVet(null);
         return;
       }
+      setServiciosVet(null);
       try {
         const rows = await listarServiciosDeVeterinario(form.veterinario_id);
         if (cancelled) return;
-        setServiciosVet(rows);
-        if (rows.length && form.servicio_id && !rows.some((s) => s.id === form.servicio_id)) {
-          setForm((f) => ({ ...f, servicio_id: "", hora: "" }));
-        }
+        setServiciosVet(rows || []);
       } catch {
         if (!cancelled) setServiciosVet([]);
       }
@@ -1029,7 +1140,6 @@ function CitaForm({ tutor, mascotas, clinicas, initial, preferMascotaId, onCance
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [form.veterinario_id]);
 
   useEffect(() => {
@@ -1333,7 +1443,7 @@ function CitaForm({ tutor, mascotas, clinicas, initial, preferMascotaId, onCance
             ))}
           </select>
         </Field>
-        {serviciosDisponibles.length > 0 ? (
+        {form.clinica_id ? (
           <Field label="Tipo de consulta" id="t-cita-srv">
             <select
               id="t-cita-srv"
@@ -1342,16 +1452,36 @@ function CitaForm({ tutor, mascotas, clinicas, initial, preferMascotaId, onCance
               onChange={(e) =>
                 setForm((f) => ({ ...f, servicio_id: e.target.value, hora: "" }))
               }
-              disabled={!form.clinica_id}
+              disabled={!form.clinica_id || serviciosDisponibles.length === 0}
               required={requiereOrdenMedica}
             >
-              <option value="">Cualquiera</option>
+              <option value="">
+                {serviciosDisponibles.length ? "Cualquiera" : "Sin servicios disponibles"}
+              </option>
               {serviciosDisponibles.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.nombre}
                 </option>
               ))}
             </select>
+            {!servicios.length ? (
+              <p className="mt-1 text-xs text-amber-700">
+                Esta clínica no tiene servicios activos cargados.
+              </p>
+            ) : !segunDisponibilidad &&
+              form.veterinario_id &&
+              serviciosDisponibles.length === 0 ? (
+              <p className="mt-1 text-xs text-amber-700">
+                Ese veterinario no atiende ninguno de los servicios activos de la clínica.
+              </p>
+            ) : !segunDisponibilidad &&
+              form.veterinario_id &&
+              Array.isArray(serviciosVet) &&
+              serviciosVet.length > 0 ? (
+              <p className="mt-1 text-xs text-stone-500">
+                Solo servicios que ofrece este veterinario y están activos en la clínica.
+              </p>
+            ) : null}
           </Field>
         ) : null}
         <Field label="Mascota" id="t-cita-masc">

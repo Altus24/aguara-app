@@ -4,6 +4,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
+function safeInternalPath(value, fallback) {
+  const raw = String(value || "").trim();
+  if (!raw.startsWith("/") || raw.startsWith("//")) return fallback;
+  return raw;
+}
+
 import MascotaRegistroFields, {
   EMPTY_PET_FORM,
   validateMascotaRegistroForm,
@@ -37,9 +43,10 @@ const emptyTutor = {
   dni: "",
 };
 
-export default function TutorRegistro({ embedded = false }) {
+export default function TutorRegistro({ embedded = false, redirectTo = null }) {
   const { register, isAuthenticated, authLoading } = useTutorAuth();
   const router = useRouter();
+  const afterAuthPath = safeInternalPath(redirectTo, "/tutor");
   const [tutorForm, setTutorForm] = useState(emptyTutor);
   const [petForm, setPetForm] = useState(EMPTY_PET_FORM);
   const [foto, setFoto] = useState(null);
@@ -51,9 +58,9 @@ export default function TutorRegistro({ embedded = false }) {
 
   useEffect(() => {
     if (!authLoading && isAuthenticated) {
-      router.replace("/tutor");
+      router.replace(afterAuthPath);
     }
-  }, [authLoading, isAuthenticated, router]);
+  }, [authLoading, isAuthenticated, router, afterAuthPath]);
 
   useEffect(() => {
     listarClinicas()
@@ -131,8 +138,12 @@ export default function TutorRegistro({ embedded = false }) {
         mascota: petForm,
         foto,
       });
-      // Perfil abre en edición si falta dirección (calle / barrio / Maps).
-      router.replace("/tutor?tab=perfil");
+      // Si venís del turnero público, volvés a sacar el turno; si no, al perfil.
+      router.replace(
+        redirectTo
+          ? afterAuthPath
+          : "/tutor?tab=perfil",
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo registrar.");
     } finally {

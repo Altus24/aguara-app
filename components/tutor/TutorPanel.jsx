@@ -210,6 +210,10 @@ export default function TutorPanel() {
 
     const sacar = searchParams.get("sacar") === "1";
     const mascota = searchParams.get("mascota");
+    const clinica = searchParams.get("clinica");
+    const servicio = searchParams.get("servicio");
+    const fecha = searchParams.get("fecha");
+    const hora = searchParams.get("hora");
     const escaneoFlag = searchParams.get("escaneo") === "1";
 
     if (escaneoFlag) {
@@ -222,6 +226,10 @@ export default function TutorPanel() {
         agendaPrefill: {
           openForm: true,
           mascotaId: mascota || null,
+          clinicaId: clinica || null,
+          servicioId: servicio || null,
+          fecha: fecha || null,
+          hora: hora || null,
         },
       });
     } else if (mascota) {

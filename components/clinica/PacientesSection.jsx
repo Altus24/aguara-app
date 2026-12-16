@@ -120,7 +120,6 @@ import {
 import { listarServiciosActivos } from "@/lib/chapitas/clinicas";
 import { RAZA_OTRA, esRazaOtra, razasParaEspecie } from "@/lib/chapitas/razas";
 import { crearTratamiento } from "@/lib/chapitas/mascotaPerfil";
-import { supabase } from "@/lib/chapitas/supabaseClient";
 import { verificarTutorAntesDeCrear } from "@/lib/chapitas/verificarTutorAlta";
 import { useClinicAuth } from "@/context/ClinicAuthContext";
 import { loadCached } from "@/lib/chapitas/clinicaCatalogCache";
@@ -363,8 +362,11 @@ export default function PacientesSection({
 
   async function openModalNueva() {
     setModalNueva(true);
+    if ((clientes || []).length) return;
     try {
-      setClientes((await listarClientes(clinicaId)) ?? []);
+      setClientes(
+        (await loadCached(clinicaId, "clientes", () => listarClientes(clinicaId))) ?? [],
+      );
     } catch {
       /* el formulario muestra vacío y permite alta de tutor nuevo */
     }
@@ -715,8 +717,20 @@ export default function PacientesSection({
           clinicaId={clinicaId}
           clientes={clientes}
           submitLabel="Guardar mascota"
-          onClientCreated={async () => {
-            setClientes((await listarClientes(clinicaId)) ?? []);
+          onClientCreated={async (cliente) => {
+            if (cliente?.id) {
+              setClientes((prev) => {
+                if ((prev || []).some((c) => String(c.id) === String(cliente.id))) return prev;
+                return [...(prev || []), cliente].sort((a, b) =>
+                  String(a.nombre_completo || "").localeCompare(
+                    String(b.nombre_completo || ""),
+                    "es",
+                  ),
+                );
+              });
+            } else {
+              setClientes((await listarClientes(clinicaId)) ?? []);
+            }
           }}
           onCreated={async () => {
             setModalNueva(false);
@@ -793,30 +807,6 @@ export function NuevoPacienteForm({
     }
   }
 
-  async function uploadFotoPaciente() {
-    if (!foto) return null;
-    const uploadFile = await prepareMascotaPhotoFile(foto);
-    const extension =
-      uploadFile.type === "image/png"
-        ? "png"
-        : uploadFile.type === "image/webp"
-          ? "webp"
-          : "jpg";
-    const path = `clinica/${clinicaId}/${crypto.randomUUID()}.${extension}`;
-    const { error: uploadError } = await supabase.storage
-      .from("mascotas-fotos")
-      .upload(path, uploadFile, { contentType: uploadFile.type, upsert: false });
-    if (uploadError) {
-      throw new Error(
-        /bucket not found/i.test(uploadError.message)
-          ? "Falta el bucket mascotas-fotos."
-          : "No se pudo subir la foto.",
-      );
-    }
-    const { data } = supabase.storage.from("mascotas-fotos").getPublicUrl(path);
-    return data.publicUrl;
-  }
-
   async function handleSubmit(event) {
     event.preventDefault();
     setError("");
@@ -834,35 +824,39 @@ export function NuevoPacienteForm({
         setError("El email del tutor es obligatorio para que figure en Tutores Aguará.");
         return;
       }
-      if (
-        !(await verificarTutorAntesDeCrear(clinicaId, {
-          email: form.nuevo_cliente_email,
-          telefono: form.nuevo_cliente_telefono,
-          telefono_secundario: form.nuevo_cliente_telefono_secundario,
-          dni: form.nuevo_cliente_dni,
-        }))
-      ) {
-        return;
-      }
+    }
+    let tutorVerif = null;
+    if (modoTutor === "nuevo") {
+      tutorVerif = await verificarTutorAntesDeCrear(clinicaId, {
+        email: form.nuevo_cliente_email,
+        telefono: form.nuevo_cliente_telefono,
+        telefono_secundario: form.nuevo_cliente_telefono_secundario,
+        dni: form.nuevo_cliente_dni,
+      });
+      if (!tutorVerif) return;
     }
     if (!(await confirmGuardar("el nuevo paciente"))) return;
     setSaving(true);
     try {
       let clienteId = form.cliente_id;
       if (modoTutor === "nuevo") {
-        const cliente = await crearCliente(clinicaId, {
-          nombre_completo: form.nuevo_cliente_nombre,
-          email: form.nuevo_cliente_email,
-          telefono: form.nuevo_cliente_telefono,
-          telefono_secundario: form.nuevo_cliente_telefono_secundario,
-          direccion: form.nuevo_cliente_direccion,
-          dni: form.nuevo_cliente_dni,
-        });
+        const cliente = await crearCliente(
+          clinicaId,
+          {
+            nombre_completo: form.nuevo_cliente_nombre,
+            email: form.nuevo_cliente_email,
+            telefono: form.nuevo_cliente_telefono,
+            telefono_secundario: form.nuevo_cliente_telefono_secundario,
+            direccion: form.nuevo_cliente_direccion,
+            dni: form.nuevo_cliente_dni,
+          },
+          { tutorKnown: tutorVerif?.coincidencia },
+        );
         clienteId = cliente.id;
-        await onClientCreated?.();
+        await onClientCreated?.(cliente);
       }
       if (!clienteId) throw new Error("Seleccioná un tutor existente o registrá uno nuevo.");
-      const fotoUrl = await uploadFotoPaciente();
+      // Una sola subida/compresión dentro de crearPaciente (foto ya preparada en handlePhoto).
       await crearPaciente(clinicaId, {
         cliente_id: clienteId,
         nombre: form.nombre_mascota,
@@ -878,7 +872,7 @@ export function NuevoPacienteForm({
         enfermedad: form.enfermedad,
         medicacion: form.medicacion,
         datos_adicionales: form.datos_adicionales,
-        foto_url: fotoUrl,
+        foto: foto || null,
         chapita_codigo: form.chapita_codigo,
         clinica_cabecera_id: form.clinica_cabecera_id || null,
         clinica_ref_nombre: form.clinica_ref_nombre,
@@ -1181,51 +1175,112 @@ export function FichaPaciente({
     });
   }
 
-  async function reloadFicha({ waitSecondary = true } = {}) {
-    // 1) Paciente primero → permite pintar la ficha sin esperar HC completa.
-    const p = await obtenerPaciente(pacienteId);
-    setPaciente(p);
-    setEditForm(formFromPaciente(p));
-    setNotasInternas(p?.notas_internas || "");
+  /**
+   * @param {{ waitSecondary?: boolean, parts?: string[]|null }} [opts]
+   * parts: perfil | vacunas | desparas | archivos | recordatorios | tratamientos | consultas | catalogos
+   * null/omit = todas (apertura de ficha).
+   */
+  async function reloadFicha({ waitSecondary = true, parts = null } = {}) {
+    const all = !parts || !parts.length;
+    const want = (name) => all || parts.includes(name);
+    const needsScope =
+      want("vacunas") ||
+      want("desparas") ||
+      want("archivos") ||
+      want("consultas") ||
+      want("perfil");
 
-    const { scopeIds } = await resolverAlcanceHcPaciente(p, clinicaId);
+    let p = paciente;
+    if (want("perfil") || all || (needsScope && !p)) {
+      p = await obtenerPaciente(pacienteId);
+      if (want("perfil") || all) {
+        setPaciente(p);
+        setEditForm(formFromPaciente(p));
+        setNotasInternas(p?.notas_internas || "");
+      }
+    }
+    if (!p && needsScope) {
+      p = await obtenerPaciente(pacienteId);
+    }
 
-    // 2) Datos de la pestaña Vacunas + catálogos (cacheados 60s).
-    const [rec, trat, vetsRows, serviciosRows, clientesRows, v, d, a] =
-      await Promise.all([
-        listarRecordatoriosPaciente(pacienteId),
-        listarTratamientosPaciente(pacienteId),
-        loadCached(clinicaId, "vets", () => listarVeterinarios(clinicaId)),
-        loadCached(clinicaId, "servicios", () => listarServiciosActivos(clinicaId)),
-        loadCached(clinicaId, "clientes", () => listarClientes(clinicaId)),
-        listarVacunasPacienteCompletas(p, { clinicaId, scopeIds }),
-        listarDesparasitacionesPacienteCompletas(p, { clinicaId, scopeIds }),
-        listarArchivosPacienteCompletas(p, { clinicaId, scopeIds }),
-      ]);
+    let scopeIds = null;
+    if (needsScope && p) {
+      ({ scopeIds } = await resolverAlcanceHcPaciente(p, clinicaId));
+    }
 
-    setVacunas(v);
-    setDesparas(d);
-    setArchivos(a);
-    setRecordatorios(rec);
-    setTratamientos(trat);
-    setVets((vetsRows || []).filter((vet) => vet.activo !== false));
-    setServicios(serviciosRows || []);
-    setClientes(clientesRows || []);
-    syncSeleccion(d, setDespSel);
-    syncSeleccion(a, setArchivoSel);
-    syncSeleccion(rec, setRecordatorioSel);
-    syncSeleccion(trat, setTratamientoSel);
+    const tasks = [];
 
-    // 3) Consultas HC (payloads grandes) en segundo plano salvo mutaciones.
-    const secondary = listarConsultasPacienteCompletas(p, {
-      clinicaId,
-      scopeIds,
-    }).then((c) => {
-      setConsultas(c);
-      return c;
-    });
-    if (waitSecondary) await secondary;
-    else void secondary;
+    if (want("catalogos") || all) {
+      tasks.push(
+        Promise.all([
+          loadCached(clinicaId, "vets", () => listarVeterinarios(clinicaId)),
+          loadCached(clinicaId, "servicios", () => listarServiciosActivos(clinicaId)),
+          loadCached(clinicaId, "clientes", () => listarClientes(clinicaId)),
+        ]).then(([vetsRows, serviciosRows, clientesRows]) => {
+          setVets((vetsRows || []).filter((vet) => vet.activo !== false));
+          setServicios(serviciosRows || []);
+          setClientes(clientesRows || []);
+        }),
+      );
+    }
+
+    if (want("recordatorios") || all) {
+      tasks.push(
+        listarRecordatoriosPaciente(pacienteId).then((rec) => {
+          setRecordatorios(rec);
+          syncSeleccion(rec || [], setRecordatorioSel);
+        }),
+      );
+    }
+
+    if (want("tratamientos") || all) {
+      tasks.push(
+        listarTratamientosPaciente(pacienteId).then((trat) => {
+          setTratamientos(trat);
+          syncSeleccion(trat || [], setTratamientoSel);
+        }),
+      );
+    }
+
+    if ((want("vacunas") || all) && p) {
+      tasks.push(
+        listarVacunasPacienteCompletas(p, { clinicaId, scopeIds }).then((v) => {
+          setVacunas(v);
+        }),
+      );
+    }
+
+    if ((want("desparas") || all) && p) {
+      tasks.push(
+        listarDesparasitacionesPacienteCompletas(p, { clinicaId, scopeIds }).then((d) => {
+          setDesparas(d);
+          syncSeleccion(d || [], setDespSel);
+        }),
+      );
+    }
+
+    if ((want("archivos") || all) && p) {
+      tasks.push(
+        listarArchivosPacienteCompletas(p, { clinicaId, scopeIds }).then((a) => {
+          setArchivos(a);
+          syncSeleccion(a || [], setArchivoSel);
+        }),
+      );
+    }
+
+    await Promise.all(tasks);
+
+    if ((want("consultas") || all) && p) {
+      const secondary = listarConsultasPacienteCompletas(p, {
+        clinicaId,
+        scopeIds,
+      }).then((c) => {
+        setConsultas(c);
+        return c;
+      });
+      if (waitSecondary) await secondary;
+      else void secondary;
+    }
   }
 
   function cancelEditPerfil() {
@@ -1271,12 +1326,9 @@ export function FichaPaciente({
       }
       setEditing(false);
       setFichaMsg("Datos de la mascota actualizados.");
-      try {
-        await reloadFicha();
-      } catch {
-        setPaciente((prev) => ({ ...prev, ...finalPaciente }));
-        setEditForm(formFromPaciente({ ...paciente, ...finalPaciente }));
-      }
+      setPaciente((prev) => ({ ...prev, ...finalPaciente }));
+      setEditForm(formFromPaciente({ ...paciente, ...finalPaciente }));
+      void reloadFicha({ parts: ["perfil"], waitSecondary: false });
     } catch (err) {
       setFichaErr(err instanceof Error ? err.message : "No se pudo guardar el perfil.");
     } finally {
@@ -2165,7 +2217,13 @@ export function FichaPaciente({
           onSaved={async (consulta, meta) => {
             setShowHcForm(false);
             setCitaMsg(`Historia clínica creada para ${paciente.nombre}.`);
-            await reloadFicha();
+            if (consulta?.id) {
+              setConsultas((prev) => [
+                consulta,
+                ...(prev || []).filter((c) => String(c.id) !== String(consulta.id)),
+              ]);
+            }
+            void reloadFicha({ parts: ["consultas"], waitSecondary: false });
             if (consulta?.id) {
               const docs =
                 Array.isArray(meta?.abrirDocs) && meta.abrirDocs.length
@@ -2264,7 +2322,10 @@ export function FichaPaciente({
                         proxima_fecha,
                         imagen_url: imagen_url || null,
                       });
-                      await reloadFicha();
+                      await reloadFicha({
+                        parts: ["vacunas", "recordatorios"],
+                        waitSecondary: false,
+                      });
                     } finally {
                       setBusyFicha(false);
                     }
@@ -2302,7 +2363,10 @@ export function FichaPaciente({
                         }
                         await actualizarVacuna(vacuna.id, patch);
                       }
-                      await reloadFicha();
+                      await reloadFicha({
+                        parts: ["vacunas", "recordatorios"],
+                        waitSecondary: false,
+                      });
                     } finally {
                       setBusyFicha(false);
                     }
@@ -2319,7 +2383,10 @@ export function FichaPaciente({
                       } else {
                         await eliminarVacuna(vacuna.id);
                       }
-                      await reloadFicha();
+                      await reloadFicha({
+                        parts: ["vacunas", "recordatorios"],
+                        waitSecondary: false,
+                      });
                     } finally {
                       setBusyFicha(false);
                     }
@@ -2383,7 +2450,10 @@ export function FichaPaciente({
                             });
                           }
                           setFichaMsg("Comprobante antirrábica actualizado.");
-                          await reloadFicha();
+                          await reloadFicha({
+                            parts: ["vacunas"],
+                            waitSecondary: false,
+                          });
                         } finally {
                           setBusyFicha(false);
                         }
@@ -2406,7 +2476,7 @@ export function FichaPaciente({
                         creado_por: actorClinica,
                       });
                       setFichaMsg("Carnet de vacunación guardado.");
-                      await reloadFicha();
+                      await reloadFicha({ parts: ["archivos"], waitSecondary: false });
                     } finally {
                       setBusyFicha(false);
                     }
@@ -2418,7 +2488,7 @@ export function FichaPaciente({
                     try {
                       await eliminarArchivo(item.id);
                       setFichaMsg("Imagen del carnet eliminada.");
-                      await reloadFicha();
+                      await reloadFicha({ parts: ["archivos"], waitSecondary: false });
                     } finally {
                       setBusyFicha(false);
                     }
@@ -2457,7 +2527,7 @@ export function FichaPaciente({
                         proxima_fecha,
                       });
                       setFichaMsg("Desparasitación actualizada.");
-                      await reloadFicha();
+                      await reloadFicha({ parts: ["desparas"], waitSecondary: false });
                     } catch (err) {
                       setFichaErr(
                         err instanceof Error
@@ -2481,7 +2551,7 @@ export function FichaPaciente({
                         proxima_fecha,
                       });
                       setFichaMsg("Desparasitación actualizada.");
-                      await reloadFicha();
+                      await reloadFicha({ parts: ["desparas"], waitSecondary: false });
                     } catch (err) {
                       setFichaErr(
                         err instanceof Error
@@ -2602,7 +2672,10 @@ export function FichaPaciente({
                         }
                         setFichaMsg("Tratamiento guardado.");
                         setTratamientoCloseNonce((n) => n + 1);
-                        void reloadFicha();
+                        void reloadFicha({
+                          parts: ["tratamientos"],
+                          waitSecondary: false,
+                        });
                       } catch (err) {
                         setFichaErr(
                           err instanceof Error
@@ -2772,7 +2845,10 @@ export function FichaPaciente({
                         setFichaMsg("Recordatorio cargado para el tutor.");
                         // Remount: cierra el formulario y deja visible el listado con scroll.
                         setRecordatorioCloseNonce((n) => n + 1);
-                        void reloadFicha();
+                        void reloadFicha({
+                          parts: ["recordatorios"],
+                          waitSecondary: false,
+                        });
                       } catch (err) {
                         setFichaErr(
                           err instanceof Error
@@ -2922,7 +2998,7 @@ export function FichaPaciente({
                             ? "Archivo adjuntado."
                             : `${files.length} archivos adjuntados.`,
                         );
-                        await reloadFicha();
+                        await reloadFicha({ parts: ["archivos"], waitSecondary: false });
                       } catch (err) {
                         setFichaErr(
                           err instanceof Error
@@ -3011,8 +3087,15 @@ export function FichaPaciente({
               setSelectedConsultaId(null);
               setAutoOpenDoc(null);
             }}
-            onChanged={async () => {
-              await reloadFicha();
+            onChanged={async (saved) => {
+              if (saved?.id) {
+                setConsultas((prev) =>
+                  (prev || []).map((c) =>
+                    String(c.id) === String(saved.id) ? { ...c, ...saved } : c,
+                  ),
+                );
+              }
+              void reloadFicha({ parts: ["consultas", "archivos"], waitSecondary: false });
             }}
           />
         ) : null}

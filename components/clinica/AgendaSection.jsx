@@ -5,16 +5,22 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import CitaForm from "@/components/clinica/CitaForm";
 import {
   IconCalendar,
+  IconCheck,
+  IconClock,
+  IconFile,
   IconFilter,
   IconList,
   IconPlus,
   IconSearch,
+  IconUser,
+  IconX,
 } from "@/components/panel/icons";
-import { PanelModal } from "@/components/panel/ui";
+import { PanelAvatar, PanelModal } from "@/components/panel/ui";
 import {
   EstadoBadge,
   formatDate,
   formatDateTime,
+  formatTime,
 } from "@/components/clinica/ui";
 import {
   addDaysISO,
@@ -51,8 +57,10 @@ import { listarSlotsSegunDisponibilidad } from "@/lib/chapitas/tutorPortal";
 import { confirmAccion, confirmGuardar } from "@/lib/confirmAction";
 
 const SLOT_MINUTES = 30;
-const ROW_PX = 72;
+/** Altura por media hora: alcanza para mascota + vet (~88px/hora). */
+const ROW_PX = 44;
 const DAY_NAMES = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
+const DAY_SHORT = ["DOM", "LUN", "MAR", "MIÉ", "JUE", "VIE", "SÁB"];
 
 function pad2(n) {
   return String(n).padStart(2, "0");
@@ -113,35 +121,26 @@ function slotsDelDiaEnCalendario(horarios, day, vetId) {
 }
 
 function slotTone(estado) {
+  // Bloques compactos con acento lateral (estilo Google Calendar).
   if (estado === "pendiente") {
-    return "border-yellow-300 bg-yellow-50 text-yellow-950 hover:bg-yellow-100";
+    return "border border-yellow-200/80 border-l-[3px] border-l-yellow-500 bg-yellow-50 text-yellow-950 hover:bg-yellow-100/90";
   }
   if (estado === "confirmada") {
-    return "border-orange-200 bg-[#fff4eb] text-stone-800 hover:bg-[#ffe8d6]";
+    return "border border-orange-200/70 border-l-[3px] border-l-[#f37021] bg-[#fff4eb] text-stone-800 hover:bg-[#ffe8d6]";
   }
   if (estado === "lista_espera") {
-    return "border-dashed border-violet-300 bg-violet-50/80 text-violet-950 hover:bg-violet-100";
+    return "border border-dashed border-violet-300 border-l-[3px] border-l-violet-500 bg-violet-50/80 text-violet-950 hover:bg-violet-100";
   }
   if (estado === "en_espera" || estado === "en_atencion") {
-    return "border-violet-200 bg-violet-50 text-violet-950";
+    return "border border-violet-200/80 border-l-[3px] border-l-violet-500 bg-violet-50 text-violet-950";
   }
   if (estado === "finalizada") {
-    return "border-stone-200 bg-stone-50 text-stone-600";
+    return "border border-stone-200 border-l-[3px] border-l-stone-400 bg-stone-50 text-stone-600";
   }
   if (estado === "cancelada" || estado === "no_asistio") {
-    return "border-stone-200 bg-stone-50 text-stone-400 line-through";
+    return "border border-stone-200 border-l-[3px] border-l-stone-300 bg-stone-50 text-stone-400 line-through";
   }
-  return "border-stone-200 bg-white text-stone-800";
-}
-
-function statusDotClass(estado) {
-  if (estado === "pendiente") return "bg-yellow-400";
-  if (estado === "confirmada") return "bg-orange-400";
-  if (estado === "lista_espera") return "bg-violet-500";
-  if (estado === "en_espera" || estado === "en_atencion") return "bg-violet-400";
-  if (estado === "finalizada") return "bg-stone-400";
-  if (estado === "cancelada" || estado === "no_asistio") return "bg-stone-300";
-  return "bg-emerald-500";
+  return "border border-stone-200 border-l-[3px] border-l-emerald-500 bg-white text-stone-800";
 }
 
 function formatVetLabel(nombre) {
@@ -237,6 +236,41 @@ function llegadaWalkInLabel(cita) {
   }
 }
 
+function citaHorarioLabel(cita) {
+  if (!cita?.inicio) {
+    return esWalkIn(cita) ? "Sin horario asignado" : "Sin horario";
+  }
+  return `${formatDate(cita.inicio)} — ${formatTime(cita.inicio)} hs`;
+}
+
+function DetailRow({ icon: Icon, label, value }) {
+  return (
+    <div className="flex items-start gap-2.5">
+      {Icon ? (
+        <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg bg-stone-100 text-stone-500">
+          <Icon className="h-3.5 w-3.5" />
+        </span>
+      ) : null}
+      <div className="min-w-0">
+        <p className="text-[11px] font-medium uppercase tracking-wide text-stone-400">
+          {label}
+        </p>
+        <p className="mt-0.5 text-sm font-medium text-aguara-ink">{value || "—"}</p>
+      </div>
+    </div>
+  );
+}
+
+const btnPrimaryClass =
+  "inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-aguara-orange px-3.5 text-sm font-medium text-white hover:bg-aguara-orange-deep disabled:opacity-60";
+const btnSecondaryClass =
+  "inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-stone-300 bg-white px-3.5 text-sm font-medium text-stone-700 hover:border-stone-400 disabled:opacity-60";
+const btnAccentOutlineClass =
+  "inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-aguara-orange/40 bg-white px-3.5 text-sm font-medium text-aguara-orange hover:bg-[#fff4eb] disabled:opacity-60";
+const btnGhostLinkClass =
+  "inline-flex items-center gap-1.5 text-sm font-medium text-aguara-orange hover:underline";
+
+
 function IconGrip({ className = "size-4" }) {
   return (
     <svg viewBox="0 0 16 16" className={className} fill="currentColor" aria-hidden>
@@ -259,8 +293,31 @@ function citaDurationMs(cita) {
   return Math.max(SLOT_MINUTES * 60 * 1000, end - start);
 }
 
-const STACK_CARD_PX = 58;
 const DND_CITA_MIME = "application/x-aguara-cita-id";
+
+function minutosAhora() {
+  const n = new Date();
+  return n.getHours() * 60 + n.getMinutes();
+}
+
+/** Offset vertical de la línea “ahora” dentro del cuerpo del grid (bajo el header). */
+function offsetAhoraEnEje(timeAxis) {
+  if (!timeAxis?.length) return null;
+  const nowMins = minutosAhora();
+  const first = parseMinutes(timeAxis[0]);
+  const last = parseMinutes(timeAxis[timeAxis.length - 1]) + SLOT_MINUTES;
+  if (nowMins < first || nowMins >= last) return null;
+
+  for (let i = 0; i < timeAxis.length; i++) {
+    const t = parseMinutes(timeAxis[i]);
+    const next =
+      i + 1 < timeAxis.length ? parseMinutes(timeAxis[i + 1]) : t + SLOT_MINUTES;
+    if (nowMins >= t && nowMins < next) {
+      return i * ROW_PX + ((nowMins - t) / Math.max(1, next - t)) * ROW_PX;
+    }
+  }
+  return null;
+}
 
 export default function AgendaSection({
   clinicaId,
@@ -270,6 +327,7 @@ export default function AgendaSection({
   onOpenPaciente,
   compactHeader = false,
   readOnly = false,
+  isActive = true,
 }) {
   const [weekStart, setWeekStart] = useState(() => startOfWeekMonday());
   const [vetId, setVetId] = useState("");
@@ -300,10 +358,25 @@ export default function AgendaSection({
   const [draggingCitaId, setDraggingCitaId] = useState(null);
   const [dropTargetKey, setDropTargetKey] = useState(null);
   const [reprogramandoDrop, setReprogramandoDrop] = useState(false);
+  const [nowTick, setNowTick] = useState(() => Date.now());
   const dragMovedRef = useRef(false);
+  const draggingCitaIdRef = useRef(null);
   const agendaScrollRef = useRef(null);
+  const agendaHeaderRef = useRef(null);
+  const [agendaHeaderH, setAgendaHeaderH] = useState(76);
   const dragAutoScrollRafRef = useRef(null);
   const dragPointerRef = useRef({ x: 0, y: 0 });
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNowTick(Date.now()), 60_000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  useEffect(() => {
+    if (!showForm && !isActive) return;
+    void reloadServicios();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showForm, isActive, clinicaId]);
 
   const weekDays = useMemo(() => weekDaysFrom(weekStart), [weekStart]);
   const weekLabel = useMemo(() => {
@@ -347,6 +420,23 @@ export default function AgendaSection({
   const sinHorariosConfigurados = !(horarios || []).some((h) => h.activo !== false);
 
   const todayKey = toDateKey(new Date());
+  const nowLineTop = useMemo(() => {
+    void nowTick;
+    return offsetAhoraEnEje(timeAxis);
+  }, [timeAxis, nowTick]);
+  const showNowLine = Boolean(
+    nowLineTop != null && days.some((d) => toDateKey(d) === todayKey),
+  );
+
+  useEffect(() => {
+    const el = agendaHeaderRef.current;
+    if (!el) return undefined;
+    const measure = () => setAgendaHeaderH(el.offsetHeight || 76);
+    measure();
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
+    ro?.observe(el);
+    return () => ro?.disconnect();
+  }, [days.length, loading]);
 
   const citasFiltradas = useMemo(() => {
     const hoy = toDateKey(new Date());
@@ -407,14 +497,41 @@ export default function AgendaSection({
     ).length;
   }, [citas]);
 
-  async function reload(currentWeekStart = weekStart, currentVet = vetId) {
-    setLoading(true);
+  async function reloadServicios() {
+    if (!clinicaId) return;
+    try {
+      const s = await listarServiciosActivos(clinicaId);
+      setServicios(s || []);
+    } catch {
+      /* el form también recarga por su cuenta */
+    }
+  }
+
+  /** Catálogos estables: solo al montar / cambio de clínica (o invalidación). */
+  async function reloadCatalogos() {
+    if (!clinicaId) return;
+    const [v, h, p, cl, s] = await Promise.all([
+      listarVeterinarios(clinicaId),
+      listarHorarios(clinicaId),
+      listarPacientes(clinicaId),
+      listarClientes(clinicaId),
+      listarServiciosActivos(clinicaId),
+    ]);
+    setVets((v || []).filter((vet) => vet.activo !== false));
+    setHorarios(h || []);
+    setPacientes(p || []);
+    setClientes(cl || []);
+    setServicios(s || []);
+  }
+
+  /** Datos volátiles de la grilla: citas de la semana, espera y pendientes. */
+  async function reloadAgenda(currentWeekStart = weekStart, currentVet = vetId, { silent = false } = {}) {
+    if (!clinicaId) return;
+    if (!silent) setLoading(true);
     setError("");
     try {
       const weekEnd = addDaysISO(currentWeekStart, 6);
-      const [v, h, c, e, p, cl, s, pend] = await Promise.all([
-        listarVeterinarios(clinicaId),
-        listarHorarios(clinicaId),
+      const [c, e, pend] = await Promise.all([
         listarCitasRango(
           clinicaId,
           startOfDayISO(currentWeekStart),
@@ -422,29 +539,56 @@ export default function AgendaSection({
           currentVet || undefined,
         ),
         listarEspera(clinicaId),
-        listarPacientes(clinicaId),
-        listarClientes(clinicaId),
-        listarServiciosActivos(clinicaId),
         listarCitasPendientes(clinicaId),
       ]);
-      setVets(v.filter((vet) => vet.activo !== false));
-      setHorarios(h);
-      setCitas(c);
-      setEspera(e);
-      setPacientes(p);
-      setClientes(cl);
-      setServicios(s);
-      // Sin vet (según disponibilidad con varios) siempre visible para que la clínica asigne.
+      setCitas(c || []);
+      setEspera(e || []);
       setPendientes(
         currentVet
-          ? pend.filter((x) => !x.veterinario_id || x.veterinario_id === currentVet)
-          : pend,
+          ? (pend || []).filter((x) => !x.veterinario_id || x.veterinario_id === currentVet)
+          : pend || [],
       );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo cargar la agenda.");
+    } finally {
+      if (!silent) setLoading(false);
+    }
+  }
+
+  /** Carga inicial: catálogos + agenda. */
+  async function reload(currentWeekStart = weekStart, currentVet = vetId) {
+    setLoading(true);
+    setError("");
+    try {
+      await Promise.all([
+        reloadCatalogos(),
+        reloadAgenda(currentWeekStart, currentVet, { silent: true }),
+      ]);
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo cargar la agenda.");
     } finally {
       setLoading(false);
     }
+  }
+
+  function applyCitaLocal(updated) {
+    if (!updated?.id) return;
+    const id = String(updated.id);
+    const merge = (list) =>
+      (list || []).map((row) => (String(row.id) === id ? { ...row, ...updated } : row));
+    setCitas(merge);
+    setPendientes(merge);
+    setEspera(merge);
+    setSelectedCita((prev) => (prev && String(prev.id) === id ? { ...prev, ...updated } : prev));
+  }
+
+  function removeCitaLocal(citaId) {
+    if (!citaId) return;
+    const id = String(citaId);
+    const drop = (list) => (list || []).filter((row) => String(row.id) !== id);
+    setCitas(drop);
+    setPendientes(drop);
+    setEspera(drop);
   }
 
   useEffect(() => {
@@ -463,9 +607,9 @@ export default function AgendaSection({
         if (first?.inicio) {
           const target = startOfWeekMonday(new Date(first.inicio));
           setWeekStart(target);
-          await reload(target, vetId);
+          await reloadAgenda(target, vetId);
         } else {
-          await reload(weekStart, vetId);
+          await reloadAgenda(weekStart, vetId);
         }
         if (cancelled) return;
         setSelectedCita(first);
@@ -490,19 +634,21 @@ export default function AgendaSection({
   function shiftWeek(deltaWeeks) {
     const next = addDaysISO(weekStart, deltaWeeks * 7);
     setWeekStart(next);
-    reload(next, vetId);
+    void reloadAgenda(next, vetId);
   }
 
   async function onEstado(id, estado, { veterinarioId } = {}) {
     try {
       const result = await cambiarEstadoCita(id, estado, { veterinarioId });
+      const { consulta_creada: consultaCreada, ...citaUpdated } = result || {};
+      applyCitaLocal(citaUpdated);
       setSelectedCita(null);
       setVetAsignarId("");
       setError("");
-      const consultaId = result?.consulta_creada?.id || null;
+      const consultaId = consultaCreada?.id || null;
       if (estado === "finalizada" && consultaId) {
         setMessage("Turno realizado. Abriendo la historia clínica…");
-        await reload();
+        void reloadAgenda(weekStart, vetId, { silent: true });
         onConsultaCreada?.(consultaId);
         return;
       }
@@ -513,7 +659,7 @@ export default function AgendaSection({
             ? "Turno confirmado."
             : "",
       );
-      await reload();
+      void reloadAgenda(weekStart, vetId, { silent: true });
     } catch (err) {
       setMessage("");
       setError(err instanceof Error ? err.message : "No se pudo cambiar el estado.");
@@ -544,10 +690,11 @@ export default function AgendaSection({
     }
     try {
       await liberarHorarioCitaCancelada(cita.id);
+      removeCitaLocal(cita.id);
       setSelectedCita(null);
       setError("");
       setMessage("Horario liberado. Ya podés cargar un nuevo turno en ese horario.");
-      await reload();
+      void reloadAgenda(weekStart, vetId, { silent: true });
     } catch (err) {
       setMessage("");
       setError(err instanceof Error ? err.message : "No se pudo liberar el horario.");
@@ -564,7 +711,7 @@ export default function AgendaSection({
       const monday = startOfWeekMonday(new Date(cita.inicio));
       if (toDateKey(monday) !== toDateKey(weekStart)) {
         setWeekStart(monday);
-        reload(monday, vetId);
+        void reloadAgenda(monday, vetId);
       }
     }
   }
@@ -744,12 +891,13 @@ export default function AgendaSection({
   }
 
   function onCitaDragStart(event, cita) {
-    if (!citaEsArrastrable(cita?.estado) || reprogramandoDrop) {
+    if (readOnly || !citaEsArrastrable(cita?.estado) || reprogramandoDrop) {
       event.preventDefault();
       return;
     }
     dragMovedRef.current = false;
     dragPointerRef.current = { x: event.clientX, y: event.clientY };
+    draggingCitaIdRef.current = cita.id;
     setDraggingCitaId(cita.id);
     event.dataTransfer.effectAllowed = "move";
     try {
@@ -769,8 +917,12 @@ export default function AgendaSection({
       cancelAnimationFrame(dragAutoScrollRafRef.current);
       dragAutoScrollRafRef.current = null;
     }
-    setDraggingCitaId(null);
-    setDropTargetKey(null);
+    // dragend puede correr antes que drop: demorar el clear un tick.
+    window.setTimeout(() => {
+      draggingCitaIdRef.current = null;
+      setDraggingCitaId(null);
+      setDropTargetKey(null);
+    }, 0);
   }
 
   /** Mientras se arrastra, desplaza la página / contenedores cerca del borde. */
@@ -843,7 +995,8 @@ export default function AgendaSection({
   }
 
   function onSlotDragOver(event, cellKey, day, timeLabel) {
-    if (!draggingCitaId) return;
+    const dragging = draggingCitaIdRef.current || draggingCitaId;
+    if (!dragging || readOnly) return;
     if (!slotEstaAbierto(day, timeLabel)) {
       event.dataTransfer.dropEffect = "none";
       return;
@@ -910,14 +1063,15 @@ export default function AgendaSection({
       if (walkIn && !cita.veterinario_id && vetId) {
         patch.veterinario_id = vetId;
       }
-      await actualizarCita(cita.id, patch);
+      const updated = await actualizarCita(cita.id, patch);
+      applyCitaLocal(updated);
       setSelectedCita(null);
       setMessage(
         walkIn
           ? `“${nombre}” (lista de espera) asignado a ${formatDateTime(start.toISOString())}.`
           : `Turno de ${nombre} reprogramado a ${formatDateTime(start.toISOString())}.`,
       );
-      await reload();
+      void reloadAgenda(weekStart, vetId, { silent: true });
     } catch (err) {
       setError(
         err instanceof Error
@@ -958,10 +1112,16 @@ export default function AgendaSection({
 
   async function onSlotDrop(event, day, timeLabel) {
     event.preventDefault();
+    event.stopPropagation();
+    if (readOnly) return;
     const raw =
-      event.dataTransfer.getData(DND_CITA_MIME) || event.dataTransfer.getData("text/plain");
-    const cita = findCitaById(raw) || findCitaById(draggingCitaId);
+      event.dataTransfer.getData(DND_CITA_MIME) ||
+      event.dataTransfer.getData("text/plain") ||
+      draggingCitaIdRef.current ||
+      draggingCitaId;
+    const cita = findCitaById(raw);
     setDropTargetKey(null);
+    draggingCitaIdRef.current = null;
     setDraggingCitaId(null);
     if (!slotEstaAbierto(day, timeLabel)) return;
     if (!cita || !citaEsArrastrable(cita.estado)) return;
@@ -1023,7 +1183,7 @@ export default function AgendaSection({
               onClick={() => {
                 setVetId("");
                 setVistaTurnos("todos");
-                reload(weekStart, "");
+                void reloadAgenda(weekStart, "");
               }}
               className={`rounded-xl px-3.5 py-2 text-sm font-medium transition ${
                 !vetId
@@ -1040,7 +1200,7 @@ export default function AgendaSection({
                 onClick={() => {
                   setVetId(v.id);
                   setVistaTurnos("todos");
-                  reload(weekStart, v.id);
+                  void reloadAgenda(weekStart, v.id);
                 }}
                 className={`rounded-xl px-3.5 py-2 text-sm font-medium transition ${
                   vetId === v.id
@@ -1072,12 +1232,12 @@ export default function AgendaSection({
                       if (id === "hoy" || id === "semana") {
                         const monday = startOfWeekMonday(new Date());
                         setWeekStart(monday);
-                        reload(monday, vetId);
+                        void reloadAgenda(monday, vetId);
                         if (id === "hoy") setDefaultDay(new Date());
                       }
                       if (id === "todos") {
                         setVetId("");
-                        reload(weekStart, "");
+                        void reloadAgenda(weekStart, "");
                       }
                     }}
                     className={`inline-flex items-center gap-2 rounded-xl px-2.5 py-2 text-sm font-medium transition sm:px-3 ${
@@ -1264,46 +1424,90 @@ export default function AgendaSection({
 
       <PanelModal
         open={Boolean(selectedCita) && !showForm}
-        size="md"
+        size="lg"
         hideHeader
         onClose={() => setSelectedCita(null)}
       >
         {selectedCita ? (
-          <div id="cita-seleccionada" className="space-y-4">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-xs font-medium uppercase tracking-wide text-aguara-orange">
-                  {esWalkIn(selectedCita) ? "Lista de espera" : "Turno seleccionado"}
-                </p>
-                <p className="mt-1 text-lg font-semibold text-aguara-ink">
-                  {selectedCita.clinica_pacientes?.nombre || "Sin paciente"} ·{" "}
-                  {selectedCita.inicio
-                    ? formatDateTime(selectedCita.inicio)
-                    : esWalkIn(selectedCita)
-                      ? "Sin horario asignado"
-                      : "Sin horario"}
-                </p>
-                <p className="mt-1 text-sm text-stone-500">
-                  Cliente: {selectedCita.clinica_clientes?.nombre_completo || "—"}
-                  {" · "}
-                  Vet: {selectedCita.clinica_veterinarios?.nombre || "Sin vet"}
-                  {selectedCita.clinica_servicios?.nombre
-                    ? ` · ${selectedCita.clinica_servicios.nombre}`
-                    : ""}
-                  {selectedCita.motivo ? ` · Motivo: ${selectedCita.motivo}` : ""}
-                </p>
-              </div>
+          <div id="cita-seleccionada" className="space-y-5">
+            {/* Cabecera */}
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-xs font-semibold uppercase tracking-wide text-aguara-orange">
+                {esWalkIn(selectedCita) ? "Lista de espera" : "Turno seleccionado"}
+              </p>
               <EstadoBadge
                 estado={selectedCita.estado}
                 label={etiquetaEstado(selectedCita.estado)}
               />
             </div>
 
+            {/* Paciente + horario */}
+            <div className="flex flex-wrap items-center gap-3">
+              <PanelAvatar
+                name={selectedCita.clinica_pacientes?.nombre || "Paciente"}
+                tone="orange"
+                src={selectedCita.clinica_pacientes?.foto_url || null}
+                className="h-12 w-12 text-base"
+              />
+              <div className="min-w-0">
+                <p className="text-xl font-semibold tracking-tight text-aguara-ink">
+                  {selectedCita.clinica_pacientes?.nombre || "Sin paciente"}
+                </p>
+                <span className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-stone-100 px-2.5 py-1 text-xs font-medium text-stone-600">
+                  <IconCalendar className="h-3.5 w-3.5 text-stone-400" />
+                  {citaHorarioLabel(selectedCita)}
+                </span>
+              </div>
+            </div>
+
+            {/* Datos en dos columnas */}
+            <div className="grid gap-5 border-t border-stone-100 pt-5 sm:grid-cols-2 sm:gap-8">
+              <div className="space-y-3">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-stone-400">
+                  Datos de la consulta
+                </p>
+                <DetailRow
+                  icon={IconUser}
+                  label="Cliente"
+                  value={selectedCita.clinica_clientes?.nombre_completo}
+                />
+                <DetailRow
+                  icon={IconUser}
+                  label="Vet"
+                  value={selectedCita.clinica_veterinarios?.nombre || "Sin vet"}
+                />
+                {esWalkIn(selectedCita) && llegadaWalkInLabel(selectedCita) ? (
+                  <DetailRow
+                    icon={IconClock}
+                    label="Llegada"
+                    value={llegadaWalkInLabel(selectedCita)}
+                  />
+                ) : null}
+              </div>
+              <div className="space-y-3 sm:border-l sm:border-stone-100 sm:pl-8">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-stone-400">
+                  Detalles médicos
+                </p>
+                {selectedCita.clinica_servicios?.nombre ? (
+                  <span className="inline-flex items-center rounded-full bg-[#fff4eb] px-2.5 py-1 text-xs font-medium text-aguara-orange">
+                    {selectedCita.clinica_servicios.nombre}
+                  </span>
+                ) : (
+                  <p className="text-sm text-stone-400">Sin servicio</p>
+                )}
+                <DetailRow
+                  icon={IconFile}
+                  label="Motivo"
+                  value={selectedCita.motivo || "—"}
+                />
+              </div>
+            </div>
+
             {loadingOrdenMedica ? (
               <p className="text-sm text-stone-500">Buscando orden médica…</p>
             ) : ordenMedicaArchivos.length > 0 ? (
-              <div className="rounded-xl border border-stone-200 bg-stone-50 px-3 py-3">
-                <p className="text-xs font-semibold uppercase tracking-wide text-stone-500">
+              <div className="rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-3">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-stone-400">
                   Orden médica
                 </p>
                 <ul className="mt-2 space-y-1.5">
@@ -1324,7 +1528,7 @@ export default function AgendaSection({
             ) : null}
 
             {selectedCita.estado === "pendiente" && !selectedCita.veterinario_id ? (
-              <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2">
+              <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3">
                 <p className="text-sm font-medium text-amber-950">
                   Turno según disponibilidad: asigná el veterinario
                 </p>
@@ -1364,111 +1568,174 @@ export default function AgendaSection({
             {selectedCita.inicio &&
             esCitaPasada(selectedCita) &&
             !["finalizada", "no_asistio", "cancelada"].includes(selectedCita.estado) ? (
-              <p className="text-sm text-amber-800">
-                El horario ya pasó. Marcá <strong>Realizada</strong> o <strong>No asistió</strong>{" "}
-                (o Cancelada) para que el tutor lo vea bien en su historial.
-              </p>
+              <div className="flex gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-sm text-amber-950">
+                <span className="mt-0.5 shrink-0 text-amber-600" aria-hidden>
+                  <svg viewBox="0 0 20 20" className="h-4 w-4" fill="currentColor">
+                    <path
+                      fillRule="evenodd"
+                      d="M8.485 2.495c.673-1.167 2.357-1.167 3.03 0l6.28 10.875c.673 1.167-.168 2.625-1.516 2.625H3.72c-1.347 0-2.189-1.458-1.515-2.625L8.485 2.495zM10 6a.75.75 0 01.75.75v3.5a.75.75 0 01-1.5 0v-3.5A.75.75 0 0110 6zm0 9a1 1 0 100-2 1 1 0 000 2z"
+                      clipRule="evenodd"
+                    />
+                  </svg>
+                </span>
+                <p>
+                  El horario ya pasó. Marcá <strong>Realizada</strong> o{" "}
+                  <strong>No asistió</strong> (o Cancelada) para que el tutor lo vea bien
+                  en su historial.
+                </p>
+              </div>
             ) : null}
 
-            <div className="flex flex-wrap gap-2">
-              {selectedCita.estado === "pendiente" ? (
-                <button
-                  type="button"
-                  className="rounded-lg bg-orange-500 px-3 py-1.5 text-sm font-medium text-white"
-                  onClick={() => onConfirmarCita(selectedCita)}
-                >
-                  Confirmar
-                </button>
-              ) : null}
-              {esWalkIn(selectedCita) ? (
-                <>
-                  <button
-                    type="button"
-                    className="rounded-lg bg-violet-600 px-3 py-1.5 text-sm font-medium text-white"
-                    onClick={() => openAsignarWalkIn(selectedCita)}
-                  >
-                    Asignar horario
-                  </button>
-                  <button
-                    type="button"
-                    className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-sm font-medium text-stone-700"
-                    onClick={() => onEstado(selectedCita.id, "cancelada")}
-                  >
-                    Quitar
-                  </button>
-                </>
-              ) : null}
-              {["pendiente", "confirmada", "en_espera", "en_atencion"].includes(
+            {/* Acciones agrupadas */}
+            {(() => {
+              const puedeConfirmar = selectedCita.estado === "pendiente";
+              const esListaEspera = esWalkIn(selectedCita);
+              const puedeGestionar = [
+                "pendiente",
+                "confirmada",
+                "en_espera",
+                "en_atencion",
+              ].includes(selectedCita.estado);
+              const puedeResolver =
+                selectedCita.inicio &&
+                esCitaPasada(selectedCita) &&
+                !["finalizada", "no_asistio", "cancelada"].includes(selectedCita.estado);
+              const puedeReabrir = ["cancelada", "no_asistio"].includes(
                 selectedCita.estado,
-              ) ? (
-                <>
-                  <button
-                    type="button"
-                    className="rounded-lg border border-aguara-orange/40 bg-white px-3 py-1.5 text-sm font-medium text-aguara-orange"
-                    onClick={() => openReprogramar(selectedCita)}
-                  >
-                    Reprogramar
-                  </button>
-                  <button
-                    type="button"
-                    className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-sm font-medium text-stone-700"
-                    onClick={() => onEstado(selectedCita.id, "cancelada")}
-                  >
-                    Cancelar
-                  </button>
-                </>
-              ) : null}
-              {selectedCita.inicio &&
-              esCitaPasada(selectedCita) &&
-              !["finalizada", "no_asistio", "cancelada"].includes(selectedCita.estado) ? (
-                <>
-                  <button
-                    type="button"
-                    className="rounded-lg border border-stone-200 px-3 py-1.5 text-sm text-stone-700"
-                    onClick={() => onEstado(selectedCita.id, "finalizada")}
-                  >
-                    Realizada
-                  </button>
-                  <button
-                    type="button"
-                    className="rounded-lg border border-stone-200 px-3 py-1.5 text-sm text-stone-700"
-                    onClick={() => onEstado(selectedCita.id, "no_asistio")}
-                  >
-                    No asistió
-                  </button>
-                </>
-              ) : null}
-              {["cancelada", "no_asistio"].includes(selectedCita.estado) ? (
-                <>
-                  <button
-                    type="button"
-                    className="rounded-lg border border-aguara-orange/40 bg-white px-3 py-1.5 text-sm font-medium text-aguara-orange"
-                    onClick={() => openReprogramar(selectedCita)}
-                  >
-                    Reprogramar
-                  </button>
-                  <button
-                    type="button"
-                    className="rounded-lg bg-aguara-orange px-3 py-1.5 text-sm font-medium text-white"
-                    onClick={() => onAceptarCancelacion(selectedCita)}
-                  >
-                    Liberar horario
-                  </button>
-                </>
-              ) : null}
+              );
+              const tieneResolucion = puedeResolver || puedeConfirmar || esListaEspera;
+              const tieneOpciones = puedeGestionar || puedeReabrir;
+
+              if (!tieneResolucion && !tieneOpciones) return null;
+
+              return (
+                <div className="grid gap-5 border-t border-stone-100 pt-5 sm:grid-cols-2 sm:gap-8">
+                  {tieneResolucion ? (
+                    <div className="space-y-2.5">
+                      <p className="text-[11px] font-semibold uppercase tracking-wide text-stone-400">
+                        Resolución de turno
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        {puedeConfirmar ? (
+                          <button
+                            type="button"
+                            className={btnPrimaryClass}
+                            onClick={() => onConfirmarCita(selectedCita)}
+                          >
+                            <IconCheck className="h-4 w-4" />
+                            Confirmar
+                          </button>
+                        ) : null}
+                        {esListaEspera ? (
+                          <>
+                            <button
+                              type="button"
+                              className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-violet-600 px-3.5 text-sm font-medium text-white hover:bg-violet-700"
+                              onClick={() => openAsignarWalkIn(selectedCita)}
+                            >
+                              <IconClock className="h-4 w-4" />
+                              Asignar horario
+                            </button>
+                            <button
+                              type="button"
+                              className={btnSecondaryClass}
+                              onClick={() => onEstado(selectedCita.id, "cancelada")}
+                            >
+                              Quitar
+                            </button>
+                          </>
+                        ) : null}
+                        {puedeResolver ? (
+                          <>
+                            <button
+                              type="button"
+                              className={btnPrimaryClass}
+                              onClick={() => onEstado(selectedCita.id, "finalizada")}
+                            >
+                              <IconCheck className="h-4 w-4" />
+                              Realizada
+                            </button>
+                            <button
+                              type="button"
+                              className={btnSecondaryClass}
+                              onClick={() => onEstado(selectedCita.id, "no_asistio")}
+                            >
+                              <IconX className="h-4 w-4" />
+                              No asistió
+                            </button>
+                          </>
+                        ) : null}
+                      </div>
+                    </div>
+                  ) : (
+                    <div />
+                  )}
+
+                  {tieneOpciones ? (
+                    <div className="space-y-2.5 sm:border-l sm:border-stone-100 sm:pl-8">
+                      <p className="text-[11px] font-semibold uppercase tracking-wide text-stone-400">
+                        Opciones
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        {puedeGestionar ? (
+                          <>
+                            <button
+                              type="button"
+                              className={btnAccentOutlineClass}
+                              onClick={() => openReprogramar(selectedCita)}
+                            >
+                              Reprogramar
+                            </button>
+                            <button
+                              type="button"
+                              className={btnSecondaryClass}
+                              onClick={() => onEstado(selectedCita.id, "cancelada")}
+                            >
+                              Cancelar
+                            </button>
+                          </>
+                        ) : null}
+                        {puedeReabrir ? (
+                          <>
+                            <button
+                              type="button"
+                              className={btnAccentOutlineClass}
+                              onClick={() => openReprogramar(selectedCita)}
+                            >
+                              Reprogramar
+                            </button>
+                            <button
+                              type="button"
+                              className={btnPrimaryClass}
+                              onClick={() => onAceptarCancelacion(selectedCita)}
+                            >
+                              Liberar horario
+                            </button>
+                          </>
+                        ) : null}
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })()}
+
+            {/* Pie */}
+            <div className="flex flex-wrap items-center justify-end gap-3 border-t border-stone-100 pt-4">
               {typeof onOpenPaciente === "function" &&
               (selectedCita.paciente_id || selectedCita.clinica_pacientes?.id) ? (
                 <button
                   type="button"
-                  className="rounded-lg border border-aguara-orange/40 bg-white px-3 py-1.5 text-sm font-medium text-aguara-orange"
+                  className={btnGhostLinkClass}
                   onClick={verPerfilMascota}
                 >
+                  <IconUser className="h-4 w-4" />
                   Ver perfil
                 </button>
               ) : null}
               <button
                 type="button"
-                className="rounded-lg border border-stone-200 px-3 py-1.5 text-sm text-stone-600"
+                className={btnSecondaryClass}
                 onClick={() => setSelectedCita(null)}
               >
                 Cerrar
@@ -1530,7 +1797,7 @@ export default function AgendaSection({
                   ? "Agregado a lista de espera."
                   : "Turno creado.",
             );
-            await reload();
+            void reloadAgenda(weekStart, vetId, { silent: true });
           }}
         />
       </PanelModal>
@@ -1543,8 +1810,9 @@ export default function AgendaSection({
       {message ? <p className="text-sm text-emerald-700">{message}</p> : null}
 
       <p className="text-sm text-stone-600">
-        Toca un turno o a alguien de la lista de espera para ver el detalle. Arrastrá de la
-        lista al calendario para asignar horario.
+        Toca un turno o a alguien de la lista de espera para ver el detalle. Arrastrá turnos
+        en el calendario para reprogramarlos, o de la lista de espera al calendario para
+        asignar horario.
       </p>
 
       <div className="flex flex-col gap-4 xl:flex-row xl:items-start">
@@ -1572,61 +1840,73 @@ export default function AgendaSection({
             </p>
           </div>
         ) : (
-        <div className="w-full overflow-x-auto">
+        <div className="relative w-full overflow-auto" style={{ maxHeight: "min(70vh, 720px)" }}>
           <div
-            className="agenda-week-grid w-full min-w-0"
+            className="agenda-week-grid relative w-full min-w-0"
             style={{
               display: "grid",
               ["--agenda-days"]: days.length,
+              gridTemplateColumns: `56px repeat(${days.length}, minmax(0, 1fr))`,
             }}
           >
-            <div className="sticky top-0 z-10 border-b border-stone-200 bg-white" />
-            {days.map((day) => {
+            {/* Header días — estilo Google Calendar */}
+            <div className="sticky top-0 z-20 border-b border-stone-200 bg-white" />
+            {days.map((day, dayIdx) => {
               const key = toDateKey(day);
               const isToday = key === todayKey;
+              const dayNum = day.getDate();
               return (
                 <div
                   key={key}
-                  className="sticky top-0 z-10 min-w-0 border-b border-l border-stone-200 bg-white px-2 py-3 text-center"
+                  ref={dayIdx === 0 ? agendaHeaderRef : undefined}
+                  className={`sticky top-0 z-20 min-w-0 border-b border-l border-stone-200 bg-white px-1 pb-2 pt-3 text-center ${
+                    isToday ? "bg-[#fffaf6]" : ""
+                  }`}
                 >
                   <p
-                    className={`truncate text-sm font-semibold ${
-                      isToday ? "text-aguara-orange" : "text-slate-800"
+                    className={`text-[11px] font-medium uppercase tracking-wide ${
+                      isToday ? "text-[#f37021]" : "text-slate-500"
                     }`}
                   >
-                    {DAY_NAMES[day.getDay()]}
+                    {DAY_SHORT[day.getDay()]}
                   </p>
-                  <p className="mt-0.5 truncate text-xs text-slate-500">
-                    {formatDate(day).slice(0, 5)}
-                  </p>
+                  <div className="mt-1 flex justify-center">
+                    <span
+                      className={`grid size-9 place-items-center text-xl font-normal leading-none tabular-nums ${
+                        isToday
+                          ? "rounded-full bg-[#f37021] font-medium text-white"
+                          : "text-slate-800"
+                      }`}
+                    >
+                      {dayNum}
+                    </span>
+                  </div>
                 </div>
               );
             })}
 
             {timeAxis.map((time) => {
-              const mins = parseMinutes(time);
               const hourRow = isHourMark(time);
-              // Divisoria visible en cada media hora (:00→:30 y :30→siguiente hora).
               const rowBorder = hourRow
                 ? "border-b border-stone-200"
-                : "border-b border-stone-300";
-              // Color intercalado cada media hora.
-              const halfBand = Math.floor(mins / SLOT_MINUTES) % 2 === 1;
-              const rowBg = halfBand ? "bg-slate-50" : "bg-white";
-              const maxStack = Math.max(
-                1,
-                ...days.map((day) => (citasByDayTime.get(`${toDateKey(day)}|${time}`) || []).length),
-              );
-              const rowHeight =
-                maxStack > 1 ? maxStack * STACK_CARD_PX + 6 : ROW_PX;
+                : "border-b border-stone-100";
+              const rowStyle = {
+                height: ROW_PX,
+                minHeight: ROW_PX,
+                maxHeight: ROW_PX,
+              };
 
               return (
                 <div key={`row-${time}`} className="contents">
                   <div
-                    className={`${rowBorder} ${rowBg} px-1.5 text-right text-[11px] font-medium text-slate-400`}
-                    style={{ height: rowHeight, paddingTop: hourRow ? 8 : 0 }}
+                    className={`relative box-border overflow-visible ${rowBorder} bg-white pr-2 text-right`}
+                    style={rowStyle}
                   >
-                    {hourRow ? time : ""}
+                    {hourRow ? (
+                      <span className="absolute right-1.5 top-0 z-[1] -translate-y-1/2 bg-white px-0.5 text-[11px] font-medium leading-none tabular-nums text-slate-400">
+                        {time}
+                      </span>
+                    ) : null}
                   </div>
                   {days.map((day) => {
                     const dayKey = toDateKey(day);
@@ -1634,20 +1914,23 @@ export default function AgendaSection({
                     const cellCitas = citasByDayTime.get(cellKey) || [];
                     const stacked = cellCitas.length > 1;
                     const abierto = slotEstaAbierto(day, time);
+                    const isTodayCol = dayKey === todayKey;
                     const isDropTarget =
                       abierto && dropTargetKey === cellKey && Boolean(draggingCitaId);
 
                     return (
                       <div
                         key={cellKey}
-                        className={`relative border-l border-stone-200 ${rowBorder} ${
+                        className={`relative box-border overflow-visible border-l border-stone-200 ${rowBorder} ${
                           !abierto
-                            ? "bg-stone-100/80"
+                            ? "bg-stone-50/90"
                             : isDropTarget
-                              ? "bg-[#fff4eb] ring-2 ring-inset ring-aguara-orange/50"
-                              : rowBg
+                              ? "bg-[#fff4eb] ring-2 ring-inset ring-[#f37021]/45"
+                              : isTodayCol
+                                ? "bg-[#fffaf6]"
+                                : "bg-white"
                         }`}
-                        style={{ height: rowHeight }}
+                        style={rowStyle}
                         onDragOver={(e) => onSlotDragOver(e, cellKey, day, time)}
                         onDragLeave={(e) => onSlotDragLeave(e, cellKey)}
                         onDrop={(e) => onSlotDrop(e, day, time)}
@@ -1658,79 +1941,18 @@ export default function AgendaSection({
                             title="Fuera del horario de atención"
                             aria-hidden
                           />
-                        ) : cellCitas.length > 0
-                          ? stacked
-                            ? (
-                                <div className="absolute inset-x-1 top-1 z-[2] flex flex-col gap-1">
-                                  {cellCitas.map((cita) => {
-                                    const mascota = cita.clinica_pacientes?.nombre || "Turno";
-                                    const tutor =
-                                      cita.clinica_clientes?.nombre_completo || "";
-                                    const titulo = tutor ? `${mascota} - ${tutor}` : mascota;
-                                    const vet = formatVetLabel(cita.clinica_veterinarios?.nombre);
-                                    const rango = citaRangeLabel(cita);
-                                    const arrastrable = citaEsArrastrable(cita.estado);
-                                    return (
-                                      <button
-                                        key={cita.id}
-                                        type="button"
-                                        draggable={arrastrable && !reprogramandoDrop}
-                                        onDragStart={(e) => onCitaDragStart(e, cita)}
-                                        onDrag={onCitaDrag}
-                                        onDragEnd={onCitaDragEnd}
-                                        onClick={() => {
-                                          if (dragMovedRef.current) {
-                                            dragMovedRef.current = false;
-                                            return;
-                                          }
-                                          selectCita(cita);
-                                        }}
-                                        className={`h-[54px] w-full shrink-0 overflow-hidden rounded-xl border px-2 py-1 text-left transition ${slotTone(
-                                          cita.estado,
-                                        )} ${
-                                          selectedCita?.id === cita.id
-                                            ? "ring-2 ring-aguara-orange"
-                                            : ""
-                                        } ${
-                                          draggingCitaId === cita.id ? "opacity-40" : ""
-                                        } ${arrastrable ? "cursor-grab active:cursor-grabbing" : ""}`}
-                                        title={`${titulo} · ${vet} · ${rango}${
-                                          arrastrable ? " · Arrastrá para reprogramar" : ""
-                                        }`}
-                                      >
-                                        <span className="flex items-start gap-1.5">
-                                          <span
-                                            className={`mt-1 size-2 shrink-0 rounded-full ${statusDotClass(
-                                              cita.estado,
-                                            )}`}
-                                            aria-hidden
-                                          />
-                                          <span className="min-w-0 flex-1">
-                                            <span className="block truncate text-[11px] font-semibold leading-tight text-slate-800 sm:text-[12px]">
-                                              {titulo}
-                                            </span>
-                                            <span className="mt-0.5 block truncate text-[10px] leading-tight text-slate-600 sm:text-[11px]">
-                                              {vet}
-                                            </span>
-                                            <span className="mt-0.5 block truncate text-[10px] leading-tight text-slate-500 sm:text-[11px]">
-                                              {rango}
-                                            </span>
-                                          </span>
-                                        </span>
-                                      </button>
-                                    );
-                                  })}
-                                </div>
-                              )
-                            : cellCitas.map((cita) => {
-                                const span = citaSlotSpan(cita);
-                                const mascota = cita.clinica_pacientes?.nombre || "Turno";
-                                const tutor =
-                                  cita.clinica_clientes?.nombre_completo || "";
-                                const titulo = tutor ? `${mascota} - ${tutor}` : mascota;
-                                const vet = formatVetLabel(cita.clinica_veterinarios?.nombre);
+                        ) : cellCitas.length > 0 ? (
+                          stacked ? (
+                            <div className="absolute inset-0.5 z-[2] flex gap-0.5">
+                              {cellCitas.map((cita) => {
+                                const mascota =
+                                  cita.clinica_pacientes?.nombre || "Turno";
+                                const vet = formatVetLabel(
+                                  cita.clinica_veterinarios?.nombre,
+                                );
                                 const rango = citaRangeLabel(cita);
-                                const arrastrable = citaEsArrastrable(cita.estado);
+                                const arrastrable =
+                                  !readOnly && citaEsArrastrable(cita.estado);
                                 return (
                                   <button
                                     key={cita.id}
@@ -1746,61 +1968,142 @@ export default function AgendaSection({
                                       }
                                       selectCita(cita);
                                     }}
-                                    className={`absolute inset-x-1 top-1 z-[2] overflow-hidden rounded-xl border px-2 py-1.5 text-left transition ${slotTone(
+                                    className={`flex min-h-0 min-w-0 flex-1 flex-col justify-center overflow-hidden rounded px-1 py-0.5 text-left transition ${slotTone(
                                       cita.estado,
                                     )} ${
                                       selectedCita?.id === cita.id
-                                        ? "ring-2 ring-aguara-orange"
+                                        ? "ring-2 ring-[#f37021]"
                                         : ""
                                     } ${
                                       draggingCitaId === cita.id ? "opacity-40" : ""
-                                    } ${arrastrable ? "cursor-grab active:cursor-grabbing" : ""}`}
-                                    style={{
-                                      height: Math.max(ROW_PX - 8, span * ROW_PX - 8),
-                                    }}
-                                    title={`${titulo} · ${vet} · ${rango}${
+                                    } ${
+                                      arrastrable
+                                        ? "cursor-grab active:cursor-grabbing"
+                                        : ""
+                                    } ${
+                                      draggingCitaId &&
+                                      String(draggingCitaId) !== String(cita.id)
+                                        ? "pointer-events-none"
+                                        : ""
+                                    }`}
+                                    title={`${mascota} · ${vet} · ${rango}${
                                       arrastrable ? " · Arrastrá para reprogramar" : ""
                                     }`}
                                   >
-                                    <span className="flex items-start gap-1.5">
-                                      <span
-                                        className={`mt-1 size-2 shrink-0 rounded-full ${statusDotClass(
-                                          cita.estado,
-                                        )}`}
-                                        aria-hidden
-                                      />
-                                      <span className="min-w-0 flex-1">
-                                        <span className="block truncate text-[11px] font-semibold leading-tight text-slate-800 sm:text-[12px]">
-                                          {titulo}
-                                        </span>
-                                        <span className="mt-0.5 block truncate text-[10px] leading-tight text-slate-600 sm:text-[11px]">
-                                          {vet}
-                                        </span>
-                                        <span className="mt-0.5 block truncate text-[10px] leading-tight text-slate-500 sm:text-[11px]">
-                                          {rango}
-                                        </span>
-                                      </span>
+                                    <span className="block truncate text-[10px] font-semibold leading-none text-slate-800">
+                                      {mascota}
+                                    </span>
+                                    <span className="mt-0.5 block truncate text-[9px] leading-none text-slate-600">
+                                      {vet}
                                     </span>
                                   </button>
                                 );
-                              })
-                          : (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  if (draggingCitaId || reprogramandoDrop || !abierto) return;
-                                  openNewAt(day, time);
-                                }}
-                                className="absolute inset-0 bg-transparent hover:bg-slate-50/80"
-                                aria-label={`Nuevo turno ${DAY_NAMES[day.getDay()]} ${formatDate(day).slice(0, 5)} ${time}`}
-                              />
-                            )}
+                              })}
+                            </div>
+                          ) : (
+                            cellCitas.map((cita) => {
+                              const span = citaSlotSpan(cita);
+                              const mascota =
+                                cita.clinica_pacientes?.nombre || "Turno";
+                              const vet = formatVetLabel(
+                                cita.clinica_veterinarios?.nombre,
+                              );
+                              const rango = citaRangeLabel(cita);
+                              const arrastrable =
+                                !readOnly && citaEsArrastrable(cita.estado);
+                              const isDragging =
+                                String(draggingCitaId) === String(cita.id);
+                              const blockH = isDragging
+                                ? ROW_PX - 4
+                                : Math.max(ROW_PX - 4, span * ROW_PX - 4);
+                              return (
+                                <button
+                                  key={cita.id}
+                                  type="button"
+                                  draggable={arrastrable && !reprogramandoDrop}
+                                  onDragStart={(e) => onCitaDragStart(e, cita)}
+                                  onDrag={onCitaDrag}
+                                  onDragEnd={onCitaDragEnd}
+                                  onClick={() => {
+                                    if (dragMovedRef.current) {
+                                      dragMovedRef.current = false;
+                                      return;
+                                    }
+                                    selectCita(cita);
+                                  }}
+                                  className={`absolute inset-x-0.5 top-0.5 z-[2] flex flex-col justify-center overflow-hidden rounded px-1.5 py-1 text-left shadow-sm transition ${slotTone(
+                                    cita.estado,
+                                  )} ${
+                                    selectedCita?.id === cita.id
+                                      ? "ring-2 ring-[#f37021]"
+                                      : ""
+                                  } ${isDragging ? "opacity-40" : ""} ${
+                                    arrastrable
+                                      ? "cursor-grab active:cursor-grabbing"
+                                      : ""
+                                  } ${
+                                    draggingCitaId && !isDragging
+                                      ? "pointer-events-none"
+                                      : ""
+                                  }`}
+                                  style={{ height: blockH }}
+                                  title={`${mascota} · ${vet} · ${rango}${
+                                    arrastrable ? " · Arrastrá para reprogramar" : ""
+                                  }`}
+                                >
+                                  <span className="block truncate text-[11px] font-semibold leading-none text-slate-800">
+                                    {mascota}
+                                  </span>
+                                  <span className="mt-1 block truncate text-[10px] leading-none text-slate-600">
+                                    {vet}
+                                  </span>
+                                  {blockH >= 64 ? (
+                                    <span className="mt-1 block truncate text-[10px] leading-none text-slate-500">
+                                      {rango}
+                                    </span>
+                                  ) : null}
+                                </button>
+                              );
+                            })
+                          )
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (
+                                draggingCitaId ||
+                                reprogramandoDrop ||
+                                readOnly ||
+                                !abierto
+                              ) {
+                                return;
+                              }
+                              openNewAt(day, time);
+                            }}
+                            className={`absolute inset-0 bg-transparent hover:bg-slate-900/[0.03] ${
+                              draggingCitaId ? "pointer-events-none" : ""
+                            }`}
+                            aria-label={`Nuevo turno ${DAY_NAMES[day.getDay()]} ${formatDate(day).slice(0, 5)} ${time}`}
+                          />
+                        )}
                       </div>
                     );
                   })}
                 </div>
               );
             })}
+
+            {showNowLine ? (
+              <div
+                className="pointer-events-none absolute left-[52px] right-0 z-[5] lg:left-[56px]"
+                style={{ top: agendaHeaderH + nowLineTop }}
+                aria-hidden
+              >
+                <div className="relative border-t-2 border-red-500">
+                  <span className="absolute -left-1.5 -top-1.5 size-3 rounded-full bg-red-500" />
+                </div>
+              </div>
+            ) : null}
           </div>
         </div>
         )}
@@ -1857,19 +2160,28 @@ export default function AgendaSection({
                 const tutor = cita.clinica_clientes?.nombre_completo || "";
                 const llegada = llegadaWalkInLabel(cita);
                 const dragging = String(draggingCitaId) === String(cita.id);
+                const puedeArrastrar = !readOnly && !reprogramandoDrop;
                 return (
                   <li key={cita.id}>
                     <div
-                      draggable={!reprogramandoDrop}
+                      draggable={puedeArrastrar}
                       onDragStart={(e) => onCitaDragStart(e, cita)}
                       onDrag={onCitaDrag}
                       onDragEnd={onCitaDragEnd}
-                      className={`flex cursor-grab items-start gap-2 rounded-xl border border-violet-200 bg-white p-2.5 shadow-sm transition active:cursor-grabbing ${
+                      className={`flex items-start gap-2 rounded-xl border border-violet-200 bg-white p-2.5 shadow-sm transition ${
+                        puedeArrastrar
+                          ? "cursor-grab active:cursor-grabbing"
+                          : "cursor-default"
+                      } ${
                         dragging
                           ? "opacity-50 ring-2 ring-violet-400"
                           : "hover:border-violet-400"
                       }`}
-                      title="Arrastrá a un horario del calendario"
+                      title={
+                        puedeArrastrar
+                          ? "Arrastrá a un horario del calendario"
+                          : undefined
+                      }
                     >
                       <span className="mt-0.5 shrink-0 text-violet-300" aria-hidden>
                         <IconGrip className="size-3.5" />

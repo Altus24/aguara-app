@@ -33,7 +33,9 @@ import {
 } from "@/lib/chapitas/clinicaOps";
 import {
   esServicioVacunacion,
+  filtrarServiciosParaTurno,
   filtrarVeterinariosPorServicio,
+  listarServiciosActivos,
   listarServiciosDeVeterinario,
   validarVeterinarioOfreceServicio,
 } from "@/lib/chapitas/clinicas";
@@ -51,7 +53,10 @@ import {
   elegirVeterinarioSegunDisponibilidad,
   listarSlotsSegunDisponibilidad,
 } from "@/lib/chapitas/tutorPortal";
+import { vacunasParaEspecie } from "@/lib/chapitas/vacunas";
 import { confirmGuardar } from "@/lib/confirmAction";
+
+const VACUNA_OTRA = "__otra__";
 
 function etiquetaMascota(p) {
   const especie = p?.especie ? ` · ${p.especie}` : "";
@@ -156,13 +161,17 @@ export default function CitaForm({
   const [slotsDia, setSlotsDia] = useState([]);
   const [loadingSlots, setLoadingSlots] = useState(false);
   const [disponibilidadMsg, setDisponibilidadMsg] = useState("");
-  const [serviciosVet, setServiciosVet] = useState([]);
+  const [serviciosClinica, setServiciosClinica] = useState(() => servicios || []);
+  /** null = sin vet / cargando; [] = vet sin mapa; [...] = servicios del vet. */
+  const [serviciosVet, setServiciosVet] = useState(null);
   const [vetsCompatibles, setVetsCompatibles] = useState(() =>
     (vets || []).filter((v) => v.activo !== false),
   );
   const [filtrandoVets, setFiltrandoVets] = useState(false);
+  const [vetsLibresEnHorario, setVetsLibresEnHorario] = useState(null);
   const [showNuevaMascota, setShowNuevaMascota] = useState(false);
   const [petForm, setPetForm] = useState(() => emptyPetFormConCabecera(clinicaId));
+  const [vacunaModoOtra, setVacunaModoOtra] = useState(false);
   const [savingPet, setSavingPet] = useState(false);
   const [foto, setFoto] = useState(null);
   const [preview, setPreview] = useState(null);
@@ -234,29 +243,111 @@ export default function CitaForm({
     );
   }, [pacientesLocal, form.cliente_id]);
 
+  // Siempre releer oferta activa de Config → Servicios (la agenda puede tener cache vieja).
+  useEffect(() => {
+    let cancelled = false;
+    async function loadServiciosClinica() {
+      if (!clinicaId) {
+        setServiciosClinica(servicios || []);
+        return;
+      }
+      try {
+        const rows = await listarServiciosActivos(clinicaId);
+        if (!cancelled) setServiciosClinica(rows || []);
+      } catch {
+        if (!cancelled) setServiciosClinica(servicios || []);
+      }
+    }
+    loadServiciosClinica();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clinicaId]);
+
   const segunDisponibilidad = form.veterinario_id === VET_SEGUN_DISPONIBILIDAD;
-  // Si el vet tiene servicios cargados, solo esos. Si no, todos (compat. sin mapa vet↔servicio).
-  const serviciosDisponibles =
-    !segunDisponibilidad && form.veterinario_id && serviciosVet.length > 0
-      ? serviciosVet
-      : servicios;
+  const vetSeleccionado = useMemo(
+    () =>
+      (vets || []).find((v) => String(v.id) === String(form.veterinario_id)) || null,
+    [vets, form.veterinario_id],
+  );
+  // Oferta clínica ∩ lo que atiende el vet (mapa o especialidad).
+  const serviciosDisponibles = useMemo(
+    () =>
+      filtrarServiciosParaTurno({
+        serviciosClinica: serviciosClinica,
+        serviciosVeterinario:
+          segunDisponibilidad || !form.veterinario_id ? null : serviciosVet,
+        especialidad: vetSeleccionado?.especialidad,
+        veterinarioId: form.veterinario_id,
+        segunDisponibilidad,
+      }),
+    [
+      serviciosClinica,
+      serviciosVet,
+      vetSeleccionado?.especialidad,
+      form.veterinario_id,
+      segunDisponibilidad,
+    ],
+  );
   // Una sola declaración: fecha/hora del inicio (usada por filtros de vet y slots).
   const { fechaISO: fechaSeleccionada, hora: horaSeleccionada } = fechaHoraLocalDesdeValor(
     form.inicio,
   );
   const servicioSeleccionado =
-    serviciosDisponibles.find((s) => s.id === form.servicio_id) ||
-    (servicios || []).find((s) => s.id === form.servicio_id);
+    serviciosDisponibles.find((s) => String(s.id) === String(form.servicio_id)) ||
+    null;
   const esVacunacion = esServicioVacunacion(servicioSeleccionado);
 
-  // Solo refiltrar ante servicio / fecha-hora / walk-in (no ante estado, motivo, etc.).
+  const pacienteSeleccionado = useMemo(
+    () =>
+      (pacientesLocal || []).find((p) => String(p.id) === String(form.paciente_id)) ||
+      null,
+    [pacientesLocal, form.paciente_id],
+  );
+  const especieParaVacunas = useMemo(() => {
+    if (showNuevaMascota) return especieParaGuardar(petForm) || petForm?.especie || "";
+    return pacienteSeleccionado?.especie || "";
+  }, [showNuevaMascota, petForm, pacienteSeleccionado]);
+  const opcionesVacuna = useMemo(
+    () => vacunasParaEspecie(especieParaVacunas),
+    [especieParaVacunas],
+  );
+  const vacunaEnCatalogo = opcionesVacuna.includes(form.vacuna_nombre);
+  const vacunaSelectValue = vacunaModoOtra
+    ? VACUNA_OTRA
+    : vacunaEnCatalogo
+      ? form.vacuna_nombre
+      : form.vacuna_nombre
+        ? VACUNA_OTRA
+        : "";
+
+  // Si cambia la especie de la mascota, limpiar vacunas del catálogo que ya no aplican.
+  useEffect(() => {
+    if (!esVacunacion) return;
+    const nombre = String(form.vacuna_nombre || "").trim();
+    if (!nombre) return;
+    if (opcionesVacuna.includes(nombre)) {
+      setVacunaModoOtra(false);
+      return;
+    }
+    const catalogoAmplio = vacunasParaEspecie("");
+    if (catalogoAmplio.includes(nombre)) {
+      setVacunaModoOtra(false);
+      setForm((f) => ({ ...f, vacuna_nombre: "" }));
+      return;
+    }
+    setVacunaModoOtra(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al cambiar especie/catálogo
+  }, [esVacunacion, especieParaVacunas, opcionesVacuna]);
+
+  // El selector de vet filtra SOLO por servicio (no por horario precargado).
+  // La disponibilidad del slot se valida al elegir hora / al guardar.
   const omitirDisponibilidadVets = form.estado === "lista_espera";
   const vetsFiltroKey = [
     form.servicio_id || "",
-    omitirDisponibilidadVets ? "walkin" : "agenda",
-    omitirDisponibilidadVets ? "" : fechaSeleccionada || "",
-    omitirDisponibilidadVets ? "" : horaSeleccionada || "",
-    editingId || "",
+    servicioSeleccionado?.id || "",
+    servicioSeleccionado?.nombre || "",
     clinicaId || "",
     (vets || []).map((v) => v.id).join(","),
   ].join("|");
@@ -274,8 +365,7 @@ export default function CitaForm({
         });
       };
 
-      // Sin servicio ni horario a validar: lista base, sin spinner.
-      if (!form.servicio_id && (omitirDisponibilidadVets || !fechaSeleccionada || !horaSeleccionada)) {
+      if (!form.servicio_id) {
         applyList(base);
         setFiltrandoVets(false);
         return;
@@ -283,23 +373,12 @@ export default function CitaForm({
 
       setFiltrandoVets(true);
       try {
-        let list = base;
-        if (form.servicio_id) {
-          list = await filtrarVeterinariosPorServicio(
-            list,
-            servicioSeleccionado || { id: form.servicio_id },
-          );
-        }
-        if (!omitirDisponibilidadVets && fechaSeleccionada && horaSeleccionada) {
-          const data = await listarSlotsSegunDisponibilidad(clinicaId, fechaSeleccionada, {
-            citaIdExcluir: editingId || null,
-            servicioId: form.servicio_id || null,
-          });
-          const libres = new Set(data.porHora?.[horaSeleccionada] || []);
-          if (data.algunoConAgenda) {
-            list = list.filter((v) => libres.has(v.id));
-          }
-        }
+        const servicio =
+          servicioSeleccionado ||
+          serviciosClinica.find((s) => String(s.id) === String(form.servicio_id)) || {
+            id: form.servicio_id,
+          };
+        const list = await filtrarVeterinariosPorServicio(base, servicio);
         applyList(list);
       } catch {
         applyList(base);
@@ -314,6 +393,51 @@ export default function CitaForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [vetsFiltroKey]);
 
+  // Aviso suave: quién está libre en el horario actual (no oculta opciones del select).
+  useEffect(() => {
+    let cancelled = false;
+    async function checkLibres() {
+      if (
+        omitirDisponibilidadVets ||
+        !fechaSeleccionada ||
+        !horaSeleccionada ||
+        !vetsCompatibles.length
+      ) {
+        setVetsLibresEnHorario(null);
+        return;
+      }
+      try {
+        const data = await listarSlotsSegunDisponibilidad(clinicaId, fechaSeleccionada, {
+          citaIdExcluir: editingId || null,
+          servicioId: form.servicio_id || null,
+        });
+        if (cancelled) return;
+        if (!data.algunoConAgenda) {
+          setVetsLibresEnHorario(null);
+          return;
+        }
+        const libres = new Set((data.porHora?.[horaSeleccionada] || []).map(String));
+        setVetsLibresEnHorario(
+          vetsCompatibles.filter((v) => libres.has(String(v.id))).map((v) => v.id),
+        );
+      } catch {
+        if (!cancelled) setVetsLibresEnHorario(null);
+      }
+    }
+    checkLibres();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    omitirDisponibilidadVets,
+    fechaSeleccionada,
+    horaSeleccionada,
+    vetsCompatibles,
+    clinicaId,
+    editingId,
+    form.servicio_id,
+  ]);
+
   // Si el vet elegido deja de ser compatible, lo limpiamos (salvo “según disponibilidad”).
   useEffect(() => {
     if (!form.veterinario_id || form.veterinario_id === VET_SEGUN_DISPONIBILIDAD) return;
@@ -326,16 +450,14 @@ export default function CitaForm({
     let cancelled = false;
     async function loadServiciosVet() {
       if (!form.veterinario_id || form.veterinario_id === VET_SEGUN_DISPONIBILIDAD) {
-        setServiciosVet([]);
+        setServiciosVet(null);
         return;
       }
+      setServiciosVet(null); // cargando: no filtrar ni limpiar servicio todavía
       try {
         const rows = await listarServiciosDeVeterinario(form.veterinario_id);
         if (cancelled) return;
-        setServiciosVet(rows);
-        if (rows.length && form.servicio_id && !rows.some((s) => s.id === form.servicio_id)) {
-          setForm((f) => ({ ...f, servicio_id: "" }));
-        }
+        setServiciosVet(rows || []);
       } catch {
         if (!cancelled) setServiciosVet([]);
       }
@@ -344,8 +466,24 @@ export default function CitaForm({
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [form.veterinario_id]);
+
+  // Si el servicio elegido ya no es válido para clínica/vet, limpiarlo.
+  useEffect(() => {
+    if (!form.servicio_id) return;
+    // Esperar a que termine de cargar el mapa del vet.
+    if (
+      form.veterinario_id &&
+      form.veterinario_id !== VET_SEGUN_DISPONIBILIDAD &&
+      serviciosVet == null
+    ) {
+      return;
+    }
+    if (serviciosDisponibles.some((s) => String(s.id) === String(form.servicio_id))) {
+      return;
+    }
+    setForm((f) => ({ ...f, servicio_id: "" }));
+  }, [form.servicio_id, form.veterinario_id, serviciosDisponibles, serviciosVet]);
 
   useEffect(() => {
     let cancelled = false;
@@ -900,21 +1038,49 @@ export default function CitaForm({
             onChange={(e) => setForm((f) => ({ ...f, servicio_id: e.target.value }))}
           >
             <option value="">Sin servicio</option>
-            {(segunDisponibilidad || !form.veterinario_id
-              ? servicios
-              : serviciosDisponibles
-            ).map((s) => (
+            {serviciosDisponibles.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.nombre}
               </option>
             ))}
           </select>
-          {!segunDisponibilidad && form.veterinario_id && serviciosVet.length === 0 ? (
+          {!serviciosClinica?.length ? (
             <p className="mt-1 text-xs text-amber-700">
-              Este vet no tiene tipos de consulta asignados: se muestran todos. Cargalos en su
-              perfil para filtrar por especialidad.
+              La clínica no tiene servicios activos. Activá los que ofrezcan en Configuración →
+              Servicios.
             </p>
-          ) : null}
+          ) : !segunDisponibilidad &&
+            form.veterinario_id &&
+            serviciosVet == null ? (
+            <p className="mt-1 text-xs text-stone-500">Cargando servicios del veterinario…</p>
+          ) : !segunDisponibilidad &&
+            form.veterinario_id &&
+            Array.isArray(serviciosVet) &&
+            serviciosVet.length === 0 &&
+            !String(vetSeleccionado?.especialidad || "").trim() ? (
+            <p className="mt-1 text-xs text-amber-700">
+              Este veterinario no tiene tipos de consulta asignados: se muestran los de la
+              clínica. Asignalos en su perfil para filtrar bien.
+            </p>
+          ) : !segunDisponibilidad &&
+            form.veterinario_id &&
+            serviciosDisponibles.length === 0 ? (
+            <p className="mt-1 text-xs text-amber-700">
+              Este veterinario no coincide con ningún servicio activo de la clínica. Revisá su
+              perfil o la oferta de la clínica.
+            </p>
+          ) : !segunDisponibilidad &&
+            form.veterinario_id &&
+            Array.isArray(serviciosVet) &&
+            serviciosVet.length > 0 ? (
+            <p className="mt-1 text-xs text-stone-500">
+              Solo servicios que ofrece este veterinario y están activos en la clínica.
+            </p>
+          ) : (
+            <p className="mt-1 text-xs text-stone-500">
+              Oferta activa de la clínica (Configuración → Servicios).
+            </p>
+          )}
         </Field>
         <Field label="Veterinario *" id="cita-vet">
           <select
@@ -942,21 +1108,28 @@ export default function CitaForm({
           ) : null}
           {!filtrandoVets && form.servicio_id && vetsCompatibles.length === 0 ? (
             <p className="mt-1 text-xs text-amber-700">
-              Ningún veterinario compatible con ese servicio
-              {fechaSeleccionada && horaSeleccionada ? " y horario" : ""}. Probá otro horario o
-              servicio.
+              Ningún veterinario tiene asignado este servicio. Asignalos en Configuración →
+              Equipo (servicios del vet), o elegí otro tipo de consulta.
             </p>
           ) : null}
           {!filtrandoVets &&
-          (form.servicio_id || (fechaSeleccionada && horaSeleccionada)) &&
+          form.servicio_id &&
           vetsCompatibles.length > 0 &&
           vetsCompatibles.length < (vets || []).filter((v) => v.activo !== false).length ? (
             <p className="mt-1 text-xs text-stone-500">
               Mostrando {vetsCompatibles.length} veterinario
-              {vetsCompatibles.length === 1 ? "" : "s"} compatible
-              {vetsCompatibles.length === 1 ? "" : "s"}
-              {form.servicio_id ? " con el servicio" : ""}
-              {fechaSeleccionada && horaSeleccionada ? " y libre en ese horario" : ""}.
+              {vetsCompatibles.length === 1 ? "" : "s"} que atienden este servicio.
+            </p>
+          ) : null}
+          {!filtrandoVets &&
+          Array.isArray(vetsLibresEnHorario) &&
+          vetsCompatibles.length > 0 &&
+          vetsLibresEnHorario.length === 0 &&
+          fechaSeleccionada &&
+          horaSeleccionada ? (
+            <p className="mt-1 text-xs text-amber-700">
+              Hay veterinarios para este servicio, pero ninguno está libre a las{" "}
+              {horaSeleccionada}. Cambiá el horario de inicio o usá “Según disponibilidad”.
             </p>
           ) : null}
           {segunDisponibilidad ? (
@@ -1090,13 +1263,43 @@ export default function CitaForm({
           ) : (
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Vacuna *" id="cita-vac-nom">
-                <input
+                <select
                   id="cita-vac-nom"
                   className={fieldClass}
-                  placeholder="Ej. Antirrábica, Triple felina…"
-                  value={form.vacuna_nombre}
-                  onChange={(e) => setForm((f) => ({ ...f, vacuna_nombre: e.target.value }))}
-                />
+                  value={vacunaSelectValue}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    if (value === VACUNA_OTRA) {
+                      setVacunaModoOtra(true);
+                      setForm((f) => ({
+                        ...f,
+                        vacuna_nombre: opcionesVacuna.includes(f.vacuna_nombre)
+                          ? ""
+                          : f.vacuna_nombre,
+                      }));
+                      return;
+                    }
+                    setVacunaModoOtra(false);
+                    setForm((f) => ({ ...f, vacuna_nombre: value }));
+                  }}
+                >
+                  <option value="">
+                    {especieParaVacunas
+                      ? "Seleccionar vacuna…"
+                      : "Elegí la mascota para ver vacunas…"}
+                  </option>
+                  {opcionesVacuna.map((nombre) => (
+                    <option key={nombre} value={nombre}>
+                      {nombre}
+                    </option>
+                  ))}
+                  <option value={VACUNA_OTRA}>Otra…</option>
+                </select>
+                <p className="mt-1 text-[11px] text-emerald-900/70">
+                  {especieParaVacunas
+                    ? `Catálogo según especie: ${especieParaVacunas}`
+                    : "Sin mascota elegida se listan perro y gato."}
+                </p>
               </Field>
               <Field label="Próxima dosis / refuerzo" id="cita-vac-prox">
                 <input
@@ -1109,6 +1312,24 @@ export default function CitaForm({
                   }
                 />
               </Field>
+              {vacunaSelectValue === VACUNA_OTRA ? (
+                <Field
+                  label="Nombre de la vacuna *"
+                  id="cita-vac-nom-otra"
+                  className="sm:col-span-2"
+                >
+                  <input
+                    id="cita-vac-nom-otra"
+                    className={fieldClass}
+                    placeholder="Escribí el nombre de la vacuna"
+                    value={form.vacuna_nombre}
+                    onChange={(e) =>
+                      setForm((f) => ({ ...f, vacuna_nombre: e.target.value }))
+                    }
+                    autoFocus
+                  />
+                </Field>
+              ) : null}
               <label className="flex items-end gap-2 pb-2 text-sm text-emerald-950 sm:col-span-2">
                 <input
                   type="checkbox"

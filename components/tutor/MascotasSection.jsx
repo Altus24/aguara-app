@@ -186,7 +186,8 @@ export default function MascotasSection({
       setMessage("Mascota creada. Cuando tengas el identificador, podés vincularlo.");
       resetForms();
       setMode(null);
-      await reload();
+      // Lista en segundo plano: no alargar el spinner de guardado.
+      void reload();
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo crear la mascota.");
     } finally {
@@ -216,7 +217,7 @@ export default function MascotasSection({
       setMessage(`Identificador ${result.chapita_id || check.id} vinculado.`);
       resetForms();
       setMode(null);
-      await reload();
+      void reload();
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo vincular el identificador.");
     } finally {

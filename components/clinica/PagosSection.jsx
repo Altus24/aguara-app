@@ -19,6 +19,7 @@ import {
   listarPagos,
   money,
 } from "@/lib/chapitas/clinicaOps";
+import { loadCached } from "@/lib/chapitas/clinicaCatalogCache";
 
 function inicioMesISO() {
   const d = new Date();
@@ -52,28 +53,34 @@ export default function PagosSection({ clinicaId, readOnly = false }) {
     metodo: "efectivo",
   });
 
+  const loadPagos = useCallback(async () => {
+    const hoy = new Date().toISOString().slice(0, 10);
+    const [todos, mes] = await Promise.all([
+      listarPagos(clinicaId),
+      listarPagos(clinicaId, { desde: inicioMesISO(), hasta: hoy }),
+    ]);
+    const hoyRows = todos.filter((p) => String(p.fecha).slice(0, 10) === hoy);
+    setPagos(todos);
+    setIngresosMes(mes.reduce((acc, p) => acc + Number(p.monto || 0), 0));
+    setCountHoy(hoyRows.length);
+    setTotalHoy(hoyRows.reduce((acc, p) => acc + Number(p.monto || 0), 0));
+  }, [clinicaId]);
+
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
-      const hoy = new Date().toISOString().slice(0, 10);
-      const [todos, mes, clientesRows] = await Promise.all([
-        listarPagos(clinicaId),
-        listarPagos(clinicaId, { desde: inicioMesISO(), hasta: hoy }),
-        listarClientes(clinicaId),
+      const [, clientesRows] = await Promise.all([
+        loadPagos(),
+        loadCached(clinicaId, "clientes", () => listarClientes(clinicaId)),
       ]);
-      const hoyRows = todos.filter((p) => String(p.fecha).slice(0, 10) === hoy);
-      setPagos(todos);
-      setIngresosMes(mes.reduce((acc, p) => acc + Number(p.monto || 0), 0));
-      setCountHoy(hoyRows.length);
-      setTotalHoy(hoyRows.reduce((acc, p) => acc + Number(p.monto || 0), 0));
-      setClientes(clientesRows);
+      setClientes(clientesRows || []);
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudieron cargar los pagos.");
     } finally {
       setLoading(false);
     }
-  }, [clinicaId]);
+  }, [clinicaId, loadPagos]);
 
   useEffect(() => {
     load();
@@ -89,15 +96,16 @@ export default function PagosSection({ clinicaId, readOnly = false }) {
     setSaving(true);
     setError("");
     try {
-      await crearPago(clinicaId, {
+      const pago = await crearPago(clinicaId, {
         cliente_id: form.cliente_id,
         monto: form.monto,
         concepto: form.concepto,
         metodo: form.metodo,
       });
+      if (pago) setPagos((prev) => [pago, ...(prev || [])]);
       setForm({ cliente_id: "", monto: "", concepto: "Consulta", metodo: "efectivo" });
       setModalOpen(false);
-      await load();
+      void loadPagos();
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo registrar el pago.");
     } finally {
