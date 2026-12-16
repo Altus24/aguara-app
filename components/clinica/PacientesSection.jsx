@@ -6,7 +6,9 @@ import CitaForm from "@/components/clinica/CitaForm";
 import { FichaCliente } from "@/components/clinica/ClientesSection";
 import ClienteSearchField from "@/components/clinica/ClienteSearchField";
 import { ConsultaForm, DetalleConsulta } from "@/components/clinica/HistoriasSection";
+import useHcJpegExport from "@/components/clinica/useHcJpegExport";
 import useClinicaCabeceraOptions from "@/components/clinica/useClinicaCabeceraOptions";
+import DescargarHistorialHcModal from "@/components/hc/DescargarHistorialHcModal";
 import {
   cardClass,
   Field,
@@ -18,6 +20,7 @@ import {
 import {
   IconCalendar,
   IconCheck,
+  IconDownload,
   IconEdit,
   IconEye,
   IconFilePlus,
@@ -1115,11 +1118,17 @@ export function FichaPaciente({
     { id: "consultas", label: "Consultas" },
     { id: "tratamientos", label: "Tratamientos" },
   ];
+  const {
+    descargarConsulta,
+    hcExportHost,
+    hcExportBusy,
+  } = useHcJpegExport(clinicaId);
   const [citaMsg, setCitaMsg] = useState("");
   const [busyFicha, setBusyFicha] = useState(false);
   const [fichaMsg, setFichaMsg] = useState("");
   const [fichaErr, setFichaErr] = useState("");
   const [loadingConsultas, setLoadingConsultas] = useState(false);
+  const [showPdfHistorialModal, setShowPdfHistorialModal] = useState(false);
   const consultasLoadSeq = useRef(0);
   const [archivoSel, setArchivoSel] = useState(FICHA_NUEVO);
   const [recordatorioSel, setRecordatorioSel] = useState(FICHA_NUEVO);
@@ -2633,9 +2642,24 @@ export function FichaPaciente({
 
           {fichaTab === "consultas" ? (
             <div>
-              <h3 className="mb-1 text-base font-semibold text-aguara-ink">
-                Historial de consultas
-              </h3>
+              <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-base font-semibold text-aguara-ink">
+                  Historial de consultas
+                </h3>
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-[#FFF1E8] hover:text-[#F26419] disabled:opacity-50"
+                  disabled={loadingConsultas || !(consultas || []).length}
+                  title="Descargar historial clínico en PDF"
+                  onClick={() => {
+                    setFichaErr("");
+                    setShowPdfHistorialModal(true);
+                  }}
+                >
+                  <IconDownload className="h-3.5 w-3.5" />
+                  Descargar historial PDF
+                </button>
+              </div>
               <p className="mb-3 text-xs text-stone-500">
                 Incluye historias de otras clínicas con el mismo identificador (solo lectura).
               </p>
@@ -2651,8 +2675,23 @@ export function FichaPaciente({
                   emptyText="Sin consultas registradas."
                   hideMascota
                   onOpen={(c) => setSelectedConsultaId(c.id)}
+                  onDownload={async (c) => {
+                    setFichaErr("");
+                    try {
+                      await descargarConsulta(c);
+                    } catch (err) {
+                      setFichaErr(
+                        err instanceof Error
+                          ? err.message
+                          : "No se pudo descargar la historia clínica.",
+                      );
+                    }
+                  }}
                 />
               )}
+              {hcExportBusy ? (
+                <p className="mt-2 text-xs text-stone-500">Preparando descarga…</p>
+              ) : null}
             </div>
           ) : null}
 
@@ -3169,6 +3208,15 @@ export function FichaPaciente({
           />
         ) : null}
       </PanelModal>
+      <DescargarHistorialHcModal
+        open={showPdfHistorialModal}
+        onClose={() => setShowPdfHistorialModal(false)}
+        consultas={consultas || []}
+        mascotaNombre={paciente?.nombre || "Mascota"}
+        tutorNombre={paciente?.clinica_clientes?.nombre_completo || ""}
+        onError={(msg) => setFichaErr(msg)}
+      />
+      {hcExportHost}
     </div>
   );
 }

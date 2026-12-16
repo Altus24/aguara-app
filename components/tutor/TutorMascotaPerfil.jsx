@@ -12,6 +12,7 @@ import {
   actualizarDatosBasicosMascota,
   actualizarFotoMascota,
   cargarPerfilClinicoMascota,
+  enriquecerPerfilClinicoMascota,
   listarConsultasPerfilMascota,
   marcarMascotaPerdida,
 } from "@/lib/chapitas/mascotaPerfil";
@@ -21,16 +22,19 @@ import {
 } from "@/lib/chapitas/mascotasTutor";
 import BackButton, { IconArrowLeft } from "@/components/shared/BackButton";
 import EscaneosMascotaSection from "@/components/tutor/EscaneosMascotaSection";
-import { IconEdit, IconPlus, IconTrash } from "@/components/panel/icons";
+import { IconDownload, IconEdit, IconPlus, IconTrash } from "@/components/panel/icons";
+import DescargarHistorialHcModal from "@/components/hc/DescargarHistorialHcModal";
 import { PanelModal } from "@/components/panel/ui";
 import { IconMedicacionRec } from "@/components/tutor/recordatorioIcons";
 import {
   actualizarDesparasitacionTutor,
   actualizarTratamientoTutor,
   actualizarVacunaTutor,
+  buildConsultaText,
   crearDesparasitacionTutor,
   crearTratamientoTutor,
   crearVacunaTutor,
+  downloadTextFile,
   eliminarTratamientoTutor,
   listarClinicas,
 } from "@/lib/chapitas/tutorPortal";
@@ -163,8 +167,11 @@ export default function TutorMascotaPerfil({
   /** Pestaña de ficha clínica: vacunas | consultas | tratamientos */
   const [fichaTab, setFichaTab] = useState("vacunas");
   const [consultaAbierta, setConsultaAbierta] = useState(null);
+  /** Estado propio: enriquecer/reload de ficha no debe pisar el HC. */
+  const [consultas, setConsultas] = useState([]);
   const [loadingConsultas, setLoadingConsultas] = useState(false);
   const [consultasError, setConsultasError] = useState("");
+  const [showPdfHistorialModal, setShowPdfHistorialModal] = useState(false);
   const consultasLoadSeq = useRef(0);
   const fotoInputRef = useRef(null);
   const sinChapita = isDigitalMascotaId(chapitaId);
@@ -185,80 +192,98 @@ export default function TutorMascotaPerfil({
 
   async function cargarConsultasPerfil(data) {
     const pacienteIds = data?.pacienteIds || [];
-    const perfilChapitaId = data?.chapitaId || chapitaId;
     if (!pacienteIds.length) {
       setConsultasError("");
       setLoadingConsultas(false);
-      setPerfil((prev) =>
-        prev && prev.chapitaId === perfilChapitaId ? { ...prev, consultas: [] } : prev,
-      );
+      setConsultas([]);
       return [];
     }
     const seq = ++consultasLoadSeq.current;
     setLoadingConsultas(true);
     setConsultasError("");
     try {
-      const consultas = await listarConsultasPerfilMascota(pacienteIds);
-      if (seq !== consultasLoadSeq.current) return consultas;
-      setPerfil((prev) =>
-        prev && prev.chapitaId === perfilChapitaId ? { ...prev, consultas } : prev,
-      );
-      return consultas;
+      const rows = await listarConsultasPerfilMascota(pacienteIds);
+      if (seq !== consultasLoadSeq.current) return rows;
+      setConsultas(rows);
+      return rows;
     } catch (err) {
       if (seq !== consultasLoadSeq.current) return [];
       console.error("No se pudieron cargar las consultas del tutor:", err);
       setConsultasError(
         err instanceof Error ? err.message : "No se pudo cargar el historial de consultas.",
       );
+      setConsultas([]);
       return [];
     } finally {
       if (seq === consultasLoadSeq.current) setLoadingConsultas(false);
     }
   }
 
+  function applyPerfilForm(data) {
+    setNombre(data.nombre || "");
+    setEspecie(especieSelectValue(data.especie || "Canino"));
+    setEspecieDetalle(especieDetalleFromValue(data.especie));
+    setRaza(data.raza || "");
+    setColor(data.color || "");
+    setSexo(data.sexo || "");
+    setNroChip(data.nro_chip || "");
+    setFechaNacimiento(data.fecha_nacimiento || "");
+    setPeso(data.peso != null ? String(data.peso) : "");
+    setCastrado(data.castrado === true ? "si" : data.castrado === false ? "no" : "ns");
+    setFallecido(Boolean(data.fallecido));
+    setTemperamento(data.temperamento || "");
+    setEnfermedad(data.enfermedad || "");
+    setAlergias(data.alergias || "");
+    setMedicacion(data.medicacion || "");
+    setDatosAdicionales(data.datos_adicionales || "");
+    setClinicaCabeceraId(data.clinica_cabecera_id || "");
+    setClinicaRefNombre(data.clinica_ref_nombre || "");
+    setClinicaRefDireccion(data.clinica_ref_direccion || "");
+    setClinicaRefTelefono(data.clinica_ref_telefono || "");
+  }
+
   async function reload() {
     setLoading(true);
     setError("");
     consultasLoadSeq.current += 1;
+    setConsultas([]);
+    setConsultasError("");
+    const loadChapitaId = chapitaId;
     try {
-      const data = await cargarPerfilClinicoMascota(chapitaId);
+      // 1º paint: cabecera + vacunas/desparas. El resto en background.
+      const data = await cargarPerfilClinicoMascota(chapitaId, { secondary: false });
       if (!data) {
         setPerfil(null);
         setError("No encontramos esa mascota.");
+        setLoading(false);
         return;
       }
       if (tutor?.id && data.tutor_id && data.tutor_id !== tutor.id) {
         setPerfil(null);
         setError("Esta mascota no pertenece a tu cuenta.");
+        setLoading(false);
         return;
       }
       setPerfil(data);
-      setNombre(data.nombre || "");
-      setEspecie(especieSelectValue(data.especie || "Canino"));
-      setEspecieDetalle(especieDetalleFromValue(data.especie));
-      setRaza(data.raza || "");
-      setColor(data.color || "");
-      setSexo(data.sexo || "");
-      setNroChip(data.nro_chip || "");
-      setFechaNacimiento(data.fecha_nacimiento || "");
-      setPeso(data.peso != null ? String(data.peso) : "");
-      setCastrado(data.castrado === true ? "si" : data.castrado === false ? "no" : "ns");
-      setFallecido(Boolean(data.fallecido));
-      setTemperamento(data.temperamento || "");
-      setEnfermedad(data.enfermedad || "");
-      setAlergias(data.alergias || "");
-      setMedicacion(data.medicacion || "");
-      setDatosAdicionales(data.datos_adicionales || "");
-      setClinicaCabeceraId(data.clinica_cabecera_id || "");
-      setClinicaRefNombre(data.clinica_ref_nombre || "");
-      setClinicaRefDireccion(data.clinica_ref_direccion || "");
-      setClinicaRefTelefono(data.clinica_ref_telefono || "");
-      // HC en segundo plano (no bloquea el primer paint).
+      applyPerfilForm(data);
+      setLoading(false);
+
       void cargarConsultasPerfil(data);
+      void enriquecerPerfilClinicoMascota(loadChapitaId)
+        .then((full) => {
+          if (!full || String(full.chapitaId) !== String(loadChapitaId)) return;
+          setPerfil((prev) => {
+            if (!prev || String(prev.chapitaId) !== String(loadChapitaId)) return prev;
+            // HC vive en estado `consultas`; no pisarlo con full.consultas ([]).
+            return full;
+          });
+        })
+        .catch((err) => {
+          console.error("No se pudo completar la ficha de la mascota:", err);
+        });
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo cargar el perfil.");
       setPerfil(null);
-    } finally {
       setLoading(false);
     }
   }
@@ -662,11 +687,7 @@ export default function TutorMascotaPerfil({
   const reloadPerfilFicha = async () => {
     const next = await cargarPerfilClinicoMascota(chapitaId);
     if (!next) return;
-    // Conservar consultas ya cargadas hasta el refresh en segundo plano.
-    setPerfil((prev) => ({
-      ...next,
-      consultas: prev?.chapitaId === next.chapitaId ? prev.consultas || [] : [],
-    }));
+    setPerfil(next);
     void cargarConsultasPerfil(next);
   };
 
@@ -1380,7 +1401,7 @@ export default function TutorMascotaPerfil({
                   if (
                     item.id === "consultas" &&
                     !loadingConsultas &&
-                    !(perfil?.consultas || []).length &&
+                    !consultas.length &&
                     (perfil?.pacienteIds || []).length
                   ) {
                     void cargarConsultasPerfil(perfil);
@@ -1422,9 +1443,24 @@ export default function TutorMascotaPerfil({
 
           {fichaTab === "consultas" ? (
             <div>
-              <h3 className="mb-1 text-base font-semibold text-aguara-ink">
-                Historial de consultas
-              </h3>
+              <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-base font-semibold text-aguara-ink">
+                  Historial de consultas
+                </h3>
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-[#FFF1E8] hover:text-[#F26419] disabled:opacity-50"
+                  disabled={loadingConsultas || !consultas.length}
+                  title="Descargar historial clínico en PDF"
+                  onClick={() => {
+                    setConsultasError("");
+                    setShowPdfHistorialModal(true);
+                  }}
+                >
+                  <IconDownload className="h-3.5 w-3.5" />
+                  Descargar historial PDF
+                </button>
+              </div>
               <p className="mb-3 text-xs text-stone-500">
                 Consultas cargadas por tus clínicas. También las ves en la sección Historial.
               </p>
@@ -1440,13 +1476,13 @@ export default function TutorMascotaPerfil({
                   </button>
                 </p>
               ) : null}
-              {loadingConsultas && !(perfil.consultas || []).length ? (
+              {loadingConsultas && !consultas.length ? (
                 <p className="py-6 text-center text-sm text-slate-500">
                   Cargando consultas…
                 </p>
               ) : (
                 <ConsultaHistorialTable
-                  consultas={perfil.consultas || []}
+                  consultas={consultas}
                   archivos={perfil.archivos || []}
                   emptyText={
                     (perfil.pacienteIds || []).length
@@ -1455,6 +1491,29 @@ export default function TutorMascotaPerfil({
                   }
                   hideMascota
                   onOpen={setConsultaAbierta}
+                  onDownload={(c) => {
+                    const nombre =
+                      perfil?.nombre ||
+                      c.mascota_nombre ||
+                      c.clinica_pacientes?.nombre ||
+                      "mascota";
+                    const slug = String(nombre)
+                      .trim()
+                      .toLowerCase()
+                      .replace(/\s+/g, "-")
+                      .replace(/[^a-z0-9áéíóúñ_-]/gi, "")
+                      .slice(0, 40);
+                    downloadTextFile(
+                      `consulta-${slug || "mascota"}-${String(c.fecha || "").slice(0, 10)}.txt`,
+                      buildConsultaText({
+                        ...c,
+                        clinica_pacientes: {
+                          ...(c.clinica_pacientes || {}),
+                          nombre,
+                        },
+                      }),
+                    );
+                  }}
                 />
               )}
             </div>
@@ -1490,6 +1549,15 @@ export default function TutorMascotaPerfil({
           onClose={() => setConsultaAbierta(null)}
         />
       ) : null}
+
+      <DescargarHistorialHcModal
+        open={showPdfHistorialModal}
+        onClose={() => setShowPdfHistorialModal(false)}
+        consultas={consultas}
+        mascotaNombre={perfil?.nombre || "Mascota"}
+        tutorNombre={tutor?.nombre_completo || tutor?.nombre || ""}
+        onError={(msg) => setConsultasError(msg)}
+      />
 
       {showVincularModal ? (
         <div

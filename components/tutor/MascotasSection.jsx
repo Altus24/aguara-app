@@ -86,7 +86,9 @@ export default function MascotasSection({
     setLoading(true);
     setError("");
     try {
-      const data = await listarMascotasTutorCompletas(tutor.id, tutor.email);
+      const data = await listarMascotasTutorCompletas(tutor.id, tutor.email, {
+        includeClinicos: false,
+      });
       setMascotas(data.mascotas);
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudieron cargar las mascotas.");
@@ -102,7 +104,9 @@ export default function MascotasSection({
       setError("");
       try {
         const [data, clinicasRows] = await Promise.all([
-          listarMascotasTutorCompletas(tutor.id, tutor.email),
+          listarMascotasTutorCompletas(tutor.id, tutor.email, {
+            includeClinicos: false,
+          }),
           listarClinicas().catch(() => []),
         ]);
         if (!cancelled) {

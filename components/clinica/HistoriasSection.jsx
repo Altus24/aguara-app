@@ -17,6 +17,7 @@ import RegistrarClienteMascotaPanel from "@/components/clinica/RegistrarClienteM
 import useClinicaCabeceraOptions from "@/components/clinica/useClinicaCabeceraOptions";
 import {
   IconCalendar,
+  IconDownload,
   IconEdit,
   IconList,
   IconPlus,
@@ -38,10 +39,11 @@ import MascotaRegistroFields, {
   validateMascotaRegistroForm,
 } from "@/components/mascotas/MascotaRegistroFields";
 import { normalizeHorarios } from "@/components/mascotas/MedicacionExtrasFields";
-import HistoriaClinicaDocumento from "@/components/clinica/HistoriaClinicaDocumento";
 import PedidoEstudioDocumento from "@/components/clinica/PedidoEstudioDocumento";
 import RecetaDocumento, { exportRecetaJpeg } from "@/components/clinica/RecetaDocumento";
+import useHcJpegExport from "@/components/clinica/useHcJpegExport";
 import { recetaConfigDeClinica } from "@/lib/chapitas/recetaConfig";
+import { descargarBlobLocal } from "@/lib/chapitas/downloadFile";
 import {
   emptyHcMedItem,
   formatHcMedicacionDisplay,
@@ -122,15 +124,6 @@ function consultaDateKey(consulta) {
   return d ? toDateKey(d) : "";
 }
 
-function slugNombre(nombre) {
-  return String(nombre || "mascota")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "") || "mascota";
-}
-
 export default function HistoriasSection({
   clinicaId,
   focusConsultaId = null,
@@ -160,9 +153,11 @@ export default function HistoriasSection({
   /** null | string | string[] */
   const [autoOpenDoc, setAutoOpenDoc] = useState(null);
   const [startEditingDetalle, setStartEditingDetalle] = useState(false);
-  const [hcExport, setHcExport] = useState(null);
-  const [hcExportBusy, setHcExportBusy] = useState(false);
-  const hcDocRef = useRef(null);
+  const {
+    descargarConsulta,
+    hcExportHost,
+    hcExportBusy,
+  } = useHcJpegExport(clinicaId);
 
   const loadCatalogos = useCallback(async () => {
     const [p, cl, v] = await Promise.all([
@@ -347,86 +342,17 @@ export default function HistoriasSection({
     setSelectedId(c.id);
   }
 
-  function descargarBlobLocal(blob, filename) {
-    const objectUrl = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = objectUrl;
-    link.download = filename;
-    link.click();
-    URL.revokeObjectURL(objectUrl);
-  }
-
-  async function waitForHcDocReady({ timeoutMs = 6000 } = {}) {
-    const start = Date.now();
-    while (!hcDocRef.current) {
-      if (Date.now() - start > timeoutMs) {
-        throw new Error("El documento no está listo para exportar.");
-      }
-      await new Promise((r) => requestAnimationFrame(r));
-    }
-    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-    const imgs = Array.from(hcDocRef.current.querySelectorAll("img"));
-    await Promise.all(
-      imgs.map((img) =>
-        img.complete
-          ? Promise.resolve()
-          : new Promise((resolve) => {
-              img.addEventListener("load", resolve, { once: true });
-              img.addEventListener("error", resolve, { once: true });
-            }),
-      ),
-    );
-    await new Promise((r) => setTimeout(r, 80));
-  }
-
-  async function descargarConsulta(c) {
-    if (!c?.id || hcExportBusy) return;
-    setHcExportBusy(true);
+  async function handleDescargarConsulta(c) {
+    if (hcExportBusy) return;
     setError("");
     try {
-      const consultaFull = await obtenerConsulta(c.id);
-      const pacienteId = consultaFull.paciente_id || c.paciente_id;
-      const clienteId =
-        consultaFull.cliente_id ||
-        c.cliente_id ||
-        consultaFull.clinica_pacientes?.cliente_id ||
-        null;
-      const [clinicaData, pacienteData, clienteData] = await Promise.all([
-        obtenerClinica(clinicaId),
-        pacienteId ? obtenerPaciente(pacienteId).catch(() => null) : Promise.resolve(null),
-        clienteId ? obtenerCliente(clienteId).catch(() => null) : Promise.resolve(null),
-      ]);
-      const paciente =
-        pacienteData ||
-        consultaFull.clinica_pacientes ||
-        c.clinica_pacientes ||
-        null;
-      const cliente =
-        clienteData ||
-        paciente?.clinica_clientes ||
-        null;
-      setHcExport({
-        consulta: consultaFull,
-        clinica: clinicaData,
-        paciente,
-        cliente,
-      });
-      await waitForHcDocReady();
-      const nombre = paciente?.nombre || c.clinica_pacientes?.nombre || "mascota";
-      const filename = `historia-clinica-${slugNombre(nombre)}-${String(
-        consultaFull.fecha || c.fecha || "",
-      ).slice(0, 10)}.jpg`;
-      const file = await exportRecetaJpeg(hcDocRef.current, filename);
-      descargarBlobLocal(file, file.name);
+      await descargarConsulta(c);
     } catch (err) {
       setError(
         err instanceof Error
           ? err.message
           : "No se pudo descargar la historia clínica.",
       );
-    } finally {
-      setHcExport(null);
-      setHcExportBusy(false);
     }
   }
 
@@ -576,7 +502,7 @@ export default function HistoriasSection({
                 clinicaId={clinicaId}
                 scrollClassName={LISTA_SCROLL_CLASS}
                 onOpen={openConsulta}
-                onDownload={descargarConsulta}
+                onDownload={handleDescargarConsulta}
               />
             </div>
           )}
@@ -645,20 +571,7 @@ export default function HistoriasSection({
         ) : null}
       </PanelModal>
 
-      {hcExport ? (
-        <div
-          aria-hidden
-          className="pointer-events-none fixed left-[-10000px] top-0 z-[-1] opacity-0"
-        >
-          <HistoriaClinicaDocumento
-            ref={hcDocRef}
-            clinica={hcExport.clinica}
-            paciente={hcExport.paciente}
-            cliente={hcExport.cliente}
-            consulta={hcExport.consulta}
-          />
-        </div>
-      ) : null}
+      {hcExportHost}
     </div>
   );
 }
@@ -1622,6 +1535,11 @@ export function DetalleConsulta({
   const [openAdd, setOpenAdd] = useState(null); // archivo
   const [archivoForm, setArchivoForm] = useState({ tipo: "estudio", files: [] });
   const [archivosConsulta, setArchivosConsulta] = useState([]);
+  const {
+    descargarConsulta: descargarHcJpeg,
+    hcExportHost,
+    hcExportBusy,
+  } = useHcJpegExport(clinicaId);
   const [recetaOpen, setRecetaOpen] = useState(false);
   /** "" | "abrir" | "guardar" | "descargar" */
   const [recetaBusy, setRecetaBusy] = useState("");
@@ -1698,15 +1616,6 @@ export function DetalleConsulta({
 
   function nombreArchivoPedido() {
     return `Pedido de estudio de ${nombreMascotaDocumento()}.jpg`;
-  }
-
-  function descargarBlobLocal(blob, filename) {
-    const objectUrl = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = objectUrl;
-    link.download = filename;
-    link.click();
-    URL.revokeObjectURL(objectUrl);
   }
 
   async function waitForDocumentoReady(ref, { timeoutMs = 5000 } = {}) {
@@ -2199,6 +2108,27 @@ export function DetalleConsulta({
                     Borrador
                   </span>
                 )}
+                <button
+                  type="button"
+                  onClick={async () => {
+                    setFichaErr("");
+                    try {
+                      await descargarHcJpeg(consulta);
+                    } catch (err) {
+                      setFichaErr(
+                        err instanceof Error
+                          ? err.message
+                          : "No se pudo descargar la historia clínica.",
+                      );
+                    }
+                  }}
+                  disabled={hcExportBusy || !consulta?.id}
+                  className="inline-flex size-8 items-center justify-center rounded-lg text-slate-500 transition hover:bg-[#FFF1E8] hover:text-[#F26419] disabled:opacity-50"
+                  aria-label="Descargar historia clínica"
+                  title="Descargar historia clínica"
+                >
+                  <IconDownload className="h-4 w-4" />
+                </button>
                 {propia ? (
                   <button
                     type="button"
@@ -2742,6 +2672,7 @@ export function DetalleConsulta({
           </div>
         </div>
       ) : null}
+      {hcExportHost}
     </div>
   );
 }

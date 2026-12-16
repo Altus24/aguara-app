@@ -1,6 +1,7 @@
 "use client";
 
 import { IconDownload, IconEye } from "@/components/panel/icons";
+import ArchivoConsultaDownloadButton from "@/components/hc/ArchivoConsultaDownloadButton";
 import { formatHcMedicacionDisplay } from "@/lib/chapitas/hcMedicacion";
 import { parsePedidosEstudio } from "@/lib/chapitas/pedidoEstudio";
 import { formatDateTime, secondaryBtnClass } from "@/components/tutor/ui";
@@ -74,48 +75,38 @@ export function ConsultaHistorialRow({
         </div>
         <div className="flex shrink-0 items-center gap-0.5 pt-0.5 sm:gap-1">
           {recetasArchivo.map((archivo, idx) => (
-            <a
+            <ArchivoConsultaDownloadButton
               key={archivo.id || `receta-${idx}`}
-              href={archivo.url}
-              target="_blank"
-              rel="noreferrer"
-              download={archivo.nombre || "receta.jpg"}
-              className="grid size-8 place-items-center rounded-lg text-[11px] font-normal tracking-wide text-slate-500 transition hover:bg-[#FFF1E8] hover:text-[#F26419]"
-              aria-label={
-                recetasArchivo.length > 1
-                  ? `Ver o descargar receta ${idx + 1}`
-                  : "Ver o descargar receta"
-              }
+              archivo={archivo}
+              label={recetasArchivo.length > 1 ? `R${idx + 1}` : "R"}
               title={
-                recetasArchivo.length > 1 ? `Receta ${idx + 1}` : "Receta"
+                recetasArchivo.length > 1
+                  ? `Descargar receta ${idx + 1}`
+                  : "Descargar receta"
               }
-              onClick={(e) => e.stopPropagation()}
-            >
-              {recetasArchivo.length > 1 ? `R${idx + 1}` : "R"}
-            </a>
+              ariaLabel={
+                recetasArchivo.length > 1
+                  ? `Descargar receta ${idx + 1}`
+                  : "Descargar receta"
+              }
+            />
           ))}
           {estudiosArchivo.map((archivo, idx) => (
-            <a
+            <ArchivoConsultaDownloadButton
               key={archivo.id || `estudio-${idx}`}
-              href={archivo.url}
-              target="_blank"
-              rel="noreferrer"
-              download={archivo.nombre || "pedido-estudio.jpg"}
-              className="grid size-8 place-items-center rounded-lg text-[11px] font-normal tracking-wide text-slate-500 transition hover:bg-[#FFF1E8] hover:text-[#F26419]"
-              aria-label={
-                estudiosArchivo.length > 1
-                  ? `Ver o descargar pedido de estudio ${idx + 1}`
-                  : "Ver o descargar pedido de estudio"
-              }
+              archivo={archivo}
+              label={estudiosArchivo.length > 1 ? `E${idx + 1}` : "E"}
               title={
                 estudiosArchivo.length > 1
-                  ? `Pedido de estudio ${idx + 1}`
-                  : "Pedido de estudio"
+                  ? `Descargar pedido de estudio ${idx + 1}`
+                  : "Descargar pedido de estudio"
               }
-              onClick={(e) => e.stopPropagation()}
-            >
-              {estudiosArchivo.length > 1 ? `E${idx + 1}` : "E"}
-            </a>
+              ariaLabel={
+                estudiosArchivo.length > 1
+                  ? `Descargar pedido de estudio ${idx + 1}`
+                  : "Descargar pedido de estudio"
+              }
+            />
           ))}
           {actionSlot}
           {typeof onDownload === "function" ? (

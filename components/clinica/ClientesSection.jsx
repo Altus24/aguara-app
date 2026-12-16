@@ -3,9 +3,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import CitaForm from "@/components/clinica/CitaForm";
-import { ConsultaForm } from "@/components/clinica/HistoriasSection";
+import { ConsultaForm, DetalleConsulta } from "@/components/clinica/HistoriasSection";
 import { FichaPaciente } from "@/components/clinica/PacientesSection";
+import useHcJpegExport from "@/components/clinica/useHcJpegExport";
 import useClinicaCabeceraOptions from "@/components/clinica/useClinicaCabeceraOptions";
+import ArchivoConsultaDownloadButton from "@/components/hc/ArchivoConsultaDownloadButton";
+import { archivosConsultaPorTipo } from "@/components/hc/ConsultaHistorialUi";
 import { IconArrowLeft } from "@/components/shared/BackButton";
 import {
   IconCalendar,
@@ -13,6 +16,7 @@ import {
   IconCard,
   IconCheck,
   IconClock,
+  IconDownload,
   IconEdit,
   IconEye,
   IconFilePlus,
@@ -64,6 +68,7 @@ import {
   eliminarCliente,
   listarCitasRango,
   listarClientesPaginado,
+  listarArchivosPorConsultaIds,
   listarConsultasRecientesPorPacientes,
   listarPacientesDeCliente,
   listarPacientesPaginado,
@@ -1523,6 +1528,8 @@ export function FichaCliente({
   const [mascotas, setMascotas] = useState([]);
   const [pagos, setPagos] = useState([]);
   const [visitas, setVisitas] = useState([]);
+  const [visitaArchivos, setVisitaArchivos] = useState([]);
+  const [selectedConsultaId, setSelectedConsultaId] = useState(null);
   const [proximaCita, setProximaCita] = useState(null);
   const [pendientes, setPendientes] = useState([]);
   const [vets, setVets] = useState([]);
@@ -1536,6 +1543,11 @@ export function FichaCliente({
   const [showMascotaForm, setShowMascotaForm] = useState(false);
   const [showMenu, setShowMenu] = useState(false);
   const [perfilMascotaId, setPerfilMascotaId] = useState(null);
+  const {
+    descargarConsulta,
+    hcExportHost,
+    hcExportBusy,
+  } = useHcJpegExport(clinicaId);
   const [form, setForm] = useState({
     nombre_completo: "",
     email: "",
@@ -1594,12 +1606,15 @@ export function FichaCliente({
         !["cancelada", "lista_espera", "no_asistio"].includes(String(cita.estado || "")),
     );
     setProximaCita(proxima || null);
-    setVisitas(
-      await listarConsultasRecientesPorPacientes(
+    const visitasRows =
+      (await listarConsultasRecientesPorPacientes(
         clinicaId,
         (m || []).map((mascota) => mascota.id),
         { limit: 8 },
-      ),
+      )) || [];
+    setVisitas(visitasRows);
+    setVisitaArchivos(
+      (await listarArchivosPorConsultaIds(visitasRows.map((row) => row.id))) || [],
     );
   }
 
@@ -2208,6 +2223,11 @@ export function FichaCliente({
                 <ul className="relative space-y-2.5 before:absolute before:bottom-1 before:left-[4px] before:top-1 before:w-px before:bg-slate-200">
                   {visitas.slice(0, 5).map((v, idx) => {
                     const vetNombre = v.clinica_veterinarios?.nombre || null;
+                    const recetas = archivosConsultaPorTipo(visitaArchivos, v.id, ["receta"]);
+                    const estudios = archivosConsultaPorTipo(visitaArchivos, v.id, [
+                      "pedido_estudio",
+                      "estudio",
+                    ]);
                     return (
                       <li key={v.id} className="relative flex gap-2.5">
                         <span
@@ -2223,6 +2243,56 @@ export function FichaCliente({
                           <p className="truncate text-[11px] text-slate-500">
                             {[v.clinica_pacientes?.nombre, vetNombre].filter(Boolean).join(" · ")}
                           </p>
+                        </div>
+                        <div className="flex shrink-0 items-start gap-0.5">
+                          {recetas.map((archivo, rIdx) => (
+                            <ArchivoConsultaDownloadButton
+                              key={archivo.id || `r-${rIdx}`}
+                              archivo={archivo}
+                              label={recetas.length > 1 ? `R${rIdx + 1}` : "R"}
+                              title="Descargar receta"
+                              className="grid size-7 place-items-center rounded-md text-[10px] font-medium text-slate-500 transition hover:bg-[#FFF1E8] hover:text-[#F26419]"
+                            />
+                          ))}
+                          {estudios.map((archivo, eIdx) => (
+                            <ArchivoConsultaDownloadButton
+                              key={archivo.id || `e-${eIdx}`}
+                              archivo={archivo}
+                              label={estudios.length > 1 ? `E${eIdx + 1}` : "E"}
+                              title="Descargar pedido de estudio"
+                              className="grid size-7 place-items-center rounded-md text-[10px] font-medium text-slate-500 transition hover:bg-[#FFF1E8] hover:text-[#F26419]"
+                            />
+                          ))}
+                          <button
+                            type="button"
+                            className="grid size-7 place-items-center rounded-md text-slate-500 transition hover:bg-[#FFF1E8] hover:text-[#F26419] disabled:opacity-50"
+                            aria-label="Descargar historia clínica"
+                            title="Descargar"
+                            disabled={hcExportBusy}
+                            onClick={async () => {
+                              setError("");
+                              try {
+                                await descargarConsulta(v);
+                              } catch (err) {
+                                setError(
+                                  err instanceof Error
+                                    ? err.message
+                                    : "No se pudo descargar la historia clínica.",
+                                );
+                              }
+                            }}
+                          >
+                            <IconDownload className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            className="grid size-7 place-items-center rounded-md text-slate-500 transition hover:bg-[#FFF1E8] hover:text-[#F26419]"
+                            aria-label="Ver historia clínica"
+                            title="Ver"
+                            onClick={() => setSelectedConsultaId(v.id)}
+                          >
+                            <IconEye className="h-3.5 w-3.5" />
+                          </button>
                         </div>
                       </li>
                     );
@@ -2284,6 +2354,29 @@ export function FichaCliente({
             }}
           />
         </PanelModal>
+
+        <PanelModal
+          open={Boolean(selectedConsultaId)}
+          size="xl"
+          title="Historia clínica"
+          onClose={() => setSelectedConsultaId(null)}
+        >
+          {selectedConsultaId ? (
+            <DetalleConsulta
+              key={selectedConsultaId}
+              clinicaId={clinicaId}
+              consultaId={selectedConsultaId}
+              vets={vets}
+              hideBack
+              onBack={() => setSelectedConsultaId(null)}
+              onChanged={async () => {
+                void loadDatos();
+              }}
+            />
+          ) : null}
+        </PanelModal>
+
+        {hcExportHost}
 
         <div className="border-t border-slate-100 p-3.5 sm:p-4">
           <h3 className="text-sm font-semibold text-slate-900">Pagos (vista rápida)</h3>

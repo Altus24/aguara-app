@@ -3,6 +3,7 @@
 import { formatDate, formatTime } from "@/components/clinica/ui";
 import { PanelAvatar, PanelBadge } from "@/components/panel/ui";
 import { IconDownload, IconEye } from "@/components/panel/icons";
+import ArchivoConsultaDownloadButton from "@/components/hc/ArchivoConsultaDownloadButton";
 import { archivosConsultaPorTipo } from "@/components/hc/ConsultaHistorialUi";
 import { estadoConsultaUi } from "@/lib/chapitas/clinicaOps";
 
@@ -79,44 +80,36 @@ function AccionesConsulta({ consulta, archivos, onOpen, onDownload }) {
       onClick={(e) => e.stopPropagation()}
     >
       {recetas.map((archivo, idx) => (
-        <a
+        <ArchivoConsultaDownloadButton
           key={archivo.id || `receta-${idx}`}
-          href={archivo.url}
-          target="_blank"
-          rel="noreferrer"
-          download={archivo.nombre || "receta.jpg"}
+          archivo={archivo}
           className={`${accionIconClass} text-[11px] font-normal tracking-wide`}
-          aria-label={
+          label={recetas.length > 1 ? `R${idx + 1}` : "R"}
+          title={recetas.length > 1 ? `Descargar receta ${idx + 1}` : "Descargar receta"}
+          ariaLabel={
             recetas.length > 1
-              ? `Ver o descargar receta ${idx + 1}`
-              : "Ver o descargar receta"
+              ? `Descargar receta ${idx + 1}`
+              : "Descargar receta"
           }
-          title={recetas.length > 1 ? `Receta ${idx + 1}` : "Receta"}
-        >
-          {recetas.length > 1 ? `R${idx + 1}` : "R"}
-        </a>
+        />
       ))}
       {estudios.map((archivo, idx) => (
-        <a
+        <ArchivoConsultaDownloadButton
           key={archivo.id || `estudio-${idx}`}
-          href={archivo.url}
-          target="_blank"
-          rel="noreferrer"
-          download={archivo.nombre || "pedido-estudio.jpg"}
+          archivo={archivo}
           className={`${accionIconClass} text-[11px] font-normal tracking-wide`}
-          aria-label={
-            estudios.length > 1
-              ? `Ver o descargar pedido de estudio ${idx + 1}`
-              : "Ver o descargar pedido de estudio"
-          }
+          label={estudios.length > 1 ? `E${idx + 1}` : "E"}
           title={
             estudios.length > 1
-              ? `Pedido de estudio ${idx + 1}`
-              : "Pedido de estudio"
+              ? `Descargar pedido de estudio ${idx + 1}`
+              : "Descargar pedido de estudio"
           }
-        >
-          {estudios.length > 1 ? `E${idx + 1}` : "E"}
-        </a>
+          ariaLabel={
+            estudios.length > 1
+              ? `Descargar pedido de estudio ${idx + 1}`
+              : "Descargar pedido de estudio"
+          }
+        />
       ))}
       {typeof onDownload === "function" ? (
         <button
