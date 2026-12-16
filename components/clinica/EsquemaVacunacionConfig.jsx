@@ -19,7 +19,9 @@ import {
 } from "@/lib/chapitas/esquemaVacunacion";
 
 const fieldClass =
-  "w-full rounded-md border border-stone-200 bg-white px-2 py-1 text-sm text-aguara-ink outline-none focus:border-[#F26419]/40 focus:ring-2 focus:ring-[#F26419]/15";
+  "w-full rounded-md border border-stone-200 bg-white px-2 py-1 text-xs text-aguara-ink outline-none focus:border-[#F26419]/40 focus:ring-2 focus:ring-[#F26419]/15";
+const nombreFieldClass =
+  "w-full min-w-0 rounded-md border border-stone-200 bg-white px-2 py-1 text-[11px] leading-snug text-aguara-ink outline-none focus:border-[#F26419]/40 focus:ring-2 focus:ring-[#F26419]/15";
 const primaryBtnClass =
   "inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#F26419] px-3 py-2 text-sm font-semibold text-white hover:bg-[#d95712] disabled:opacity-60";
 const secondaryBtnClass =
@@ -54,7 +56,7 @@ function DoseRowCompact({
   const esUltima = index === total - 1;
 
   return (
-    <div className="grid grid-cols-[1.75rem_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 border-b border-stone-100 px-2 py-1.5 last:border-b-0 sm:grid-cols-[1.75rem_minmax(0,1.4fr)_4.5rem_4.75rem_5.5rem_auto] sm:gap-x-2">
+    <div className="grid grid-cols-[1.75rem_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 border-b border-stone-100 px-2 py-1.5 last:border-b-0 sm:grid-cols-[1.75rem_minmax(10rem,2.2fr)_4rem_4.25rem_5.25rem_auto] sm:gap-x-2">
       <div className="flex flex-col gap-0.5">
         <button
           type="button"
@@ -77,14 +79,15 @@ function DoseRowCompact({
       </div>
 
       <div className="min-w-0 flex items-center gap-1.5">
-        <span className="shrink-0 text-[11px] font-semibold tabular-nums text-stone-400">
+        <span className="shrink-0 text-[10px] font-semibold tabular-nums text-stone-400">
           {index + 1}ª
         </span>
         <input
-          className={`${fieldClass} min-w-0`}
+          className={nombreFieldClass}
           value={item.nombre}
           onChange={(e) => onChange({ ...item, nombre: e.target.value })}
           placeholder="Vacuna / dosis"
+          title={item.nombre || "Vacuna / dosis"}
         />
       </div>
 
@@ -154,12 +157,13 @@ function DoseRowCompact({
 
 function AdultoRowCompact({ item, onChange, onRemove }) {
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 border-b border-stone-100 px-2 py-1.5 last:border-b-0 sm:grid-cols-[minmax(0,1.2fr)_8.5rem_minmax(0,1fr)_auto]">
+    <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 border-b border-stone-100 px-2 py-1.5 last:border-b-0 sm:grid-cols-[minmax(10rem,2fr)_7.5rem_minmax(0,1fr)_auto]">
       <input
-        className={fieldClass}
+        className={nombreFieldClass}
         value={item.nombre}
         onChange={(e) => onChange({ ...item, nombre: e.target.value })}
         placeholder="Nombre de la vacuna"
+        title={item.nombre || "Nombre de la vacuna"}
       />
       <select
         className={fieldClass}
@@ -176,6 +180,7 @@ function AdultoRowCompact({ item, onChange, onRemove }) {
         value={item.nota || ""}
         onChange={(e) => onChange({ ...item, nota: e.target.value || null })}
         placeholder="Nota opcional"
+        title={item.nota || "Nota opcional"}
       />
       <button
         type="button"
@@ -423,7 +428,7 @@ export default function EsquemaVacunacionConfig({ clinicaId }) {
               </div>
             ) : null}
 
-            <div className="hidden border-b border-stone-100 bg-stone-50/50 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-stone-400 sm:grid sm:grid-cols-[1.75rem_minmax(0,1.4fr)_4.5rem_4.75rem_5.5rem_auto] sm:gap-x-2">
+            <div className="hidden border-b border-stone-100 bg-stone-50/50 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-stone-400 sm:grid sm:grid-cols-[1.75rem_minmax(10rem,2.2fr)_4rem_4.25rem_5.25rem_auto] sm:gap-x-2">
               <span />
               <span>Vacuna</span>
               <span className="text-center">Intervalo</span>

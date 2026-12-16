@@ -1,6 +1,13 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 
 import {
   clearClinicSession,
@@ -16,6 +23,9 @@ import {
 import { clinicaEstaRechazada } from "@/lib/chapitas/clinicaRegistro";
 
 const ClinicAuthContext = createContext(null);
+
+/** Destino de login unificado (evita /clinica/login → redirect server que a veces cuelga el soft-nav). */
+export const CLINICA_LOGIN_HREF = "/login?rol=clinica";
 
 function withTimeout(promise, ms) {
   return new Promise((resolve, reject) => {
@@ -36,10 +46,13 @@ function withTimeout(promise, ms) {
 export function ClinicAuthProvider({ children }) {
   const [clinica, setClinica] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
+  /** Evita que un fetch en vuelo vuelva a escribir la sesión después de cerrar. */
+  const sessionGen = useRef(0);
 
   useEffect(() => {
     let cancelled = false;
     const cached = readClinicSession();
+    const genAtStart = sessionGen.current;
 
     // Sin sesión: salir del loading al toque (el panel redirige al login).
     if (!cached?.id) {
@@ -55,7 +68,7 @@ export function ClinicAuthProvider({ children }) {
     async function refresh() {
       try {
         const fresh = await withTimeout(obtenerClinica(cached.id), 8000);
-        if (cancelled) return;
+        if (cancelled || genAtStart !== sessionGen.current) return;
         if (!fresh) {
           clearClinicSession();
           setClinica(null);
@@ -164,11 +177,17 @@ export function ClinicAuthProvider({ children }) {
 
   const refreshClinica = useCallback((next) => {
     if (!next?.id) return;
+    // No rehidratar si ya no hay sesión (p. ej. poll en vuelo tras cerrar sesión).
+    if (!readClinicSession()?.id) return;
     writeClinicSession(next);
-    setClinica((prev) => ({ ...(prev || {}), ...next }));
+    setClinica((prev) => {
+      if (!prev?.id) return prev;
+      return { ...(prev || {}), ...next };
+    });
   }, []);
 
   const signOut = useCallback(() => {
+    sessionGen.current += 1;
     clearClinicSession();
     setClinica(null);
   }, []);

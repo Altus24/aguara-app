@@ -1,19 +1,22 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import {
   SERIE_VIGENCIA_DIAS,
   cargarEsquemaClinica,
   cascadaFechasSerie,
   diasVidaPorDosis,
+  esMascotaEsquemaAdulto,
   esquemaConEstado,
   etiquetaEtapa,
   fechaMinimaDosisSerie,
   fechaPuenteAdultoDesdeSerie,
   hoyISO,
+  idsVacunasUsadasEnEsquema,
   idsVacunasUsadasEnSerie,
   normalizarEspecieEsquema,
+  notasConEtapaEsquema,
   proximaFechaDesdeMeses,
   proximaFechaParaItem,
   resolveClinicaIdParaEsquema,
@@ -45,6 +48,8 @@ export default function EsquemaVacunasView({
   mascota = null,
   tutor = null,
   pacientesVinculados = null,
+  /** Fecha de nacimiento (YYYY-MM-DD): si ≥ 1 año, prioriza plan adulto. */
+  fechaNacimiento = null,
   formatDate,
   fieldClass,
   primaryBtnClass,
@@ -65,7 +70,13 @@ export default function EsquemaVacunasView({
   recordatorioSync = null,
 }) {
   const esp = normalizarEspecieEsquema(especie) || "perro";
-  const [etapa, setEtapa] = useState("cachorro");
+  const fechaNac =
+    fechaNacimiento ||
+    mascota?.fecha_nacimiento ||
+    mascota?.fechaNacimiento ||
+    null;
+  const preferirAdulto = esMascotaEsquemaAdulto(fechaNac);
+  const [etapa, setEtapa] = useState(() => (preferirAdulto ? "adulto" : "cachorro"));
   const [pack, setPack] = useState(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -73,6 +84,7 @@ export default function EsquemaVacunasView({
   const [editFecha, setEditFecha] = useState("");
   const [editMinFecha, setEditMinFecha] = useState(null);
   const [localBusy, setLocalBusy] = useState(false);
+  const autoEtapaAdultoRef = useRef(preferirAdulto);
 
   const resolvedClinicaId = useMemo(() => {
     if (clinicaIdProp) return clinicaIdProp;
@@ -108,9 +120,29 @@ export default function EsquemaVacunasView({
     };
   }, [resolvedClinicaId, esp]);
 
+  // Mascota adulta: primero adultos (sin exigir serie cachorro). Cachorro: serie primero.
+  const esquemaAdultoPreferido = useMemo(
+    () =>
+      preferirAdulto && pack?.adulto
+        ? esquemaConEstado(pack.adulto, vacunas, {
+            excludeEtapa: "cachorro",
+          })
+        : null,
+    [preferirAdulto, pack?.adulto, vacunas],
+  );
+  const idsUsadosAdulto = useMemo(
+    () => idsVacunasUsadasEnEsquema(esquemaAdultoPreferido),
+    [esquemaAdultoPreferido],
+  );
   const esquemaCachorro = useMemo(
-    () => (pack?.cachorro ? esquemaConEstado(pack.cachorro, vacunas) : null),
-    [pack?.cachorro, vacunas],
+    () =>
+      pack?.cachorro
+        ? esquemaConEstado(pack.cachorro, vacunas, {
+            excludeEtapa: "adulto",
+            excludeVacunaIds: preferirAdulto ? idsUsadosAdulto : null,
+          })
+        : null,
+    [pack?.cachorro, vacunas, preferirAdulto, idsUsadosAdulto],
   );
   const fechaPuenteAdulto = useMemo(
     () => fechaPuenteAdultoDesdeSerie(esquemaCachorro),
@@ -120,16 +152,22 @@ export default function EsquemaVacunasView({
     () => idsVacunasUsadasEnSerie(esquemaCachorro),
     [esquemaCachorro],
   );
-  const esquemaAdulto = useMemo(
-    () =>
-      pack?.adulto
-        ? esquemaConEstado(pack.adulto, vacunas, {
-            fechaPuenteAdulto,
-            excludeVacunaIds: idsUsadosSerie,
-          })
-        : null,
-    [pack?.adulto, vacunas, fechaPuenteAdulto, idsUsadosSerie],
-  );
+  const esquemaAdulto = useMemo(() => {
+    if (!pack?.adulto) return null;
+    if (preferirAdulto) return esquemaAdultoPreferido;
+    return esquemaConEstado(pack.adulto, vacunas, {
+      fechaPuenteAdulto,
+      excludeVacunaIds: idsUsadosSerie,
+      excludeEtapa: "cachorro",
+    });
+  }, [
+    pack?.adulto,
+    vacunas,
+    preferirAdulto,
+    esquemaAdultoPreferido,
+    fechaPuenteAdulto,
+    idsUsadosSerie,
+  ]);
   const esquema = etapa === "adulto" ? esquemaAdulto : esquemaCachorro;
   const esquemaRaw = etapa === "adulto" ? pack?.adulto : pack?.cachorro;
   const vidaMap = useMemo(
@@ -145,13 +183,22 @@ export default function EsquemaVacunasView({
     setEditMinFecha(null);
   }
 
+  useEffect(() => {
+    // Si la ficha tarda en traer la fecha y resulta adulta, abrir Adultos una sola vez.
+    if (!preferirAdulto || autoEtapaAdultoRef.current) return;
+    autoEtapaAdultoRef.current = true;
+    setEtapa("adulto");
+    resetEdit();
+  }, [preferirAdulto]);
+
   const resumen = esquema?.resumen;
   const serieItems = (esquema?.items || []).filter((it) => it.grupo === "serie");
   const esenciales = (esquema?.items || []).filter((it) => it.grupo === "esencial");
   const opcionales = (esquema?.items || []).filter((it) => it.grupo === "opcional");
 
-  async function persistItemFecha(item, fecha, proxima_fecha) {
-    const payload = { fecha, proxima_fecha };
+  async function persistItemFecha(item, fecha, proxima_fecha, etapaDestino = etapa) {
+    const notasEtapa = notasConEtapaEsquema(item.ultima?.notas || null, etapaDestino);
+    const payload = { fecha, proxima_fecha, notas: notasEtapa };
     const ultima = item.ultima;
     if (ultima) {
       if (canUpdateVacuna(ultima) && onActualizarFecha) {
@@ -265,6 +312,7 @@ export default function EsquemaVacunasView({
             adultoItem,
             fechaAdulto,
             proximaFechaParaItem(adultoItem, fechaAdulto),
+            "adulto",
           );
         }
       }
@@ -455,6 +503,12 @@ export default function EsquemaVacunasView({
           </button>
         ))}
       </div>
+      {preferirAdulto && etapa === "adulto" ? (
+        <p className={`text-stone-500 ${compact ? "text-[11px]" : "text-xs"}`}>
+          Mascota adulta: podés cargar el plan de adultos aunque la serie de{" "}
+          {etiquetaEtapa(esp, "cachorro").toLowerCase()} esté vacía.
+        </p>
+      ) : null}
 
       {loading ? (
         <p className="text-sm text-stone-500">Cargando plan vacunatorio…</p>

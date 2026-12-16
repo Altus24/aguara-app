@@ -147,7 +147,8 @@ export default function HistorialSection({ tutor }) {
   const [showDownloadModal, setShowDownloadModal] = useState(false);
   const [downloadMascotaKey, setDownloadMascotaKey] = useState("");
   const [busqueda, setBusqueda] = useState("");
-  const [vistaFecha, setVistaFecha] = useState("hoy");
+  // "todos": el historial clínico debe mostrar el pasado completo, no solo el día.
+  const [vistaFecha, setVistaFecha] = useState("todos");
   const [diaActivo, setDiaActivo] = useState(() => {
     const d = new Date();
     d.setHours(12, 0, 0, 0);
@@ -200,6 +201,7 @@ export default function HistorialSection({ tutor }) {
     [weekStart],
   );
   const fechaLabel = useMemo(() => {
+    if (vistaFecha === "todos") return "Todas";
     if (vistaFecha === "hoy") return formatDate(diaActivo).slice(0, 5);
     const from = weekDays[0];
     const to = weekDays[6];
@@ -488,7 +490,9 @@ export default function HistorialSection({ tutor }) {
                 emptyText={
                   vistaFecha === "hoy"
                     ? "No hay consultas en este día."
-                    : "Todavía no hay consultas compartidas por tu clínica."
+                    : vistaFecha === "semana"
+                      ? "No hay consultas en esta semana."
+                      : "Todavía no hay consultas compartidas por tu clínica."
                 }
                 scrollClassName={CONSULTAS_SCROLL_CLASS}
                 onOpen={setConsultaAbierta}

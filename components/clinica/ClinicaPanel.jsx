@@ -26,7 +26,7 @@ import {
 } from "@/components/shared/PanelNavContext";
 import NotifBellDropdown from "@/components/shared/NotifBellDropdown";
 import { ClinicAccessProvider } from "@/context/ClinicAccessContext";
-import { useClinicAuth } from "@/context/ClinicAuthContext";
+import { CLINICA_LOGIN_HREF, useClinicAuth } from "@/context/ClinicAuthContext";
 import { useBindPanelView, usePanelView } from "@/context/PanelViewContext";
 import {
   DIAS_PRUEBA_AL_APROBAR,
@@ -275,9 +275,20 @@ export default function ClinicaPanel() {
   const navItems = acceso.canViewOps ? NAV : NAV_PENDIENTE;
   const readOnly = acceso.modo === "lectura";
 
+  function handleSignOut() {
+    setMenuOpen(false);
+    signOut();
+    // Hard nav: evita soft-nav a /clinica/login (redirect server) y race de polls.
+    if (typeof window !== "undefined") {
+      window.location.assign(`${CLINICA_LOGIN_HREF}&from=${encodeURIComponent("/clinica")}`);
+      return;
+    }
+    router.replace(`${CLINICA_LOGIN_HREF}&from=${encodeURIComponent("/clinica")}`);
+  }
+
   useEffect(() => {
     if (!authLoading && !isAuthenticated) {
-      router.replace("/clinica/login?from=/clinica");
+      router.replace(`${CLINICA_LOGIN_HREF}&from=${encodeURIComponent("/clinica")}`);
     }
   }, [authLoading, isAuthenticated, router]);
 
@@ -382,10 +393,7 @@ export default function ClinicaPanel() {
           <button
             type="button"
             className="mt-6 text-sm text-slate-500 underline"
-            onClick={() => {
-              signOut();
-              router.replace("/clinica/login");
-            }}
+            onClick={handleSignOut}
           >
             Cerrar sesión
           </button>
@@ -540,11 +548,8 @@ export default function ClinicaPanel() {
           <PushEnableControl audience="clinica" audienceId={clinica.id} />
           <button
             type="button"
-            className="text-xs text-slate-400 hover:text-slate-700"
-            onClick={() => {
-              signOut();
-              router.replace("/clinica/login");
-            }}
+            className="relative z-20 min-h-[44px] w-full text-left text-sm font-medium text-slate-600 hover:text-slate-900"
+            onClick={handleSignOut}
           >
             Cerrar sesión
           </button>
@@ -696,7 +701,7 @@ export default function ClinicaPanel() {
         <div className="fixed inset-0 z-40">
           <button
             type="button"
-            className="absolute inset-0 bg-slate-900/30"
+            className="absolute inset-0 z-0 bg-slate-900/30"
             aria-label="Cerrar menú"
             onClick={() => setMenuOpen(false)}
           />

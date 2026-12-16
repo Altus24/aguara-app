@@ -9,13 +9,20 @@ export const metadata: Metadata = {
   robots: NOINDEX_ROBOTS,
 };
 
-export default async function TurneroClinicaPage({
+async function TurneroClinicaContent({
   params,
 }: {
   params: Promise<{ clinicaId: string }>;
 }) {
   const { clinicaId } = await params;
+  return <TurneroPublicoPage clinicaId={clinicaId} />;
+}
 
+export default function TurneroClinicaPage({
+  params,
+}: {
+  params: Promise<{ clinicaId: string }>;
+}) {
   return (
     <main className="min-h-screen bg-[#f8fafc]">
       <Suspense
@@ -25,7 +32,7 @@ export default async function TurneroClinicaPage({
           </div>
         }
       >
-        <TurneroPublicoPage clinicaId={clinicaId} />
+        <TurneroClinicaContent params={params} />
       </Suspense>
     </main>
   );

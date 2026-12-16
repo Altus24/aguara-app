@@ -22,6 +22,7 @@ import {
   IconPaw,
   IconPhone,
   IconPlus,
+  IconTrash,
   IconUser,
   IconX,
 } from "@/components/panel/icons";
@@ -60,6 +61,7 @@ import {
   crearCliente,
   crearPaciente,
   crearPago,
+  eliminarCliente,
   listarCitasRango,
   listarClientesPaginado,
   listarConsultasRecientesPorPacientes,
@@ -80,7 +82,7 @@ import {
   prepareMascotaPhotoFile,
 } from "@/lib/chapitas/mascotasTutor";
 import { verificarTutorAntesDeCrear } from "@/lib/chapitas/verificarTutorAlta";
-import { confirmGuardar } from "@/lib/confirmAction";
+import { confirmEliminar, confirmGuardar } from "@/lib/confirmAction";
 
 
 const actionIconBtn =
@@ -215,6 +217,23 @@ export default function ClientesSection({
   function editarCliente(id) {
     if (readOnly) return;
     setClienteEditId(id);
+  }
+
+  async function onEliminarCliente(c) {
+    if (readOnly || !c?.id) return;
+    const nombre = c.nombre_completo || "este tutor";
+    if (!(await confirmEliminar(`al tutor “${nombre}” y sus mascotas de esta clínica`))) {
+      return;
+    }
+    setError("");
+    try {
+      await eliminarCliente(c.id);
+      if (String(clienteFocusId) === String(c.id)) setClienteFocusId(null);
+      if (String(clienteEditId) === String(c.id)) setClienteEditId(null);
+      await reload({ silent: true });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo eliminar el tutor.");
+    }
   }
 
   function verMascotas(cliente) {
@@ -393,6 +412,16 @@ export default function ClientesSection({
                               onClick={() => verMascotas(c)}
                             >
                               <IconPaw className="h-4 w-4" />
+                            </button>
+                            <button
+                              type="button"
+                              className={actionIconBtn}
+                              title="Eliminar tutor"
+                              aria-label={`Eliminar ${c.nombre_completo || "cliente"}`}
+                              disabled={readOnly}
+                              onClick={() => void onEliminarCliente(c)}
+                            >
+                              <IconTrash className="h-4 w-4" />
                             </button>
                           </div>
                         </td>

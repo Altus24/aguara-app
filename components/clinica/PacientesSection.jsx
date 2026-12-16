@@ -102,6 +102,7 @@ import {
   crearRecordatorio,
   crearVacuna,
   eliminarArchivo,
+  eliminarPaciente,
   eliminarVacuna,
   listarArchivosPacienteCompletas,
   listarClientes,
@@ -405,6 +406,23 @@ export default function PacientesSection({
     setClienteFocusId(clienteId);
   }
 
+  async function onEliminarMascota(p) {
+    if (readOnly || !p?.id) return;
+    const nombre = p.nombre || "esta mascota";
+    if (!(await confirmEliminar(`la mascota “${nombre}” de esta clínica`))) return;
+    setError("");
+    try {
+      await eliminarPaciente(p.id);
+      if (String(pacienteFocusId) === String(p.id)) {
+        setPacienteFocusId(null);
+        setPacienteInitialEditing(false);
+      }
+      await reloadPacientes({ silent: true });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo eliminar la mascota.");
+    }
+  }
+
   function resetToList() {
     if (pacienteFocusId) {
       setPacienteFocusId(null);
@@ -663,6 +681,16 @@ export default function PacientesSection({
                               onClick={() => verTutor(clienteId)}
                             >
                               <IconUser />
+                            </button>
+                            <button
+                              type="button"
+                              className={actionIconBtn}
+                              title="Eliminar mascota"
+                              aria-label={`Eliminar ${p.nombre || "mascota"}`}
+                              disabled={readOnly}
+                              onClick={() => void onEliminarMascota(p)}
+                            >
+                              <IconTrash />
                             </button>
                           </div>
                         </td>
@@ -1091,6 +1119,8 @@ export function FichaPaciente({
   const [busyFicha, setBusyFicha] = useState(false);
   const [fichaMsg, setFichaMsg] = useState("");
   const [fichaErr, setFichaErr] = useState("");
+  const [loadingConsultas, setLoadingConsultas] = useState(false);
+  const consultasLoadSeq = useRef(0);
   const [archivoSel, setArchivoSel] = useState(FICHA_NUEVO);
   const [recordatorioSel, setRecordatorioSel] = useState(FICHA_NUEVO);
   const [tratamientoSel, setTratamientoSel] = useState(FICHA_NUEVO);
@@ -1271,13 +1301,28 @@ export function FichaPaciente({
     await Promise.all(tasks);
 
     if ((want("consultas") || all) && p) {
+      const seq = ++consultasLoadSeq.current;
+      setLoadingConsultas(true);
       const secondary = listarConsultasPacienteCompletas(p, {
         clinicaId,
         scopeIds,
-      }).then((c) => {
-        setConsultas(c);
-        return c;
-      });
+      })
+        .then((c) => {
+          // Ignorar respuestas viejas (carrera con carga diferida / Strict Mode).
+          if (seq !== consultasLoadSeq.current) return c;
+          setConsultas(c || []);
+          return c;
+        })
+        .catch((err) => {
+          if (seq !== consultasLoadSeq.current) return;
+          console.error("No se pudieron cargar las consultas de la ficha:", err);
+          setFichaErr(
+            err instanceof Error ? err.message : "No se pudo cargar el historial de consultas.",
+          );
+        })
+        .finally(() => {
+          if (seq === consultasLoadSeq.current) setLoadingConsultas(false);
+        });
       if (waitSecondary) await secondary;
       else void secondary;
     }
@@ -1445,15 +1490,20 @@ export function FichaPaciente({
 
   useEffect(() => {
     let cancelled = false;
+    // Invalidar cualquier listado de consultas en vuelo de otra ficha.
+    consultasLoadSeq.current += 1;
     async function load() {
       setLoading(true);
       setError("");
       setConsultas([]);
       try {
-        // No bloquear el primer paint con el historial de consultas (firmas/PDF pesados).
+        // Primer paint sin esperar HC; las consultas llegan en bg con seq anti-carrera.
         await reloadFicha({ waitSecondary: false });
       } catch (err) {
-        if (!cancelled) setError(err instanceof Error ? err.message : "Error al cargar ficha.");
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : "Error al cargar ficha.");
+          setLoadingConsultas(false);
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -1461,6 +1511,7 @@ export function FichaPaciente({
     load();
     return () => {
       cancelled = true;
+      consultasLoadSeq.current += 1;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clinicaId, pacienteId]);
@@ -1523,7 +1574,7 @@ export function FichaPaciente({
             }}
           >
             <IconFilePlus className="h-4 w-4" />
-            Nueva historia clínica
+            Nueva consulta
           </button>
         </div>
       </div>
@@ -2192,7 +2243,7 @@ export function FichaPaciente({
       <PanelModal
         open={showHcForm}
         size="xl"
-        title={`Nueva historia clínica · ${paciente.nombre}`}
+        title={`Nueva consulta · ${paciente.nombre}`}
         onClose={() => setShowHcForm(false)}
       >
         <ConsultaForm
@@ -2272,7 +2323,17 @@ export function FichaPaciente({
                 type="button"
                 role="tab"
                 aria-selected={active}
-                onClick={() => setFichaTab(item.id)}
+                onClick={() => {
+                  setFichaTab(item.id);
+                  // Si el listado diferido falló o quedó vacío por carrera, reintentar al abrir la pestaña.
+                  if (
+                    item.id === "consultas" &&
+                    !loadingConsultas &&
+                    !(consultas || []).length
+                  ) {
+                    void reloadFicha({ parts: ["consultas"], waitSecondary: true });
+                  }
+                }}
                 className={`min-h-[44px] shrink-0 px-4 py-2.5 text-sm font-medium transition ${
                   active
                     ? "border-b-2 border-[#F26419] text-[#F26419]"
@@ -2298,6 +2359,7 @@ export function FichaPaciente({
                   especie={paciente.especie}
                   vacunas={vacunas}
                   clinicaId={clinicaId}
+                  fechaNacimiento={paciente.fecha_nacimiento || null}
                   formatDate={formatDate}
                   fieldClass={fieldClass}
                   primaryBtnClass={primaryBtnClass}
@@ -2311,7 +2373,7 @@ export function FichaPaciente({
                     clienteId:
                       paciente.cliente_id || paciente.clinica_clientes?.id || null,
                   }}
-                  onRegistrar={async ({ nombre, fecha, proxima_fecha, imagen_url }) => {
+                  onRegistrar={async ({ nombre, fecha, proxima_fecha, imagen_url, notas }) => {
                     setBusyFicha(true);
                     setFichaErr("");
                     try {
@@ -2321,6 +2383,7 @@ export function FichaPaciente({
                         fecha,
                         proxima_fecha,
                         imagen_url: imagen_url || null,
+                        notas: notas || null,
                       });
                       await reloadFicha({
                         parts: ["vacunas", "recordatorios"],
@@ -2330,7 +2393,7 @@ export function FichaPaciente({
                       setBusyFicha(false);
                     }
                   }}
-                  onActualizarFecha={async (vacuna, { fecha, proxima_fecha, imagen_url }) => {
+                  onActualizarFecha={async (vacuna, { fecha, proxima_fecha, imagen_url, notas }) => {
                     setBusyFicha(true);
                     setFichaErr("");
                     try {
@@ -2343,7 +2406,7 @@ export function FichaPaciente({
                           fecha,
                           proxima_fecha,
                           lote: vacuna.lote || null,
-                          notas: vacuna.notas || null,
+                          notas: notas !== undefined ? notas : vacuna.notas || null,
                         };
                         if (imagen_url !== undefined) {
                           patchTutor.imagen_url = imagen_url || null;
@@ -2355,7 +2418,7 @@ export function FichaPaciente({
                           fecha,
                           proxima_fecha,
                           lote: vacuna.lote || null,
-                          notas: vacuna.notas || null,
+                          notas: notas !== undefined ? notas : vacuna.notas || null,
                           veterinario_id: vacuna.veterinario_id || null,
                         };
                         if (imagen_url !== undefined) {
@@ -2576,14 +2639,20 @@ export function FichaPaciente({
               <p className="mb-3 text-xs text-stone-500">
                 Incluye historias de otras clínicas con el mismo identificador (solo lectura).
               </p>
-              <ConsultaHistorialTable
-                consultas={consultas}
-                archivos={archivos}
-                clinicaId={clinicaId}
-                emptyText="Sin consultas registradas."
-                hideMascota
-                onOpen={(c) => setSelectedConsultaId(c.id)}
-              />
+              {loadingConsultas && !(consultas || []).length ? (
+                <p className="py-6 text-center text-sm text-slate-500">
+                  Cargando consultas…
+                </p>
+              ) : (
+                <ConsultaHistorialTable
+                  consultas={consultas}
+                  archivos={archivos}
+                  clinicaId={clinicaId}
+                  emptyText="Sin consultas registradas."
+                  hideMascota
+                  onOpen={(c) => setSelectedConsultaId(c.id)}
+                />
+              )}
             </div>
           ) : null}
 

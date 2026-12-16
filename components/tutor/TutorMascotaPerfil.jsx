@@ -163,6 +163,9 @@ export default function TutorMascotaPerfil({
   /** Pestaña de ficha clínica: vacunas | consultas | tratamientos */
   const [fichaTab, setFichaTab] = useState("vacunas");
   const [consultaAbierta, setConsultaAbierta] = useState(null);
+  const [loadingConsultas, setLoadingConsultas] = useState(false);
+  const [consultasError, setConsultasError] = useState("");
+  const consultasLoadSeq = useRef(0);
   const fotoInputRef = useRef(null);
   const sinChapita = isDigitalMascotaId(chapitaId);
   const sacarTurnoHref = `/tutor?tab=agenda&sacar=1&mascota=${encodeURIComponent(chapitaId)}`;
@@ -180,9 +183,43 @@ export default function TutorMascotaPerfil({
     }
   }, [authLoading, isAuthenticated, router, chapitaId]);
 
+  async function cargarConsultasPerfil(data) {
+    const pacienteIds = data?.pacienteIds || [];
+    const perfilChapitaId = data?.chapitaId || chapitaId;
+    if (!pacienteIds.length) {
+      setConsultasError("");
+      setLoadingConsultas(false);
+      setPerfil((prev) =>
+        prev && prev.chapitaId === perfilChapitaId ? { ...prev, consultas: [] } : prev,
+      );
+      return [];
+    }
+    const seq = ++consultasLoadSeq.current;
+    setLoadingConsultas(true);
+    setConsultasError("");
+    try {
+      const consultas = await listarConsultasPerfilMascota(pacienteIds);
+      if (seq !== consultasLoadSeq.current) return consultas;
+      setPerfil((prev) =>
+        prev && prev.chapitaId === perfilChapitaId ? { ...prev, consultas } : prev,
+      );
+      return consultas;
+    } catch (err) {
+      if (seq !== consultasLoadSeq.current) return [];
+      console.error("No se pudieron cargar las consultas del tutor:", err);
+      setConsultasError(
+        err instanceof Error ? err.message : "No se pudo cargar el historial de consultas.",
+      );
+      return [];
+    } finally {
+      if (seq === consultasLoadSeq.current) setLoadingConsultas(false);
+    }
+  }
+
   async function reload() {
     setLoading(true);
     setError("");
+    consultasLoadSeq.current += 1;
     try {
       const data = await cargarPerfilClinicoMascota(chapitaId);
       if (!data) {
@@ -217,17 +254,7 @@ export default function TutorMascotaPerfil({
       setClinicaRefDireccion(data.clinica_ref_direccion || "");
       setClinicaRefTelefono(data.clinica_ref_telefono || "");
       // HC en segundo plano (no bloquea el primer paint).
-      if (data.pacienteIds?.length) {
-        void listarConsultasPerfilMascota(data.pacienteIds)
-          .then((consultas) => {
-            setPerfil((prev) =>
-              prev && prev.chapitaId === data.chapitaId
-                ? { ...prev, consultas }
-                : prev,
-            );
-          })
-          .catch(() => {});
-      }
+      void cargarConsultasPerfil(data);
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo cargar el perfil.");
       setPerfil(null);
@@ -634,7 +661,13 @@ export default function TutorMascotaPerfil({
   const recordatoriosSinCita = recordatoriosPerfil.filter((item) => item.tipo !== "Turno");
   const reloadPerfilFicha = async () => {
     const next = await cargarPerfilClinicoMascota(chapitaId);
-    setPerfil(next);
+    if (!next) return;
+    // Conservar consultas ya cargadas hasta el refresh en segundo plano.
+    setPerfil((prev) => ({
+      ...next,
+      consultas: prev?.chapitaId === next.chapitaId ? prev.consultas || [] : [],
+    }));
+    void cargarConsultasPerfil(next);
   };
 
   async function handleTogglePerdida() {
@@ -1342,7 +1375,17 @@ export default function TutorMascotaPerfil({
                 type="button"
                 role="tab"
                 aria-selected={active}
-                onClick={() => setFichaTab(item.id)}
+                onClick={() => {
+                  setFichaTab(item.id);
+                  if (
+                    item.id === "consultas" &&
+                    !loadingConsultas &&
+                    !(perfil?.consultas || []).length &&
+                    (perfil?.pacienteIds || []).length
+                  ) {
+                    void cargarConsultasPerfil(perfil);
+                  }
+                }}
                 className={`min-h-[44px] shrink-0 px-4 py-2.5 text-sm font-medium transition ${
                   active
                     ? "border-b-2 border-[#F26419] text-[#F26419]"
@@ -1379,16 +1422,41 @@ export default function TutorMascotaPerfil({
 
           {fichaTab === "consultas" ? (
             <div>
-              <h3 className="mb-3 text-base font-semibold text-aguara-ink">
+              <h3 className="mb-1 text-base font-semibold text-aguara-ink">
                 Historial de consultas
               </h3>
-              <ConsultaHistorialTable
-                consultas={perfil.consultas || []}
-                archivos={perfil.archivos || []}
-                emptyText="Sin consultas registradas."
-                hideMascota
-                onOpen={setConsultaAbierta}
-              />
+              <p className="mb-3 text-xs text-stone-500">
+                Consultas cargadas por tus clínicas. También las ves en la sección Historial.
+              </p>
+              {consultasError ? (
+                <p className="mb-3 text-sm text-red-700" role="alert">
+                  {consultasError}{" "}
+                  <button
+                    type="button"
+                    className="font-medium underline"
+                    onClick={() => void cargarConsultasPerfil(perfil)}
+                  >
+                    Reintentar
+                  </button>
+                </p>
+              ) : null}
+              {loadingConsultas && !(perfil.consultas || []).length ? (
+                <p className="py-6 text-center text-sm text-slate-500">
+                  Cargando consultas…
+                </p>
+              ) : (
+                <ConsultaHistorialTable
+                  consultas={perfil.consultas || []}
+                  archivos={perfil.archivos || []}
+                  emptyText={
+                    (perfil.pacienteIds || []).length
+                      ? "Sin consultas registradas."
+                      : "Todavía no hay vínculo con una clínica para esta mascota."
+                  }
+                  hideMascota
+                  onOpen={setConsultaAbierta}
+                />
+              )}
             </div>
           ) : null}
 
@@ -1627,6 +1695,7 @@ function VacunasPerfilSection({ tutor, perfil, chapitaId, onChanged, embedded = 
         mascota={perfil}
         tutor={tutor}
         pacientesVinculados={perfil.pacientesVinculados || []}
+        fechaNacimiento={perfil.fecha_nacimiento || null}
         formatDate={formatDate}
         fieldClass={fieldClass}
         primaryBtnClass={primaryBtnClass}
@@ -1639,7 +1708,7 @@ function VacunasPerfilSection({ tutor, perfil, chapitaId, onChanged, embedded = 
           mascotaId: chapitaId || null,
           pacienteId: perfil.pacienteIds?.[0] || null,
         }}
-        onRegistrar={async ({ nombre, fecha, proxima_fecha }) => {
+        onRegistrar={async ({ nombre, fecha, proxima_fecha, notas }) => {
           if (!tutor?.id) throw new Error("Sesión de tutor no disponible.");
           setBusy(true);
           try {
@@ -1649,6 +1718,7 @@ function VacunasPerfilSection({ tutor, perfil, chapitaId, onChanged, embedded = 
               nombre,
               fecha,
               proxima_fecha,
+              notas: notas || null,
             });
             await onChanged();
           } finally {

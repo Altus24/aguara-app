@@ -97,15 +97,30 @@ export function PanelCard({ children, className = "", title, action }) {
   );
 }
 
-export function PanelKpiCard({ label, value, hint, tone = "blue", icon, children }) {
+export function PanelKpiCard({
+  label,
+  value,
+  hint,
+  tone = "blue",
+  icon,
+  children,
+  onClick,
+}) {
   const styles = KPI_TONE[tone] || KPI_TONE.blue;
   const iconNode = icon ?? children;
+  const clickable = typeof onClick === "function";
+  const Comp = clickable ? "button" : "div";
 
   return (
-    <div
+    <Comp
+      type={clickable ? "button" : undefined}
+      onClick={clickable ? onClick : undefined}
       className={merge(
-        "flex items-start gap-4 rounded-xl border p-4 shadow-sm sm:p-5",
+        "flex items-start gap-4 rounded-xl border p-4 text-left shadow-sm sm:p-5",
         styles.card,
+        clickable
+          ? "cursor-pointer transition hover:brightness-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f37021]/40"
+          : null,
       )}
     >
       {iconNode ? (
@@ -131,7 +146,7 @@ export function PanelKpiCard({ label, value, hint, tone = "blue", icon, children
         </p>
         {hint ? <p className="mt-1 text-xs text-slate-500">{hint}</p> : null}
       </div>
-    </div>
+    </Comp>
   );
 }
 

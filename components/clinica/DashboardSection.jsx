@@ -162,6 +162,7 @@ export default function DashboardSection({ clinicaId, onNavigate }) {
           value={String(pacientesCount)}
           hint="Activas en la clínica"
           icon={<IconPaw className="h-5 w-5" />}
+          onClick={() => onNavigate?.("mascotas")}
         />
         <PanelKpiCard
           tone="green"
@@ -169,6 +170,7 @@ export default function DashboardSection({ clinicaId, onNavigate }) {
           value={String(citas.length)}
           hint={`${completadas} completadas`}
           icon={<IconCalendar className="h-5 w-5" />}
+          onClick={() => onNavigate?.("citas")}
         />
         <PanelKpiCard
           tone="yellow"
@@ -176,6 +178,7 @@ export default function DashboardSection({ clinicaId, onNavigate }) {
           value={String(espera.length)}
           hint={`${enSala} en sala · ${enLista} en lista`}
           icon={<IconPaw className="h-5 w-5" />}
+          onClick={() => onNavigate?.("citas")}
         />
         <PanelKpiCard
           tone="purple"
@@ -183,6 +186,7 @@ export default function DashboardSection({ clinicaId, onNavigate }) {
           value={money(ingresosMes)}
           hint={`Hoy: ${money(ingresosDia)}`}
           icon={<IconDollar className="h-5 w-5" />}
+          onClick={() => onNavigate?.("pagos")}
         />
       </div>
 
