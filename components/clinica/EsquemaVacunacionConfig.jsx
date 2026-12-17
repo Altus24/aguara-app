@@ -282,7 +282,9 @@ export default function EsquemaVacunacionConfig({ clinicaId }) {
           items: sortItems(adulto.items),
         },
       });
-      setMessage("Esquemas guardados. Se aplican a carnets y recordatorios nuevos.");
+      setMessage(
+        "Esquemas guardados. Aplican a pacientes nuevos; los carnets existentes no se modifican.",
+      );
       await load(especie);
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo guardar.");
@@ -310,7 +312,8 @@ export default function EsquemaVacunacionConfig({ clinicaId }) {
           </h3>
           <p className="mt-0.5 text-xs text-stone-500">
             Serie cachorro: vigencia {SERIE_VIGENCIA_DIAS} días entre dosis; la última
-            pasa a refuerzo anual. Se aplica a carnets y recordatorios nuevos.
+            pasa a refuerzo anual. Los cambios aplican a pacientes nuevos; no alteran
+            el plan de mascotas ya existentes.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">

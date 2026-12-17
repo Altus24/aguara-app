@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { Suspense } from "react";
 
 import ConfirmHost from "@/components/ConfirmHost";
+import FotoPerfilCropHost from "@/components/mascotas/FotoPerfilCropHost";
 import ToastHost from "@/components/ToastHost";
 import PwaProvider from "@/components/pwa/PwaProvider";
 import StandaloneHomeRedirect from "@/components/pwa/StandaloneHomeRedirect";
@@ -20,6 +21,7 @@ export function Providers({ children }: { children: ReactNode }) {
           <PanelViewProvider>
             {children}
             <ConfirmHost />
+            <FotoPerfilCropHost />
             <ToastHost />
             <Suspense fallback={null}>
               <StandaloneHomeRedirect />

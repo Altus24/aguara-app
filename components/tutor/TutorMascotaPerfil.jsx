@@ -39,6 +39,7 @@ import {
   listarClinicas,
 } from "@/lib/chapitas/tutorPortal";
 import { confirmAccion, confirmEliminar, confirmGuardar } from "@/lib/confirmAction";
+import { cropFotoPerfil } from "@/lib/cropFotoPerfil";
 import {
   CLINICA_AGREGAR_VALUE,
   ESPECIE_AVE,
@@ -71,7 +72,7 @@ import {
   enVentanaRecordatorio,
   etiquetaDiasVencimiento,
 } from "@/lib/chapitas/recordatoriosVentana";
-import { RAZA_OTRA, esRazaOtra, razasParaEspecie } from "@/lib/chapitas/razas";
+import RazaCombobox from "@/components/mascotas/RazaCombobox";
 import {
   ConsultaHcLecturaModal,
 } from "@/components/hc/ConsultaHistorialUi";
@@ -474,12 +475,20 @@ export default function TutorMascotaPerfil({
     const file = event.target.files?.[0] ?? null;
     event.target.value = "";
     if (!file) return;
+    let cropped = null;
+    try {
+      cropped = await cropFotoPerfil(file);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo leer la foto.");
+      return;
+    }
+    if (!cropped) return;
     if (!(await confirmGuardar("la nueva foto de perfil"))) return;
     setUploadingFoto(true);
     setError("");
     setFotoMsg("");
     try {
-      await actualizarFotoMascota(chapitaId, file);
+      await actualizarFotoMascota(chapitaId, cropped);
       setFotoMsg("Foto actualizada.");
       void reload();
     } catch (err) {
@@ -598,11 +607,6 @@ export default function TutorMascotaPerfil({
     }
     return rows.sort((a, b) => String(a.sort).localeCompare(String(b.sort)));
   }, [perfil, hoy]);
-
-  const razasDisponibles = useMemo(() => razasParaEspecie(especie || "Canino"), [especie]);
-  const razaFueraDeLista = Boolean(raza) && !razasDisponibles.includes(raza);
-  const razaSelectValue = esRazaOtra(raza) || razaFueraDeLista ? RAZA_OTRA : raza;
-  const mostrarRazaLibre = razaSelectValue === RAZA_OTRA;
 
   function cancelEditing() {
     if (!perfil) {
@@ -841,29 +845,12 @@ export default function TutorMascotaPerfil({
                 </label>
                 <label className="block text-sm">
                   <span className="mb-1 block font-medium text-stone-700">Raza</span>
-                  <select
-                    value={razaSelectValue}
-                    onChange={(e) => setRaza(e.target.value)}
-                    className={fieldClass}
-                  >
-                    <option value="">Sin especificar</option>
-                    {razasDisponibles.map((item) => (
-                      <option key={item} value={item}>
-                        {item}
-                      </option>
-                    ))}
-                  </select>
-                  {mostrarRazaLibre ? (
-                    <input
-                      className={`${fieldClass} mt-2`}
-                      value={esRazaOtra(raza) ? "" : raza}
-                      onChange={(e) =>
-                        setRaza(e.target.value.trim() ? e.target.value : RAZA_OTRA)
-                      }
-                      placeholder="Escribí la raza"
-                      aria-label="Especificar otra raza"
-                    />
-                  ) : null}
+                  <RazaCombobox
+                    value={raza}
+                    especie={especie || "Canino"}
+                    onChange={setRaza}
+                    fieldClass={fieldClass}
+                  />
                 </label>
                 <label className="block text-sm">
                   <span className="mb-1 block font-medium text-stone-700">Color</span>
@@ -1763,6 +1750,7 @@ function VacunasPerfilSection({ tutor, perfil, chapitaId, onChanged, embedded = 
         mascota={perfil}
         tutor={tutor}
         pacientesVinculados={perfil.pacientesVinculados || []}
+        pacienteId={perfil.pacienteIds?.[0] || perfil.pacientesVinculados?.[0]?.id || null}
         fechaNacimiento={perfil.fecha_nacimiento || null}
         formatDate={formatDate}
         fieldClass={fieldClass}

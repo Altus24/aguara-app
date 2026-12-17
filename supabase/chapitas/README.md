@@ -50,6 +50,9 @@ Solo re-ejecutá algo si falta una migración puntual. Orden original:
 84. `84_clinica_esquema_vacunacion.sql` ← esquemas vacunatorios editables por clínica (cachorro/adulto × perro/gato); sin fila → default Aguará en código
 85. `85_clinica_clientes_activo.sql` ← `activo` en `clinica_clientes` para soft-delete de tutores en la clínica (no borra HC)
 86. `86_mascotas_insert_politica_tn.sql` ← RLS de activación para T2+/T3+ (si el formulario dice “no se pudo activar” con IDs tipo T2-012)
+86b. `86b_cleanup_probe_activaciones.sql` ← solo si hubo probes de verificación RLS; libera IDs de prueba (no toca activaciones reales)
+87. `87_paciente_esquema_vacunacion.sql` ← `clinica_pacientes.esquema_vacunacion` (snapshot): cambiar el plan default de la clínica no altera carnets de mascotas ya existentes
+88. `88_clinica_clientes_tutor_unique.sql` ← limpia duplicados activos y unique `(clinica_id, tutor_id)` para no crear dos clientes del mismo tutor al activar QR / reconciliar
 
 No corras `01` a ciegas si las tablas `mascotas` / `chapitas` / `admin_users` ya existen.
 En proyectos ya en uso, ejecutá al menos el `07`, el `09`, el `10`–`39` para el formulario

@@ -122,7 +122,7 @@ import {
   resolverAlcanceHcPaciente,
 } from "@/lib/chapitas/clinicaOps";
 import { listarServiciosActivos } from "@/lib/chapitas/clinicas";
-import { RAZA_OTRA, esRazaOtra, razasParaEspecie } from "@/lib/chapitas/razas";
+import RazaCombobox from "@/components/mascotas/RazaCombobox";
 import { crearTratamiento } from "@/lib/chapitas/mascotaPerfil";
 import { verificarTutorAntesDeCrear } from "@/lib/chapitas/verificarTutorAlta";
 import { useClinicAuth } from "@/context/ClinicAuthContext";
@@ -132,6 +132,7 @@ import {
   eliminarVacunaTutor,
 } from "@/lib/chapitas/tutorPortal";
 import { confirmEliminar, confirmGuardar } from "@/lib/confirmAction";
+import { cropFotoPerfil } from "@/lib/cropFotoPerfil";
 import {
   MASCOTA_PHOTO_TYPES,
   prepareMascotaPhotoFile,
@@ -1178,9 +1179,17 @@ export function FichaPaciente({
       setFichaErr("La foto tiene que ser JPG, PNG o WebP.");
       return;
     }
-    let prepared = file;
+    let cropped = null;
     try {
-      prepared = await prepareMascotaPhotoFile(file);
+      cropped = await cropFotoPerfil(file);
+    } catch (err) {
+      setFichaErr(err instanceof Error ? err.message : "No se pudo leer la foto.");
+      return;
+    }
+    if (!cropped) return;
+    let prepared = cropped;
+    try {
+      prepared = await prepareMascotaPhotoFile(cropped);
     } catch (err) {
       setFichaErr(err instanceof Error ? err.message : "No se pudo procesar la foto.");
       return;
@@ -1379,7 +1388,17 @@ export function FichaPaciente({
         finalPaciente = await marcarPacienteFallecido(paciente.id, Boolean(editForm.fallecido));
       }
       setEditing(false);
-      setFichaMsg("Datos de la mascota actualizados.");
+      const idPublico = formatIdentificadorPublico(
+        finalPaciente.mascota_chapita_id || finalPaciente.chapita_codigo,
+      );
+      const idAntes = formatIdentificadorPublico(
+        paciente.mascota_chapita_id || paciente.chapita_codigo,
+      );
+      setFichaMsg(
+        idPublico && idPublico !== idAntes
+          ? `Datos actualizados. Identificador ${idPublico} activado.`
+          : "Datos de la mascota actualizados.",
+      );
       setPaciente((prev) => ({ ...prev, ...finalPaciente }));
       setEditForm(formFromPaciente({ ...paciente, ...finalPaciente }));
       void reloadFicha({ parts: ["perfil"], waitSecondary: false });
@@ -1667,45 +1686,13 @@ export function FichaPaciente({
                 ) : null}
               </Field>
               <Field label="Raza" id="edit-pac-raza">
-                {(() => {
-                  const razasOpts = razasParaEspecie(editForm.especie || "Canino");
-                  const fuera = Boolean(editForm.raza) && !razasOpts.includes(editForm.raza);
-                  const selectVal =
-                    esRazaOtra(editForm.raza) || fuera ? RAZA_OTRA : editForm.raza;
-                  return (
-                    <>
-                      <select
-                        id="edit-pac-raza"
-                        className={fieldClass}
-                        value={selectVal}
-                        onChange={(e) =>
-                          setEditForm((f) => ({ ...f, raza: e.target.value }))
-                        }
-                      >
-                        <option value="">Sin especificar</option>
-                        {razasOpts.map((r) => (
-                          <option key={r} value={r}>
-                            {r}
-                          </option>
-                        ))}
-                      </select>
-                      {selectVal === RAZA_OTRA ? (
-                        <input
-                          className={`${fieldClass} mt-2`}
-                          value={esRazaOtra(editForm.raza) ? "" : editForm.raza}
-                          onChange={(e) =>
-                            setEditForm((f) => ({
-                              ...f,
-                              raza: e.target.value.trim() ? e.target.value : RAZA_OTRA,
-                            }))
-                          }
-                          placeholder="Escribí la raza"
-                          aria-label="Especificar otra raza"
-                        />
-                      ) : null}
-                    </>
-                  );
-                })()}
+                <RazaCombobox
+                  id="edit-pac-raza"
+                  value={editForm.raza}
+                  especie={editForm.especie || "Canino"}
+                  onChange={(next) => setEditForm((f) => ({ ...f, raza: next }))}
+                  fieldClass={fieldClass}
+                />
               </Field>
               <Field label="Sexo" id="edit-pac-sexo">
                 <select
@@ -1793,7 +1780,11 @@ export function FichaPaciente({
                   className={fieldClass}
                   value={editForm.chapita_codigo}
                   onChange={(e) => setEditForm((f) => ({ ...f, chapita_codigo: e.target.value }))}
+                  placeholder="Ej. T2-001"
                 />
+                <p className="mt-1 text-xs text-stone-500">
+                  Al guardar se activa el QR (queda asociado a la mascota Aguará del tutor).
+                </p>
               </Field>
               <Field label="Enfermedad" id="edit-pac-enf" className="sm:col-span-2">
                 <input
@@ -2368,6 +2359,7 @@ export function FichaPaciente({
                   especie={paciente.especie}
                   vacunas={vacunas}
                   clinicaId={clinicaId}
+                  pacienteId={paciente.id}
                   fechaNacimiento={paciente.fecha_nacimiento || null}
                   formatDate={formatDate}
                   fieldClass={fieldClass}

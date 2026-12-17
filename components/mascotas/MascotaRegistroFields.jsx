@@ -15,8 +15,10 @@ import {
   especieSelectValue,
   esEspecieAve,
 } from "@/lib/chapitas/especiesMascota";
-import { RAZA_OTRA, esRazaOtra, razasParaEspecie } from "@/lib/chapitas/razas";
+import RazaCombobox from "@/components/mascotas/RazaCombobox";
+import { razasParaEspecie } from "@/lib/chapitas/razas";
 import { confirmGuardar } from "@/lib/confirmAction";
+import { cropFotoPerfil } from "@/lib/cropFotoPerfil";
 
 export { ESPECIES_MASCOTA, ESPECIE_AVE, composeEspecie, especieSelectValue, esEspecieAve };
 export const SEXOS_MASCOTA = ["Macho", "Hembra"];
@@ -90,6 +92,33 @@ export default function MascotaRegistroFields({
     onChange(name, value);
   }
 
+  async function handlePhotoChange(event) {
+    const file = event.target.files?.[0] ?? null;
+    event.target.value = "";
+    if (!file) {
+      onPhoto?.(event);
+      return;
+    }
+    try {
+      const cropped = await cropFotoPerfil(file);
+      if (!cropped) return;
+      const transfer = new DataTransfer();
+      transfer.items.add(cropped);
+      onPhoto?.({
+        target: { files: transfer.files, value: "" },
+      });
+    } catch (err) {
+      // Dejamos que el padre muestre el error si revalida el tipo;
+      // si el crop falla, reenviamos el archivo original vía input simulado.
+      console.error(err);
+      const transfer = new DataTransfer();
+      transfer.items.add(file);
+      onPhoto?.({
+        target: { files: transfer.files, value: "" },
+      });
+    }
+  }
+
   const nombre = form[nombreKey] ?? form.nombre_mascota ?? "";
   const especieSelect = especieSelectValue(form.especie);
   const especieEnCatalogo = ESPECIES_MASCOTA.includes(especieSelect);
@@ -98,15 +127,7 @@ export default function MascotaRegistroFields({
       ? form.especie_detalle
       : especieDetalleFromValue(form.especie);
   const mostrarAveDetalle = esEspecieAve(especieSelect);
-  const razas = razasParaEspecie(especieSelect);
   const razaActual = form.raza || "";
-  const razaFueraDeLista = Boolean(razaActual) && !razas.includes(razaActual);
-  const razaSelectValue = esRazaOtra(razaActual)
-    ? RAZA_OTRA
-    : razaFueraDeLista
-      ? RAZA_OTRA
-      : razaActual;
-  const mostrarRazaLibre = razaSelectValue === RAZA_OTRA;
   const tieneClinicaRef = Boolean(String(form.clinica_ref_nombre || "").trim());
   const clinicasValidas = Array.isArray(clinicas)
     ? clinicas.filter((c) => c?.id && String(c.nombre || "").trim())
@@ -224,7 +245,7 @@ export default function MascotaRegistroFields({
           id={fotoInputId}
           type="file"
           accept="image/jpeg,image/png,image/webp"
-          onChange={onPhoto}
+          onChange={(event) => void handlePhotoChange(event)}
           className={`${fieldClass} py-2 file:mr-3 file:rounded-full file:border-0 file:bg-orange-50 file:px-3 file:py-1 file:text-sm file:font-medium file:text-orange-800`}
         />
         {preview ? (
@@ -281,29 +302,14 @@ export default function MascotaRegistroFields({
           <label htmlFor={`${fotoInputId}-raza`} className="mb-1 block text-sm font-medium text-gray-700">
             Raza
           </label>
-          <select
+          <RazaCombobox
             id={`${fotoInputId}-raza`}
-            value={razaSelectValue}
-            onChange={(e) => set("raza", e.target.value)}
-            className={fieldClass}
-          >
-            <option value="">Seleccionar…</option>
-            {razas.map((raza) => (
-              <option key={raza} value={raza}>
-                {raza}
-              </option>
-            ))}
-          </select>
-          {mostrarRazaLibre ? (
-            <input
-              id={`${fotoInputId}-raza-otra`}
-              className={`${fieldClass} mt-2`}
-              value={esRazaOtra(razaActual) ? "" : razaActual}
-              onChange={(e) => set("raza", e.target.value.trim() ? e.target.value : RAZA_OTRA)}
-              placeholder="Escribí la raza"
-              aria-label="Especificar otra raza"
-            />
-          ) : null}
+            value={razaActual}
+            especie={especieSelect}
+            onChange={(next) => set("raza", next)}
+            fieldClass={fieldClass}
+            emptyOptionLabel="Seleccionar…"
+          />
         </div>
       </div>
 

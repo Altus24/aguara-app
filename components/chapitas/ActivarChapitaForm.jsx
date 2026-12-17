@@ -21,6 +21,7 @@ import {
   crearTutor,
   normalizePhoneDigits,
 } from '@/lib/chapitas/tutores';
+import { sincronizarMascotaPorClinicaCabecera } from '@/lib/chapitas/tutorPortal';
 
 const PHOTO_TYPES = MASCOTA_PHOTO_TYPES;
 
@@ -49,6 +50,8 @@ function ActivarChapitaForm({ chapitaId, onActivated }) {
   const previewRef = useRef(null);
   /** Evita re-verificar el mismo tutor al pasar de paso 1 → submit. */
   const tutorVerifRef = useRef(null);
+  /** Evita doble submit en móvil (doble tap / confirmación + Enter). */
+  const submittingRef = useRef(false);
   const [submitting, setSubmitting] = useState(false);
   const [lookingUp, setLookingUp] = useState(false);
   const [error, setError] = useState('');
@@ -233,6 +236,7 @@ function ActivarChapitaForm({ chapitaId, onActivated }) {
 
   const handleSubmit = async (event) => {
     event.preventDefault();
+    if (submittingRef.current) return;
     if (!(await confirmGuardar('la activación del identificador'))) return;
     setError('');
     if (!validatePet()) return;
@@ -243,12 +247,14 @@ function ActivarChapitaForm({ chapitaId, onActivated }) {
       return;
     }
 
+    submittingRef.current = true;
     setSubmitting(true);
 
     try {
       let tutor = tutorSeleccionado;
       if (tutorMode === 'nuevo' || !tutor) {
         if (!validateTutorNuevo()) {
+          submittingRef.current = false;
           setSubmitting(false);
           setStep(1);
           return;
@@ -268,6 +274,7 @@ function ActivarChapitaForm({ chapitaId, onActivated }) {
             telefono_secundario: tutorForm.telefono_secundario,
           });
           if (!verif) {
+            submittingRef.current = false;
             setSubmitting(false);
             setStep(1);
             return;
@@ -297,6 +304,7 @@ function ActivarChapitaForm({ chapitaId, onActivated }) {
         qrSvg = await generateChapitaQrSvg(insertId);
       } catch {
         setError('No se pudo generar el código QR. Intentá nuevamente.');
+        submittingRef.current = false;
         setSubmitting(false);
         return;
       }
@@ -420,17 +428,31 @@ function ActivarChapitaForm({ chapitaId, onActivated }) {
         } else {
           setError(msg || 'No se pudo activar el identificador. Intentá nuevamente.');
         }
+        submittingRef.current = false;
         setSubmitting(false);
         return;
+      }
+
+      if (data?.clinica_cabecera_id || mascotaPayload.clinica_cabecera_id) {
+        try {
+          await sincronizarMascotaPorClinicaCabecera(data.id);
+        } catch (syncErr) {
+          console.error(
+            'No se pudo sincronizar la mascota en la clínica de cabecera:',
+            syncErr,
+          );
+        }
       }
 
       onActivated(data);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo completar el registro.');
+      submittingRef.current = false;
       setSubmitting(false);
       return;
     }
 
+    submittingRef.current = false;
     setSubmitting(false);
   };
 

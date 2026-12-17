@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import {
   SERIE_VIGENCIA_DIAS,
-  cargarEsquemaClinica,
+  cargarEsquemaParaMascota,
   cascadaFechasSerie,
   diasVidaPorDosis,
   esMascotaEsquemaAdulto,
@@ -45,6 +45,8 @@ export default function EsquemaVacunasView({
   especie,
   vacunas = [],
   clinicaId: clinicaIdProp = null,
+  /** Paciente de clínica: usa/congela su snapshot de plan (no sigue el default vivo). */
+  pacienteId: pacienteIdProp = null,
   mascota = null,
   tutor = null,
   pacientesVinculados = null,
@@ -98,11 +100,33 @@ export default function EsquemaVacunasView({
     });
   }, [clinicaIdProp, mascota, tutor, pacientesVinculados]);
 
+  const resolvedPacienteId = useMemo(() => {
+    if (pacienteIdProp) return pacienteIdProp;
+    if (recordatorioSync?.pacienteId) return recordatorioSync.pacienteId;
+    const links =
+      pacientesVinculados || mascota?.pacientesVinculados || [];
+    if (!resolvedClinicaId || !links.length) return null;
+    const match = links.find(
+      (p) => p?.id && String(p.clinica_id) === String(resolvedClinicaId),
+    );
+    return match?.id || links[0]?.id || null;
+  }, [
+    pacienteIdProp,
+    recordatorioSync?.pacienteId,
+    pacientesVinculados,
+    mascota,
+    resolvedClinicaId,
+  ]);
+
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
     setLoadError("");
-    cargarEsquemaClinica(resolvedClinicaId, esp)
+    cargarEsquemaParaMascota({
+      clinicaId: resolvedClinicaId,
+      pacienteId: resolvedPacienteId,
+      especie: esp,
+    })
       .then((data) => {
         if (!cancelled) setPack(data);
       })
@@ -118,7 +142,7 @@ export default function EsquemaVacunasView({
     return () => {
       cancelled = true;
     };
-  }, [resolvedClinicaId, esp]);
+  }, [resolvedClinicaId, resolvedPacienteId, esp]);
 
   // Mascota adulta: primero adultos (sin exigir serie cachorro). Cachorro: serie primero.
   const esquemaAdultoPreferido = useMemo(

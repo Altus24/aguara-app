@@ -10,7 +10,8 @@ import {
   especieDetalleFromValue,
   especieSelectValue,
 } from '@/lib/chapitas/especiesMascota';
-import { RAZA_OTRA, esRazaOtra, razasParaEspecie } from '@/lib/chapitas/razas';
+import RazaCombobox from '@/components/mascotas/RazaCombobox';
+import { razasParaEspecie } from '@/lib/chapitas/razas';
 import { supabase } from '@/lib/chapitas/supabaseClient';
 
 const SEXOS = ['Macho', 'Hembra'];
@@ -90,11 +91,6 @@ function AdminEditMascotaModal({ mascota, onClose, onSaved }) {
       return { ...prev, [name]: value };
     });
   };
-
-  const razas = razasParaEspecie(form.especie);
-  const razaFueraDeLista = Boolean(form.raza) && !razas.includes(form.raza);
-  const razaSelectValue = esRazaOtra(form.raza) || razaFueraDeLista ? RAZA_OTRA : form.raza;
-  const mostrarRazaLibre = razaSelectValue === RAZA_OTRA;
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -314,34 +310,14 @@ function AdminEditMascotaModal({ mascota, onClose, onSaved }) {
                 <label htmlFor="edit_raza" className="block text-sm font-medium text-gray-700 mb-1">
                   Raza
                 </label>
-                <select
+                <RazaCombobox
                   id="edit_raza"
-                  name="raza"
-                  value={razaSelectValue}
-                  onChange={handleChange}
-                  className={fieldClass}
-                >
-                  <option value="">Seleccionar…</option>
-                  {razas.map((raza) => (
-                    <option key={raza} value={raza}>
-                      {raza}
-                    </option>
-                  ))}
-                </select>
-                {mostrarRazaLibre ? (
-                  <input
-                    className={`${fieldClass} mt-2`}
-                    value={esRazaOtra(form.raza) ? '' : form.raza}
-                    onChange={(e) =>
-                      setForm((prev) => ({
-                        ...prev,
-                        raza: e.target.value.trim() ? e.target.value : RAZA_OTRA,
-                      }))
-                    }
-                    placeholder="Escribí la raza"
-                    aria-label="Especificar otra raza"
-                  />
-                ) : null}
+                  value={form.raza}
+                  especie={form.especie}
+                  onChange={(next) => setForm((prev) => ({ ...prev, raza: next }))}
+                  fieldClass={fieldClass}
+                  emptyOptionLabel="Seleccionar…"
+                />
               </div>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
