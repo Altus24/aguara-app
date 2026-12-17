@@ -7,7 +7,7 @@ import MedicacionExtrasFields, {
   normalizeHorarios,
 } from "@/components/mascotas/MedicacionExtrasFields";
 import { IconCalendar, IconEdit, IconPlus, IconTrash } from "@/components/panel/icons";
-import { PanelModal } from "@/components/panel/ui";
+import { PanelModal, PanelPageHeader } from "@/components/panel/ui";
 import {
   Field,
   fieldClass,
@@ -390,33 +390,29 @@ export default function RecordatoriosSection({ tutor }) {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
-          <h2 className="text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl">
-            Recordatorios
-          </h2>
-          <p className="mt-0.5 text-sm text-slate-500">
-            Organizá y no olvides lo importante para el cuidado de tus mascotas.
-          </p>
-        </div>
-        <button
-          type="button"
-          aria-label="Agregar recordatorio"
-          title="Agregar recordatorio"
-          onClick={() => {
-            if (pets.length === 0) {
-              setError("Primero registrá una mascota para poder cargar un recordatorio.");
-              return;
-            }
-            setEditing(null);
-            setShowAdd(true);
-            setError("");
-          }}
-          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#f37021] text-white shadow-sm transition hover:bg-[#d85a12]"
-        >
-          <IconPlus className="h-4 w-4" />
-        </button>
-      </div>
+      <PanelPageHeader
+        title="Recordatorios"
+        subtitle="Organizá y no olvides lo importante para el cuidado de tus mascotas."
+        action={
+          <button
+            type="button"
+            aria-label="Agregar recordatorio"
+            title="Agregar recordatorio"
+            onClick={() => {
+              if (pets.length === 0) {
+                setError("Primero registrá una mascota para poder cargar un recordatorio.");
+                return;
+              }
+              setEditing(null);
+              setShowAdd(true);
+              setError("");
+            }}
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#f37021] text-white shadow-sm transition hover:bg-[#d85a12]"
+          >
+            <IconPlus className="h-4 w-4" />
+          </button>
+        }
+      />
 
       {error ? (
         <p className="text-sm text-red-700" role="alert">

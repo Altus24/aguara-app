@@ -426,7 +426,7 @@ export default function AdminEcommerceSection() {
       <section className="space-y-4 rounded-2xl border border-blue-100 bg-white p-5 shadow-sm">
         <h3 className="text-base font-semibold text-blue-800">QR para pago online</h3>
         <p className="text-sm text-gray-600">
-          Subí la imagen del QR (Mercado Pago u otro) que se muestra al comprador cuando elige
+          Subí la imagen del QR de pago que se muestra al comprador cuando elige
           pago QR / transferencia.
         </p>
         {config.pago_qr_url ? (

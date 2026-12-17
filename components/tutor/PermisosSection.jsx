@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 
+import { PanelPageHeader } from "@/components/panel/ui";
 import { cardClass, formatDate, secondaryBtnClass } from "@/components/tutor/ui";
 import { confirmAccion } from "@/lib/confirmAction";
 import {
@@ -122,12 +123,10 @@ export default function PermisosSection({ tutor }) {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h2 className="text-lg font-semibold text-aguara-ink">Permisos</h2>
-        <p className="text-sm text-stone-500">
-          Clínicas de cabecera de tus mascotas y clínicas con acceso al historial completo
-        </p>
-      </div>
+      <PanelPageHeader
+        title="Permisos"
+        subtitle="Clínicas de cabecera de tus mascotas y clínicas con acceso al historial completo"
+      />
 
       {error ? (
         <p className="text-sm text-red-700" role="alert">

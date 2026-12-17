@@ -11,12 +11,14 @@ import {
 } from "react";
 
 import BackButton from "@/components/shared/BackButton";
+import { usePanelNestedHistoryGuard } from "@/lib/chapitas/usePanelTabUrl";
 
 const PanelNavContext = createContext(null);
 
 /**
  * Historial liviano de pestañas + reset de vistas anidadas (ficha, detalle).
- * La flecha "Volver" solo vuelve al inicio de la pestaña actual, no al dashboard.
+ * La flecha "Volver": 1) cierra la vista anidada; 2) si no hay, vuelve al homeTab
+ * (dashboard en tutor).
  */
 export function useTabHistory(homeTab = "dashboard") {
   const [tabHistory, setTabHistory] = useState([]);
@@ -53,12 +55,16 @@ export function useTabHistory(homeTab = "dashboard") {
   };
 }
 
-export function PanelNavProvider({ value, children, resetTick = 0 }) {
+export function PanelNavProvider({ value, children, resetTick = 0, homeTab = "dashboard" }) {
   const nestedResetRef = useRef(null);
   const nestedGenRef = useRef(0);
   const [hasNestedView, setHasNestedView] = useState(false);
   /** false = la ficha trae Volver en la misma fila que sus acciones. */
   const [chromeBack, setChromeBack] = useState(true);
+
+  const resolvedHome = value?.homeTab || homeTab;
+  const currentTab = value?.tab;
+  const offHome = Boolean(currentTab && currentTab !== resolvedHome);
 
   const setNestedView = useCallback((config) => {
     if (!config) {
@@ -98,18 +104,34 @@ export function PanelNavProvider({ value, children, resetTick = 0 }) {
     if (typeof value?.goBack === "function") value.goBack();
   }, [resetNestedView, value]);
 
+  // Atrás nativo del teléfono: cerrar ficha antes de salir del panel.
+  usePanelNestedHistoryGuard(hasNestedView, () => resetNestedView());
+
+  // Ficha con Volver propio → ocultar chrome. Sección (listado) → chrome al dashboard.
+  const showChromeBack = hasNestedView ? chromeBack : offHome;
+
   const ctx = useMemo(
     () => ({
       ...value,
+      homeTab: resolvedHome,
       goBack,
       hasNestedView,
       setNestedView,
       resetNestedView,
-      canGoBack: hasNestedView,
-      /** Mostrar Volver flotante del panel (si false, la ficha lo pone en su toolbar). */
-      showChromeBack: hasNestedView && chromeBack,
+      canGoBack: showChromeBack,
+      /** Mostrar Volver del panel (si false, la ficha lo pone en su toolbar). */
+      showChromeBack,
     }),
-    [value, goBack, hasNestedView, chromeBack, setNestedView, resetNestedView],
+    [
+      value,
+      resolvedHome,
+      goBack,
+      hasNestedView,
+      chromeBack,
+      showChromeBack,
+      setNestedView,
+      resetNestedView,
+    ],
   );
 
   return <PanelNavContext.Provider value={ctx}>{children}</PanelNavContext.Provider>;
@@ -128,18 +150,22 @@ export function usePanelNav() {
  */
 export function usePanelNestedView(active, reset, options = {}) {
   const nav = usePanelNav();
+  const setNestedView = nav?.setNestedView;
   const resetRef = useRef(reset);
   resetRef.current = reset;
   const chromeBack = options.chromeBack !== false;
 
   useEffect(() => {
-    if (!nav?.setNestedView) return undefined;
-    return nav.setNestedView({
-      active: Boolean(active),
+    if (!setNestedView) return undefined;
+    // Solo registrar cuando hay vista anidada. Si no, no pisar el registro
+    // de otra pestaña keep-alive (p. ej. historial con active=false).
+    if (!active) return undefined;
+    return setNestedView({
+      active: true,
       chromeBack,
       reset: () => Boolean(resetRef.current?.()),
     });
-  }, [nav, active, chromeBack]);
+  }, [setNestedView, active, chromeBack]);
 }
 
 /** Flecha conectada a la vista anidada de la pestaña. */

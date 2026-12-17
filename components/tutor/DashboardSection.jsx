@@ -106,7 +106,11 @@ export default function DashboardSection({ tutor, onNavigate }) {
       />
 
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-        <button type="button" className="text-left" onClick={() => onNavigate?.("mascotas")}>
+        <button
+          type="button"
+          className="h-full min-w-0 text-left"
+          onClick={() => onNavigate?.("mascotas")}
+        >
           <PanelKpiCard
             tone="blue"
             label="Mascotas"
@@ -115,7 +119,11 @@ export default function DashboardSection({ tutor, onNavigate }) {
             icon={<IconPaw className="h-5 w-5" />}
           />
         </button>
-        <button type="button" className="text-left" onClick={() => onNavigate?.("agenda")}>
+        <button
+          type="button"
+          className="h-full min-w-0 text-left"
+          onClick={() => onNavigate?.("agenda")}
+        >
           <PanelKpiCard
             tone="green"
             label="Próximos turnos"
@@ -124,7 +132,11 @@ export default function DashboardSection({ tutor, onNavigate }) {
             icon={<IconCalendar className="h-5 w-5" />}
           />
         </button>
-        <button type="button" className="text-left" onClick={() => onNavigate?.("recordatorios")}>
+        <button
+          type="button"
+          className="h-full min-w-0 text-left"
+          onClick={() => onNavigate?.("recordatorios")}
+        >
           <PanelKpiCard
             tone="yellow"
             label="Recordatorios"
@@ -133,7 +145,11 @@ export default function DashboardSection({ tutor, onNavigate }) {
             icon={<IconClock className="h-5 w-5" />}
           />
         </button>
-        <button type="button" className="text-left" onClick={() => onNavigate?.("perfil")}>
+        <button
+          type="button"
+          className="h-full min-w-0 text-left"
+          onClick={() => onNavigate?.("perfil")}
+        >
           <PanelKpiCard
             tone="purple"
             label="Solicitudes"

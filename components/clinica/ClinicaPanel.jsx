@@ -44,7 +44,10 @@ import {
 } from "@/lib/chapitas/clinicaRegistro";
 import { panelShellClassName } from "@/lib/chapitas/panelViewPrefs";
 import { usePanelShellMode } from "@/lib/chapitas/usePanelShellMode";
+import { usePanelTabUrl } from "@/lib/chapitas/usePanelTabUrl";
 import { formatDate } from "@/lib/dateFormat";
+
+const DEFAULT_TAB = "dashboard";
 
 function SectionLoading() {
   return <p className="p-4 text-sm text-slate-500">Cargando…</p>;
@@ -172,6 +175,7 @@ export default function ClinicaPanel() {
     if (accesoNow.modo === "config" && mapped !== "config") return;
     if (accesoNow.modo === "bloqueado") return;
     const sameTab = mapped === tab;
+    const fromUrl = Boolean(opts.fromUrl);
     const hasFocus =
       Boolean(opts.mascotaFocusId) ||
       Boolean(opts.clienteFiltro) ||
@@ -198,14 +202,14 @@ export default function ClinicaPanel() {
       setMascotasPacienteFocusId(null);
       setHistorialFocusId(null);
       setAgendaFocusPendientes(true);
-    } else {
+    } else if (!fromUrl) {
       clearTabDrilldowns();
     }
 
     setMenuOpen(false);
     if (sameTab) {
       // Re-click sin foco: volver al listado de la pestaña (sin remount/refetch).
-      if (!hasFocus) setNestedResetTick((k) => k + 1);
+      if (!hasFocus && !fromUrl) setNestedResetTick((k) => k + 1);
     } else {
       setTab(mapped);
       // Keep-alive: al entrar desde otra pestaña sin foco a un ítem,
@@ -221,9 +225,22 @@ export default function ClinicaPanel() {
     }
   }
 
+  usePanelTabUrl({
+    basePath: "/clinica",
+    tab,
+    defaultTab: DEFAULT_TAB,
+    navIds: NAV_IDS,
+    aliases: TAB_ALIASES,
+    onTabFromUrl: (tabId) => selectTab(tabId, { fromUrl: true }),
+  });
+
   function goBack() {
-    // Fallback si no hay vista anidada: limpiar drilldowns de props, sin remount.
+    // Sin vista anidada: volver al dashboard.
     clearTabDrilldowns();
+    if (tab !== DEFAULT_TAB) {
+      selectTab(DEFAULT_TAB);
+      return;
+    }
     setNestedResetTick((k) => k + 1);
   }
 
@@ -232,6 +249,7 @@ export default function ClinicaPanel() {
       goBack,
       tab,
       selectTab,
+      homeTab: DEFAULT_TAB,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [tab],
@@ -780,7 +798,11 @@ export default function ClinicaPanel() {
 
   return (
     <ClinicAccessProvider clinica={clinica}>
-      <PanelNavProvider value={panelNavValue} resetTick={nestedResetTick}>
+      <PanelNavProvider
+        value={panelNavValue}
+        resetTick={nestedResetTick}
+        homeTab={DEFAULT_TAB}
+      >
         {shell}
       </PanelNavProvider>
     </ClinicAccessProvider>

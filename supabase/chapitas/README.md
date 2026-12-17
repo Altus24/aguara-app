@@ -55,6 +55,7 @@ Solo re-ejecutá algo si falta una migración puntual. Orden original:
 88. `88_clinica_clientes_tutor_unique.sql` ← limpia duplicados activos y unique `(clinica_id, tutor_id)` para no crear dos clientes del mismo tutor al activar QR / reconciliar
 89. `89_desparasitacion_vigencia_dias.sql` ← `desparasitacion_vigencia_dias` en `mascotas` y `clinica_pacientes` (default app 90; editable por mascota)
 90. `90_temperamento_multiple.sql` ← temperamento admite varias opciones (texto separado por coma) en `mascotas` y `clinica_pacientes`
+91. `91_ecommerce_orders.sql` ← pedidos online `/comprar` (Nave): `ecommerce_orders` + RLS sin acceso público (service role)
 
 No corras `01` a ciegas si las tablas `mascotas` / `chapitas` / `admin_users` ya existen.
 En proyectos ya en uso, ejecutá al menos el `07`, el `09`, el `10`–`39` para el formulario

@@ -28,6 +28,7 @@ import { useTutorAuth } from "@/context/TutorAuthContext";
 import { panelShellClassName } from "@/lib/chapitas/panelViewPrefs";
 import { tutorTieneDireccion } from "@/lib/chapitas/tutorPerfilPrefs";
 import { usePanelShellMode } from "@/lib/chapitas/usePanelShellMode";
+import { usePanelTabUrl } from "@/lib/chapitas/usePanelTabUrl";
 import {
   actualizarTutor,
   getEscaneoById,
@@ -152,6 +153,7 @@ export default function TutorPanel() {
     if (!NAV_IDS.has(mapped)) return;
     const sameTab = mapped === tab;
     const hasFocus = Boolean(opts.agendaPrefill) || Boolean(opts.mascotaFocusId);
+    const fromUrl = Boolean(opts.fromUrl);
     setMenuOpen(false);
     if (opts.agendaPrefill) {
       setAgendaPrefill(opts.agendaPrefill);
@@ -162,7 +164,7 @@ export default function TutorPanel() {
       setMascotaPerfilId(String(opts.mascotaFocusId));
     }
     if (sameTab) {
-      if (!hasFocus) setNestedResetTick((k) => k + 1);
+      if (!hasFocus && !fromUrl) setNestedResetTick((k) => k + 1);
     } else {
       setTab(mapped);
       // Keep-alive: al entrar sin foco a un ítem, listado principal (no la última ficha).
@@ -178,8 +180,22 @@ export default function TutorPanel() {
     }
   }
 
+  const { markApplyingFromUrl, writeTabUrl } = usePanelTabUrl({
+    basePath: "/tutor",
+    tab,
+    defaultTab: DEFAULT_TAB,
+    navIds: NAV_IDS,
+    aliases: TAB_ALIASES,
+    onTabFromUrl: (tabId) => selectTab(tabId, { fromUrl: true }),
+  });
+
   function goBack() {
+    // Sin vista anidada: volver al dashboard (inicio del panel tutor).
     setAgendaPrefill(null);
+    if (tab !== DEFAULT_TAB) {
+      selectTab(DEFAULT_TAB);
+      return;
+    }
     setNestedResetTick((k) => k + 1);
   }
 
@@ -188,6 +204,7 @@ export default function TutorPanel() {
       goBack,
       tab,
       selectTab,
+      homeTab: DEFAULT_TAB,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [tab],
@@ -203,11 +220,8 @@ export default function TutorPanel() {
     }
   }, [authLoading, isAuthenticated, router]);
 
+  // Deep links one-shot (?sacar=, ?mascota=, ?escaneo=). El tab lo sincroniza usePanelTabUrl.
   useEffect(() => {
-    const tabParam = searchParams.get("tab");
-    const mapped = TAB_ALIASES[tabParam] || tabParam;
-    if (NAV_IDS.has(mapped)) selectTab(mapped);
-
     const sacar = searchParams.get("sacar") === "1";
     const mascota = searchParams.get("mascota");
     const clinica = searchParams.get("clinica");
@@ -215,14 +229,15 @@ export default function TutorPanel() {
     const fecha = searchParams.get("fecha");
     const hora = searchParams.get("hora");
     const escaneoFlag = searchParams.get("escaneo") === "1";
+    if (!sacar && !mascota && !escaneoFlag) return;
 
+    markApplyingFromUrl();
     if (escaneoFlag) {
-      selectTab("mascotas");
+      selectTab("mascotas", { fromUrl: true });
       setShowEscaneoMapa(true);
-    }
-
-    if (sacar) {
+    } else if (sacar) {
       selectTab("agenda", {
+        fromUrl: true,
         agendaPrefill: {
           openForm: true,
           mascotaId: mascota || null,
@@ -233,12 +248,12 @@ export default function TutorPanel() {
         },
       });
     } else if (mascota) {
-      selectTab("mascotas", { mascotaFocusId: mascota });
+      selectTab("mascotas", { fromUrl: true, mascotaFocusId: mascota });
     }
 
-    if (sacar || mascota || escaneoFlag || NAV_IDS.has(mapped)) {
-      router.replace("/tutor", { scroll: false });
-    }
+    // Limpiar one-shot; conservar ?tab= para el historial del atrás nativo.
+    const keepTab = sacar ? "agenda" : "mascotas";
+    writeTabUrl(keepTab, { push: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams]);
 
@@ -782,7 +797,11 @@ export default function TutorPanel() {
   );
 
   return (
-    <PanelNavProvider value={panelNavValue} resetTick={nestedResetTick}>
+    <PanelNavProvider
+      value={panelNavValue}
+      resetTick={nestedResetTick}
+      homeTab={DEFAULT_TAB}
+    >
       {shell}
     </PanelNavProvider>
   );

@@ -10,6 +10,11 @@ import {
 } from '@/lib/chapitas/adminQrConfig';
 import {
   DEFAULT_QR_ESTILO,
+  LOGO_CENTRO_PCT_MAX,
+  LOGO_CENTRO_PCT_MIN,
+  LOGO_VERTICAL_PCT_DEFAULT,
+  LOGO_VERTICAL_PCT_MAX,
+  LOGO_VERTICAL_PCT_MIN,
   NOMBRE_ESPACIO_PX_MAX,
   NOMBRE_ESPACIO_PX_MIN,
   NOMBRE_TAMANO_PX_MAX,
@@ -19,6 +24,13 @@ import {
   QR_TAMANO_CM_MAX,
   QR_TAMANO_CM_MIN,
   QR_TAMANO_CM_STEP,
+  QR_VERTICAL_ALTO_CM,
+  QR_VERTICAL_ANCHO_CM,
+  QR_VERTICAL_LADO_CM_DEFAULT,
+  QR_VERTICAL_LADO_CM_MAX,
+  QR_VERTICAL_LADO_CM_MIN,
+  QR_VERTICAL_LADO_CM_STEP,
+  applyLogoVerticalPreset,
   deleteQrPlantilla,
   getActivePlantillaId,
   loadQrEstilo,
@@ -120,6 +132,25 @@ export default function QrEstiloSection({ onSaved }) {
     setForm((prev) => ({ ...prev, [key]: value }));
     setSavedMsg('');
     setErrorMsg('');
+  }
+
+  function toggleLogoVertical(checked) {
+    setSavedMsg('');
+    setErrorMsg('');
+    if (checked) {
+      setForm((prev) => applyLogoVerticalPreset(prev));
+      return;
+    }
+    setForm((prev) =>
+      normalizeQrEstilo({
+        ...prev,
+        logo_vertical: false,
+        logo_porcentaje: Math.min(
+          LOGO_CENTRO_PCT_MAX,
+          Math.max(LOGO_CENTRO_PCT_MIN, prev.logo_porcentaje ?? 18),
+        ),
+      }),
+    );
   }
 
   async function runPreview() {
@@ -312,15 +343,24 @@ export default function QrEstiloSection({ onSaved }) {
 
   const estiloNorm = normalizeQrEstilo(form);
   const plantillaEnEdicion = plantillas.find((p) => p.id === editingPlantillaId);
+  // Escala visual: el marco de preview = máximo 4×4 cm; el QR ocupa el % real.
+  const previewScaleW = Math.min(
+    1,
+    Math.max(0.05, estiloNorm.tamano_ancho_cm / QR_TAMANO_CM_MAX),
+  );
+  const previewScaleH = Math.min(
+    1,
+    Math.max(0.05, estiloNorm.tamano_alto_cm / QR_TAMANO_CM_MAX),
+  );
 
   return (
     <div className="mb-10 space-y-6">
       <div>
         <h2 className="text-xl font-semibold text-blue-700">Personalizar QR</h2>
         <p className="text-sm text-gray-600">
-          Marca oficial: módulos rounded (#0F172A), ojos naranja (#E05A17), logo circular, ECC H y
-          tipografía Inter Bold con tracking amplio. Definí el tamaño en cm, guardá plantillas y
-          usá la vista previa antes de exportar.
+          Marca oficial: módulos rounded (#0F172A), ojos naranja (#E05A17), logo circular o
+          vertical (chapita 2×4 cm), ECC H y tipografía Inter Bold con tracking amplio. Definí el
+          tamaño en cm, guardá plantillas y usá la vista previa antes de exportar.
         </p>
       </div>
 
@@ -402,10 +442,21 @@ export default function QrEstiloSection({ onSaved }) {
                       </p>
                       <p className="text-sm text-gray-600">
                         {(e.tamano_ancho_cm ?? e.tamano_cm)}×
-                        {(e.tamano_alto_cm ?? e.tamano_cm)} cm · nombre {e.nombre_posicion} · logo{' '}
-                        {e.mostrar_logo === false ? 'off' : `${e.logo_porcentaje}%`} · ECC{' '}
-                        {e.complejidad}
-                        {e.texto_marca ? ` · “${e.texto_marca}”` : ''}
+                        {(e.tamano_alto_cm ?? e.tamano_cm)} cm
+                        {e.logo_vertical ? ' · vertical' : ''}
+                        {e.logo_vertical
+                          ? ` · QR ${e.qr_vertical_lado_cm}×${e.qr_vertical_lado_cm} cm`
+                          : ''}{' '}
+                        · nombre {e.mostrar_texto === false ? 'off' : e.nombre_posicion} · logo{' '}
+                        {e.mostrar_logo === false
+                          ? 'off'
+                          : e.logo_vertical
+                            ? `abajo ${e.logo_porcentaje}%`
+                            : `${e.logo_porcentaje}%`}{' '}
+                        · ECC {e.complejidad}
+                        {e.mostrar_texto !== false && e.texto_marca
+                          ? ` · “${e.texto_marca}”`
+                          : ''}
                       </p>
                       {p.actualizado_en ? (
                         <p className="text-xs text-gray-400">
@@ -444,10 +495,10 @@ export default function QrEstiloSection({ onSaved }) {
           )}
         </div>
       ) : (
-        <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
+        <div className="flex flex-col gap-6 lg:flex-row lg:items-stretch">
           <form
             onSubmit={handleSaveActivo}
-            className="w-full space-y-5 rounded-lg bg-white p-6 shadow-md lg:max-h-[60vh] lg:min-w-0 lg:flex-1 lg:overflow-y-auto"
+            className="w-full space-y-5 rounded-lg bg-white p-6 shadow-md lg:max-h-[70vh] lg:min-w-0 lg:w-[min(420px,42%)] lg:flex-none lg:overflow-y-auto"
           >
             <div
               className={`rounded-md border p-3 space-y-3 ${
@@ -586,85 +637,234 @@ export default function QrEstiloSection({ onSaved }) {
               <p className="mt-2 text-xs text-gray-500">
                 {estiloNorm.tamano_ancho_cm} × {estiloNorm.tamano_alto_cm} cm · ≈{' '}
                 {estiloNorm.tamano_final_w} × {estiloNorm.tamano_final_h} px a 300 DPI.
-                El QR se estira para llenar ese espacio (puede quedar más ancho que alto).
+                {form.logo_vertical
+                  ? ` Modelo vertical (preset ${QR_VERTICAL_ANCHO_CM}×${QR_VERTICAL_ALTO_CM} cm). El tamaño de la chapita y el del QR se ajustan por separado.`
+                  : ' El QR se estira para llenar ese espacio (puede quedar más ancho que alto).'}
               </p>
             </fieldset>
 
-            <fieldset>
-              <legend className="mb-2 text-sm font-medium text-gray-700">
-                Posición del nombre
-              </legend>
-              <div className="flex flex-wrap gap-2">
-                {QR_NOMBRE_POSICIONES.map((opt) => (
+            <div className="space-y-3 rounded-md border border-orange-100 bg-orange-50/60 p-3">
+              <label className="flex items-start gap-2 text-sm font-medium text-gray-800">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 rounded border-gray-300 text-blue-700 focus:ring-blue-600"
+                  checked={form.logo_vertical === true}
+                  onChange={(e) => toggleLogoVertical(e.target.checked)}
+                />
+                <span>
+                  Logo vertical (chapita {QR_VERTICAL_ANCHO_CM}×{QR_VERTICAL_ALTO_CM} cm)
+                  <span className="mt-0.5 block text-xs font-normal text-gray-600">
+                    QR arriba, “AGUARÁ APP” al medio y el zorro abajo. Al activarlo aplica el
+                    tamaño {QR_VERTICAL_ANCHO_CM}×{QR_VERTICAL_ALTO_CM} cm (modificable).
+                  </span>
+                </span>
+              </label>
+
+              {form.logo_vertical ? (
+                <fieldset className="space-y-3 border-t border-orange-100/80 pt-3">
+                  <legend className="text-sm font-medium text-gray-800">
+                    Tamaño del QR (solo vertical)
+                  </legend>
+                  <p className="text-xs text-gray-600">
+                    Ancho y alto en cm, siempre iguales (proporción cuadrada).
+                  </p>
+                  <label className="block">
+                    <span className="mb-1 block text-sm font-medium text-gray-700">
+                      Ancho × alto del QR (cm)
+                    </span>
+                    <input
+                      type="range"
+                      min={QR_VERTICAL_LADO_CM_MIN}
+                      max={Math.min(
+                        QR_VERTICAL_LADO_CM_MAX,
+                        estiloNorm.tamano_ancho_cm,
+                        estiloNorm.tamano_alto_cm * 0.75,
+                      )}
+                      step={QR_VERTICAL_LADO_CM_STEP}
+                      value={form.qr_vertical_lado_cm ?? QR_VERTICAL_LADO_CM_DEFAULT}
+                      onChange={(e) =>
+                        updateField('qr_vertical_lado_cm', Number(e.target.value))
+                      }
+                      className="w-full accent-orange-600"
+                    />
+                    <div className="mt-1 flex items-center justify-between gap-2">
+                      <span className="text-xs text-gray-500">
+                        {QR_VERTICAL_LADO_CM_MIN}
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="number"
+                          min={QR_VERTICAL_LADO_CM_MIN}
+                          max={QR_VERTICAL_LADO_CM_MAX}
+                          step={QR_VERTICAL_LADO_CM_STEP}
+                          value={form.qr_vertical_lado_cm ?? QR_VERTICAL_LADO_CM_DEFAULT}
+                          onChange={(e) =>
+                            updateField('qr_vertical_lado_cm', Number(e.target.value))
+                          }
+                          className="w-20 rounded-md border border-gray-300 px-2 py-1 text-sm"
+                          aria-label="Ancho del QR en cm"
+                        />
+                        <span className="text-sm text-gray-500">×</span>
+                        <input
+                          type="number"
+                          min={QR_VERTICAL_LADO_CM_MIN}
+                          max={QR_VERTICAL_LADO_CM_MAX}
+                          step={QR_VERTICAL_LADO_CM_STEP}
+                          value={form.qr_vertical_lado_cm ?? QR_VERTICAL_LADO_CM_DEFAULT}
+                          onChange={(e) =>
+                            updateField('qr_vertical_lado_cm', Number(e.target.value))
+                          }
+                          className="w-20 rounded-md border border-gray-300 px-2 py-1 text-sm"
+                          aria-label="Alto del QR en cm"
+                        />
+                        <span className="text-sm text-gray-600">cm</span>
+                      </div>
+                      <span className="text-xs text-gray-500">
+                        {QR_VERTICAL_LADO_CM_MAX}
+                      </span>
+                    </div>
+                  </label>
+                  <p className="text-xs text-gray-500">
+                    QR {estiloNorm.qr_vertical_lado_cm}×{estiloNorm.qr_vertical_lado_cm} cm ·
+                    escuadras finas en las 4 esquinas de la chapita.
+                  </p>
+                </fieldset>
+              ) : null}
+            </div>
+
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="flex items-center gap-2 text-sm font-medium text-gray-700">
+                  <input
+                    type="checkbox"
+                    className="rounded border-gray-300 text-blue-700 focus:ring-blue-600"
+                    checked={form.mostrar_texto !== false}
+                    onChange={(e) => updateField('mostrar_texto', e.target.checked)}
+                  />
+                  Mostrar texto de marca
+                </label>
+                {form.mostrar_texto !== false ? (
                   <button
-                    key={opt.id}
                     type="button"
-                    onClick={() => updateField('nombre_posicion', opt.id)}
-                    className={`rounded-lg px-4 py-2 text-sm font-medium transition ${
-                      form.nombre_posicion === opt.id
-                        ? 'bg-blue-700 text-white'
-                        : 'bg-blue-50 text-blue-800 hover:bg-blue-100'
-                    }`}
+                    className="rounded-md border border-red-200 bg-white px-2.5 py-1 text-xs font-medium text-red-700 transition hover:bg-red-50"
+                    onClick={() => updateField('mostrar_texto', false)}
                   >
-                    {opt.label}
+                    Quitar texto
                   </button>
-                ))}
+                ) : (
+                  <button
+                    type="button"
+                    className="rounded-md border border-blue-200 bg-white px-2.5 py-1 text-xs font-medium text-blue-700 transition hover:bg-blue-50"
+                    onClick={() => updateField('mostrar_texto', true)}
+                  >
+                    Restaurar texto
+                  </button>
+                )}
               </div>
-            </fieldset>
+              {form.mostrar_texto === false ? (
+                <p className="text-xs text-gray-500">
+                  El QR se genera sin el texto de marca. El patrón usa todo el alto disponible.
+                </p>
+              ) : (
+                <>
+                  {form.logo_vertical ? (
+                    <p className="text-xs text-gray-500">
+                      En el modelo vertical el texto queda fijo entre el QR y el logo.
+                    </p>
+                  ) : (
+                    <fieldset>
+                      <legend className="mb-2 text-sm font-medium text-gray-700">
+                        Posición del nombre
+                      </legend>
+                      <div className="flex flex-wrap gap-2">
+                        {QR_NOMBRE_POSICIONES.map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => updateField('nombre_posicion', opt.id)}
+                            className={`rounded-lg px-4 py-2 text-sm font-medium transition ${
+                              form.nombre_posicion === opt.id
+                                ? 'bg-blue-700 text-white'
+                                : 'bg-blue-50 text-blue-800 hover:bg-blue-100'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </fieldset>
+                  )}
 
-            <label className="block">
-              <span className="mb-1 block text-sm font-medium text-gray-700">
-                Tamaño del nombre (px)
-              </span>
-              <input
-                type="range"
-                min={NOMBRE_TAMANO_PX_MIN}
-                max={NOMBRE_TAMANO_PX_MAX}
-                step={1}
-                value={form.nombre_tamano ?? DEFAULT_QR_ESTILO.nombre_tamano}
-                onChange={(e) => updateField('nombre_tamano', Number(e.target.value))}
-                className="w-full accent-blue-700"
-              />
-              <div className="mt-1 flex items-center justify-between gap-2">
-                <span className="text-xs text-gray-500">{NOMBRE_TAMANO_PX_MIN}</span>
-                <input
-                  type="number"
-                  min={NOMBRE_TAMANO_PX_MIN}
-                  max={NOMBRE_TAMANO_PX_MAX}
-                  value={form.nombre_tamano ?? DEFAULT_QR_ESTILO.nombre_tamano}
-                  onChange={(e) => updateField('nombre_tamano', Number(e.target.value))}
-                  className="w-24 rounded-md border border-gray-300 px-2 py-1 text-sm"
-                />
-                <span className="text-xs text-gray-500">{NOMBRE_TAMANO_PX_MAX}</span>
-              </div>
-            </label>
+                  <label className="block">
+                    <span className="mb-1 block text-sm font-medium text-gray-700">
+                      Tamaño del nombre (px)
+                    </span>
+                    <input
+                      type="range"
+                      min={NOMBRE_TAMANO_PX_MIN}
+                      max={NOMBRE_TAMANO_PX_MAX}
+                      step={1}
+                      value={form.nombre_tamano ?? DEFAULT_QR_ESTILO.nombre_tamano}
+                      onChange={(e) => updateField('nombre_tamano', Number(e.target.value))}
+                      className="w-full accent-blue-700"
+                    />
+                    <div className="mt-1 flex items-center justify-between gap-2">
+                      <span className="text-xs text-gray-500">{NOMBRE_TAMANO_PX_MIN}</span>
+                      <input
+                        type="number"
+                        min={NOMBRE_TAMANO_PX_MIN}
+                        max={NOMBRE_TAMANO_PX_MAX}
+                        value={form.nombre_tamano ?? DEFAULT_QR_ESTILO.nombre_tamano}
+                        onChange={(e) => updateField('nombre_tamano', Number(e.target.value))}
+                        className="w-24 rounded-md border border-gray-300 px-2 py-1 text-sm"
+                      />
+                      <span className="text-xs text-gray-500">{NOMBRE_TAMANO_PX_MAX}</span>
+                    </div>
+                  </label>
 
-            <label className="block">
-              <span className="mb-1 block text-sm font-medium text-gray-700">
-                Espacio entre nombre y QR (px)
-              </span>
-              <input
-                type="range"
-                min={NOMBRE_ESPACIO_PX_MIN}
-                max={NOMBRE_ESPACIO_PX_MAX}
-                step={1}
-                value={form.nombre_espacio ?? DEFAULT_QR_ESTILO.nombre_espacio}
-                onChange={(e) => updateField('nombre_espacio', Number(e.target.value))}
-                className="w-full accent-blue-700"
-              />
-              <div className="mt-1 flex items-center justify-between gap-2">
-                <span className="text-xs text-gray-500">{NOMBRE_ESPACIO_PX_MIN}</span>
-                <input
-                  type="number"
-                  min={NOMBRE_ESPACIO_PX_MIN}
-                  max={NOMBRE_ESPACIO_PX_MAX}
-                  value={form.nombre_espacio ?? DEFAULT_QR_ESTILO.nombre_espacio}
-                  onChange={(e) => updateField('nombre_espacio', Number(e.target.value))}
-                  className="w-24 rounded-md border border-gray-300 px-2 py-1 text-sm"
-                />
-                <span className="text-xs text-gray-500">{NOMBRE_ESPACIO_PX_MAX}</span>
-              </div>
-            </label>
+                  <label className="block">
+                    <span className="mb-1 block text-sm font-medium text-gray-700">
+                      Espacio entre nombre y QR (px)
+                    </span>
+                    <input
+                      type="range"
+                      min={NOMBRE_ESPACIO_PX_MIN}
+                      max={NOMBRE_ESPACIO_PX_MAX}
+                      step={1}
+                      value={form.nombre_espacio ?? DEFAULT_QR_ESTILO.nombre_espacio}
+                      onChange={(e) => updateField('nombre_espacio', Number(e.target.value))}
+                      className="w-full accent-blue-700"
+                    />
+                    <div className="mt-1 flex items-center justify-between gap-2">
+                      <span className="text-xs text-gray-500">{NOMBRE_ESPACIO_PX_MIN}</span>
+                      <input
+                        type="number"
+                        min={NOMBRE_ESPACIO_PX_MIN}
+                        max={NOMBRE_ESPACIO_PX_MAX}
+                        value={form.nombre_espacio ?? DEFAULT_QR_ESTILO.nombre_espacio}
+                        onChange={(e) => updateField('nombre_espacio', Number(e.target.value))}
+                        className="w-24 rounded-md border border-gray-300 px-2 py-1 text-sm"
+                      />
+                      <span className="text-xs text-gray-500">{NOMBRE_ESPACIO_PX_MAX}</span>
+                    </div>
+                  </label>
+
+                  <label className="block">
+                    <span className="mb-1 block text-sm font-medium text-gray-700">
+                      Texto de marca
+                    </span>
+                    <input
+                      type="text"
+                      maxLength={40}
+                      value={form.texto_marca}
+                      onChange={(e) => updateField('texto_marca', e.target.value)}
+                      className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
+                      placeholder="AGUARÁ APP"
+                    />
+                  </label>
+                </>
+              )}
+            </div>
 
             <div className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -675,7 +875,9 @@ export default function QrEstiloSection({ onSaved }) {
                     checked={form.mostrar_logo !== false}
                     onChange={(e) => updateField('mostrar_logo', e.target.checked)}
                   />
-                  Mostrar logo Aguará en el centro
+                  {form.logo_vertical
+                    ? 'Mostrar logo Aguará abajo'
+                    : 'Mostrar logo Aguará en el centro'}
                 </label>
                 {form.mostrar_logo !== false ? (
                   <button
@@ -697,53 +899,54 @@ export default function QrEstiloSection({ onSaved }) {
               </div>
               {form.mostrar_logo === false ? (
                 <p className="text-xs text-gray-500">
-                  El QR se genera sin imagen central. Guardá el estilo activo para aplicarlo a las
-                  tiradas.
+                  {form.logo_vertical
+                    ? 'La chapita se genera sin el zorro inferior. Guardá el estilo activo para aplicarlo a las tiradas.'
+                    : 'El QR se genera sin imagen central. Guardá el estilo activo para aplicarlo a las tiradas.'}
                 </p>
               ) : (
                 <label className="block">
                   <span className="mb-1 block text-sm font-medium text-gray-700">
-                    Tamaño del logo (% del QR)
+                    {form.logo_vertical
+                      ? 'Tamaño del logo (% del ancho)'
+                      : 'Tamaño del logo (% del QR)'}
                   </span>
                   <input
                     type="range"
-                    min={8}
-                    max={40}
+                    min={form.logo_vertical ? LOGO_VERTICAL_PCT_MIN : LOGO_CENTRO_PCT_MIN}
+                    max={form.logo_vertical ? LOGO_VERTICAL_PCT_MAX : LOGO_CENTRO_PCT_MAX}
                     step={1}
-                    value={form.logo_porcentaje ?? 20}
+                    value={
+                      form.logo_porcentaje ??
+                      (form.logo_vertical ? LOGO_VERTICAL_PCT_DEFAULT : 20)
+                    }
                     onChange={(e) => updateField('logo_porcentaje', Number(e.target.value))}
                     className="w-full accent-blue-700"
                   />
                   <div className="mt-1 flex items-center justify-between gap-2">
-                    <span className="text-xs text-gray-500">8%</span>
+                    <span className="text-xs text-gray-500">
+                      {form.logo_vertical ? LOGO_VERTICAL_PCT_MIN : LOGO_CENTRO_PCT_MIN}%
+                    </span>
                     <div className="flex items-center gap-1">
                       <input
                         type="number"
-                        min={8}
-                        max={40}
-                        value={form.logo_porcentaje ?? 20}
+                        min={form.logo_vertical ? LOGO_VERTICAL_PCT_MIN : LOGO_CENTRO_PCT_MIN}
+                        max={form.logo_vertical ? LOGO_VERTICAL_PCT_MAX : LOGO_CENTRO_PCT_MAX}
+                        value={
+                          form.logo_porcentaje ??
+                          (form.logo_vertical ? LOGO_VERTICAL_PCT_DEFAULT : 20)
+                        }
                         onChange={(e) => updateField('logo_porcentaje', Number(e.target.value))}
                         className="w-24 rounded-md border border-gray-300 px-2 py-1 text-sm"
                       />
                       <span className="text-sm text-gray-600">%</span>
                     </div>
-                    <span className="text-xs text-gray-500">40%</span>
+                    <span className="text-xs text-gray-500">
+                      {form.logo_vertical ? LOGO_VERTICAL_PCT_MAX : LOGO_CENTRO_PCT_MAX}%
+                    </span>
                   </div>
                 </label>
               )}
             </div>
-
-            <label className="block">
-              <span className="mb-1 block text-sm font-medium text-gray-700">Texto de marca</span>
-              <input
-                type="text"
-                maxLength={40}
-                value={form.texto_marca}
-                onChange={(e) => updateField('texto_marca', e.target.value)}
-                className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
-                placeholder="AGUARÁ APP"
-              />
-            </label>
 
             <label className="block">
               <span className="mb-1 block text-sm font-medium text-gray-700">
@@ -830,7 +1033,7 @@ export default function QrEstiloSection({ onSaved }) {
             {errorMsg ? <p className="text-sm text-red-600">{errorMsg}</p> : null}
           </form>
 
-          <div className="flex w-full flex-col rounded-lg bg-white p-4 shadow-md lg:min-w-0 lg:w-[60vw] xl:p-6">
+          <div className="flex w-full flex-col rounded-lg bg-white p-4 shadow-md lg:min-h-[70vh] lg:min-w-0 lg:flex-1 xl:p-6">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-semibold text-gray-800">Vista previa</h3>
               <button
@@ -843,7 +1046,7 @@ export default function QrEstiloSection({ onSaved }) {
             </div>
 
             {!previewLive && !previewSvg ? (
-              <div className="flex h-[60vh] min-h-[60vh] flex-col items-center justify-center gap-3 rounded-md border border-dashed border-gray-200 bg-gray-50 p-4 text-center">
+              <div className="flex min-h-[320px] flex-1 flex-col items-center justify-center gap-3 rounded-md border border-dashed border-gray-200 bg-gray-50 p-4 text-center lg:min-h-0">
                 <p className="text-sm text-gray-500">
                   Tocá <span className="font-medium text-gray-700">Vista previa</span> para ver el
                   QR. Después se actualiza en tiempo real al cambiar valores.
@@ -857,14 +1060,36 @@ export default function QrEstiloSection({ onSaved }) {
                 </button>
               </div>
             ) : (
-              <div className="flex h-[60vh] min-h-[60vh] items-center justify-center rounded-md border border-dashed border-gray-200 bg-gray-50 p-3">
+              <div className="flex min-h-[320px] flex-1 flex-col items-center justify-center gap-2 rounded-md border border-dashed border-gray-200 bg-gray-50 p-3 lg:min-h-0">
                 {previewLoading && !previewSvg ? (
                   <p className="text-sm text-gray-500">Generando…</p>
                 ) : previewSvg ? (
-                  <div
-                    className="flex h-[90%] w-[90%] max-h-[90%] max-w-[90%] items-center justify-center [&_svg]:h-full [&_svg]:w-full [&_svg]:max-h-full [&_svg]:object-contain"
-                    dangerouslySetInnerHTML={{ __html: previewSvg }}
-                  />
+                  <>
+                    {/* Marco = máximo 4×4 cm; el QR ocupa el mismo % que ancho/alto. */}
+                    <div
+                      className="relative w-full max-w-[min(100%,520px)]"
+                      style={{ aspectRatio: '1 / 1' }}
+                    >
+                      <div
+                        className="pointer-events-none absolute inset-0 rounded-sm border border-dashed border-gray-300/80"
+                        title={`Referencia ${QR_TAMANO_CM_MAX}×${QR_TAMANO_CM_MAX} cm`}
+                        aria-hidden
+                      />
+                      <div
+                        className="absolute left-1/2 top-1/2 overflow-hidden rounded-sm bg-white shadow-sm ring-1 ring-gray-200 [&_svg]:block [&_svg]:h-full [&_svg]:w-full"
+                        style={{
+                          width: `${previewScaleW * 100}%`,
+                          height: `${previewScaleH * 100}%`,
+                          transform: 'translate(-50%, -50%)',
+                        }}
+                        dangerouslySetInnerHTML={{ __html: previewSvg }}
+                      />
+                    </div>
+                    <p className="text-[11px] text-gray-400">
+                      Escala relativa al máximo {QR_TAMANO_CM_MAX}×{QR_TAMANO_CM_MAX} cm ·{' '}
+                      {estiloNorm.tamano_ancho_cm}×{estiloNorm.tamano_alto_cm} cm
+                    </p>
+                  </>
                 ) : (
                   <p className="text-sm text-gray-500">No se pudo generar la vista previa.</p>
                 )}
@@ -872,10 +1097,27 @@ export default function QrEstiloSection({ onSaved }) {
             )}
 
             <p className="mt-3 text-xs text-gray-500">
-              {estiloNorm.tamano_ancho_cm}×{estiloNorm.tamano_alto_cm} cm · nombre{' '}
-              {form.nombre_posicion} · gap {estiloNorm.nombre_espacio}px · logo{' '}
-              {estiloNorm.mostrar_logo === false ? 'off' : `${estiloNorm.logo_porcentaje}%`} · ECC{' '}
-              {form.complejidad}
+              {estiloNorm.tamano_ancho_cm}×{estiloNorm.tamano_alto_cm} cm
+              {estiloNorm.logo_vertical ? ' · vertical' : ''}
+              {estiloNorm.logo_vertical
+                ? ` · QR ${estiloNorm.qr_vertical_lado_cm}×${estiloNorm.qr_vertical_lado_cm} cm`
+                : ''}{' '}
+              · nombre{' '}
+              {estiloNorm.mostrar_texto === false
+                ? 'off'
+                : estiloNorm.logo_vertical
+                  ? 'entre QR y logo'
+                  : form.nombre_posicion}
+              {estiloNorm.mostrar_texto !== false
+                ? ` · gap ${estiloNorm.nombre_espacio}px`
+                : ''}{' '}
+              · logo{' '}
+              {estiloNorm.mostrar_logo === false
+                ? 'off'
+                : estiloNorm.logo_vertical
+                  ? `abajo ${estiloNorm.logo_porcentaje}%`
+                  : `${estiloNorm.logo_porcentaje}%`}{' '}
+              · ECC {form.complejidad}
               {previewLive ? ' · actualización en vivo' : ''}
               {previewLoading ? ' · regenerando…' : ''}
             </p>

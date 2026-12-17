@@ -16,7 +16,8 @@ import {
   IconPlus,
   IconX,
 } from "@/components/panel/icons";
-import { PanelModal } from "@/components/panel/ui";
+import { PanelModal, PanelPageHeader } from "@/components/panel/ui";
+import { usePanelNestedView } from "@/components/shared/PanelNavContext";
 import {
   Field,
   cardClass,
@@ -354,6 +355,18 @@ export default function AgendaSection({ tutor, prefill = null, onPrefillConsumed
   const [accionId, setAccionId] = useState("");
   const [detalleCita, setDetalleCita] = useState(null);
 
+  usePanelNestedView(Boolean(showForm), () => {
+    if (!showForm) return false;
+    setShowForm(false);
+    setEditing(null);
+    setPrefMascotaId(null);
+    setPrefClinicaId(null);
+    setPrefServicioId(null);
+    setPrefFecha(null);
+    setPrefHora(null);
+    return true;
+  });
+
   const permiteSolicitar = clinicas.length > 0;
 
   const petsByPacienteId = useMemo(() => {
@@ -453,24 +466,25 @@ export default function AgendaSection({ tutor, prefill = null, onPrefillConsumed
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">
-          Turnos
-        </h2>
-        {permiteSolicitar && mascotas.length > 0 && !showForm ? (
-          <button
-            type="button"
-            className={primaryBtnClass}
-            onClick={() => {
-              setEditing(null);
-              setShowForm(true);
-            }}
-          >
-            <IconPlus className="h-4 w-4" />
-            Sacar turno
-          </button>
-        ) : null}
-      </div>
+      <PanelPageHeader
+        title="Turnos"
+        subtitle="Próximas citas y solicitud de turnos en clínicas"
+        action={
+          permiteSolicitar && mascotas.length > 0 && !showForm ? (
+            <button
+              type="button"
+              className={primaryBtnClass}
+              onClick={() => {
+                setEditing(null);
+                setShowForm(true);
+              }}
+            >
+              <IconPlus className="h-4 w-4" />
+              Sacar turno
+            </button>
+          ) : null
+        }
+      />
 
       {!permiteSolicitar && !loading ? (
         <p className="text-sm text-slate-500">

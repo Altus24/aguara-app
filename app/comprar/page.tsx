@@ -11,7 +11,7 @@ import { buildPageMetadata, productJsonLd } from "@/lib/seo";
 export const metadata = buildPageMetadata({
   title: "Comprar identificador QR para mascotas",
   description:
-    "Comprá online el Identificador QR Pasador Aguará para el collar de tu perro o gato. Elegí talle, entrega en Mendoza y pagá con Mercado Pago. Sin cuotas mensuales.",
+    "Comprá online el Identificador QR Pasador Aguará para el collar de tu perro o gato. Elegí talle, entrega en Mendoza y pagá online. Sin cuotas mensuales.",
   path: "/comprar",
   keywords: [
     "comprar identificador QR mascota",

@@ -1602,7 +1602,8 @@ export default function AdminDashboard() {
                     {qrPlantillas.map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.nombre} · {p.estilo.tamano_ancho_cm ?? p.estilo.tamano_cm}×
-                        {p.estilo.tamano_alto_cm ?? p.estilo.tamano_cm} cm · ECC{' '}
+                        {p.estilo.tamano_alto_cm ?? p.estilo.tamano_cm} cm
+                        {p.estilo.logo_vertical ? ' · vertical' : ''} · ECC{' '}
                         {p.estilo.complejidad}
                       </option>
                     ))}

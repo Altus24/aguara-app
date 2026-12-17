@@ -32,7 +32,7 @@ export const FAQ_ITEMS: FaqItem[] = [
   {
     question: "¿Cómo compro el identificador?",
     answer:
-      "Desde la tienda online de Aguará elegís talle, cantidad y entrega (retiro en comercio adherido o envío a domicilio en Gran Mendoza) y pagás con Mercado Pago.",
+      "Desde la tienda online de Aguará elegís talle, cantidad y entrega (retiro en comercio adherido o envío a domicilio en Gran Mendoza) y pagás online.",
   },
   {
     question: "¿Las clínicas veterinarias pueden usar Aguará?",

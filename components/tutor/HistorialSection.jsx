@@ -14,6 +14,7 @@ import {
 } from "@/components/hc/ConsultaHistorialUi";
 import { ConsultaHistorialTable } from "@/components/hc/ConsultaHistorialTable";
 import { usePanelNestedView } from "@/components/shared/PanelNavContext";
+import { PanelPageHeader } from "@/components/panel/ui";
 import {
   cardClass,
   fieldClass,
@@ -341,24 +342,22 @@ export default function HistorialSection({ tutor }) {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="text-lg font-semibold text-aguara-ink">Historial clínico</h2>
-          <p className="text-sm text-stone-500">
-            Consultas, vacunas, desparasitaciones y archivos
-          </p>
-        </div>
-        <button
-          type="button"
-          disabled={loading}
-          onClick={pedirDescargaCompleta}
-          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-stone-200 bg-white text-[#F26419] shadow-sm transition hover:border-[#F26419]/40 hover:bg-[#FFF1E8] disabled:opacity-50"
-          aria-label="Descargar historial completo"
-          title="Descargar historial completo"
-        >
-          <IconDescargar />
-        </button>
-      </div>
+      <PanelPageHeader
+        title="Historial clínico"
+        subtitle="Consultas, vacunas, desparasitaciones y archivos"
+        action={
+          <button
+            type="button"
+            disabled={loading}
+            onClick={pedirDescargaCompleta}
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-stone-200 bg-white text-[#F26419] shadow-sm transition hover:border-[#F26419]/40 hover:bg-[#FFF1E8] disabled:opacity-50"
+            aria-label="Descargar historial completo"
+            title="Descargar historial completo"
+          >
+            <IconDescargar />
+          </button>
+        }
+      />
 
       {error ? (
         <p className="text-sm text-red-700" role="alert">

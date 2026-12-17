@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 import { ClinicaLogoMark } from "@/components/clinica/ui";
+import { PanelPageHeader } from "@/components/panel/ui";
 import PanelVistaPreferida from "@/components/shared/PanelVistaPreferida";
 import ReadField from "@/components/shared/ReadField";
 import {
@@ -260,12 +261,10 @@ export default function PerfilSection({ tutor, onSolicitudesChange, compactHeade
   return (
     <div className="space-y-5">
       {compactHeader ? null : (
-        <div>
-          <h2 className="text-lg font-semibold text-aguara-ink">Perfil / Datos</h2>
-          <p className="text-sm text-stone-500">
-            Datos personales, dirección detallada, notificaciones y recordatorios
-          </p>
-        </div>
+        <PanelPageHeader
+          title="Perfil / Datos"
+          subtitle="Datos personales, dirección detallada, notificaciones y recordatorios"
+        />
       )}
 
       {!tutorTieneDireccion(tutor) ? (

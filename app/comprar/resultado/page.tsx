@@ -6,6 +6,7 @@ import { LandingFooter } from "@/components/landing/footer";
 import { LandingHeader } from "@/components/landing/header";
 import { WhatsAppFloat } from "@/components/landing/whatsapp-float";
 import { primaryButtonClass, secondaryButtonClass } from "@/components/ui/form";
+import { getOrderById } from "@/lib/ecommerce/orders";
 
 export const metadata: Metadata = {
   title: "Resultado de la compra",
@@ -14,28 +15,70 @@ export const metadata: Metadata = {
 
 export const instant = false;
 
-type SearchParams = Promise<{ status?: string; payment_id?: string; collection_status?: string }>;
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+type SearchParams = Promise<{
+  order?: string;
+  status?: string;
+  payment_id?: string;
+  collection_status?: string;
+}>;
+
+function toneFromStatus(status: string): {
+  title: string;
+  body: string;
+  tone: "ok" | "warn" | "bad";
+} {
+  if (status === "paid" || status === "success" || status === "approved") {
+    return {
+      title: "¡Pago aprobado!",
+      body: "Gracias por tu compra. Vamos a preparar tu Identificador QR Pasador. Te contactamos con el seguimiento del envío o el retiro.",
+      tone: "ok",
+    };
+  }
+  if (
+    status === "rejected" ||
+    status === "cancelled" ||
+    status === "failure" ||
+    status === "null"
+  ) {
+    return {
+      title: "El pago no se completó",
+      body: "No se acreditó el pago. Podés intentar de nuevo o elegir otro medio de pago.",
+      tone: "bad",
+    };
+  }
+  return {
+    title: "Pago en proceso",
+    body: "Todavía no confirmamos el pago. Si ya pagaste, podés cerrar esta ventana: te avisamos cuando se acredite.",
+    tone: "warn",
+  };
+}
 
 async function ResultadoContent({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams;
-  const status = String(params.status || params.collection_status || "").toLowerCase();
+  const orderId = String(params.order || "").trim();
+  const queryStatus = String(params.status || params.collection_status || "").toLowerCase();
 
-  let title = "Pago en proceso";
-  let body =
-    "Mercado Pago aún no confirmó el pago. Te avisamos cuando se acredite. Si ya pagaste, podés cerrar esta ventana.";
-  let tone: "ok" | "warn" | "bad" = "warn";
+  let orderStatus = queryStatus;
+  let orderRef: string | null = orderId || null;
+  let paymentRef: string | null = params.payment_id ? String(params.payment_id) : null;
 
-  if (status === "success" || status === "approved") {
-    title = "¡Pago aprobado!";
-    body =
-      "Gracias por tu compra. Vamos a preparar tu Identificador QR Pasador. Te contactamos con el seguimiento del envío o el retiro.";
-    tone = "ok";
-  } else if (status === "failure" || status === "rejected" || status === "null") {
-    title = "El pago no se completó";
-    body =
-      "No se acreditó el pago. Podés intentar de nuevo o elegir otro medio en Mercado Pago.";
-    tone = "bad";
+  if (orderId && UUID_RE.test(orderId)) {
+    try {
+      const order = await getOrderById(orderId);
+      if (order) {
+        orderStatus = String(order.status || "").toLowerCase();
+        orderRef = order.id;
+        if (order.nave_payment_id) paymentRef = order.nave_payment_id;
+      }
+    } catch (err) {
+      console.error("[comprar/resultado] order lookup:", err);
+    }
   }
+
+  const { title, body, tone } = toneFromStatus(orderStatus);
 
   const box =
     tone === "ok"
@@ -49,8 +92,11 @@ async function ResultadoContent({ searchParams }: { searchParams: SearchParams }
       <div className={`rounded-2xl border px-6 py-8 ${box}`}>
         <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
         <p className="mt-3 text-sm leading-7 opacity-90">{body}</p>
-        {params.payment_id ? (
-          <p className="mt-4 text-xs opacity-70">Ref. pago: {params.payment_id}</p>
+        {orderRef ? (
+          <p className="mt-4 text-xs opacity-70">Pedido: {orderRef}</p>
+        ) : null}
+        {paymentRef ? (
+          <p className="mt-1 text-xs opacity-70">Ref. pago: {paymentRef}</p>
         ) : null}
       </div>
       <div className="mt-8 flex flex-col items-center gap-3 sm:flex-row sm:justify-center">

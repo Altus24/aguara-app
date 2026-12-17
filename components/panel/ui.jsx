@@ -116,36 +116,46 @@ export function PanelKpiCard({
       type={clickable ? "button" : undefined}
       onClick={clickable ? onClick : undefined}
       className={merge(
-        "flex items-start gap-4 rounded-xl border p-4 text-left shadow-sm sm:p-5",
+        "flex h-full items-start gap-2.5 rounded-xl border p-3 text-left shadow-sm md:items-center md:gap-4 md:p-5",
         styles.card,
         clickable
           ? "cursor-pointer transition hover:brightness-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f37021]/40"
           : null,
       )}
     >
-      {iconNode ? (
-        <div
-          className={merge(
-            "flex h-11 w-11 shrink-0 items-center justify-center rounded-full",
-            styles.icon,
-          )}
-          aria-hidden={!icon}
-        >
-          {iconNode}
-        </div>
-      ) : (
-        <div
-          className={merge("h-11 w-11 shrink-0 rounded-full", styles.icon)}
-          aria-hidden
-        />
-      )}
-      <div className="min-w-0 flex-1">
-        <p className="text-sm font-medium text-slate-500">{label}</p>
-        <p className="mt-1 text-2xl font-semibold tabular-nums tracking-tight text-slate-900">
+      {/* Mobile: ícono + número apilados. Desktop: solo ícono (número a la derecha). */}
+      <div className="flex w-10 shrink-0 flex-col items-center gap-1 md:w-11">
+        {iconNode ? (
+          <div
+            className={merge(
+              "flex h-10 w-10 items-center justify-center rounded-full md:h-11 md:w-11",
+              styles.icon,
+            )}
+            aria-hidden={!icon}
+          >
+            {iconNode}
+          </div>
+        ) : (
+          <div
+            className={merge("h-10 w-10 rounded-full md:h-11 md:w-11", styles.icon)}
+            aria-hidden
+          />
+        )}
+        <p className="text-xl font-semibold tabular-nums leading-none tracking-tight text-slate-900 md:hidden">
           {value}
         </p>
-        {hint ? <p className="mt-1 text-xs text-slate-500">{hint}</p> : null}
       </div>
+      <div className="min-w-0 flex-1 overflow-hidden pt-0.5 md:pt-0">
+        <p className="text-[13px] font-medium leading-snug break-words text-slate-700 md:text-sm md:text-slate-800">
+          {label}
+        </p>
+        {hint ? (
+          <p className="mt-1 text-xs leading-snug break-words text-slate-500">{hint}</p>
+        ) : null}
+      </div>
+      <p className="hidden shrink-0 self-center text-3xl font-semibold tabular-nums tracking-tight text-slate-900 md:block">
+        {value}
+      </p>
     </Comp>
   );
 }

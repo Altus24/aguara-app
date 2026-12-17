@@ -149,7 +149,7 @@ function PagoIcon({ id }) {
 }
 
 /**
- * Flujo de compra: talle → entrega → pago → Mercado Pago / QR.
+ * Flujo de compra: talle → entrega → pago → checkout Nave / QR.
  */
 export default function ComprarFlow({ compact = false }) {
   const [catalog, setCatalog] = useState(null);
@@ -230,10 +230,10 @@ export default function ComprarFlow({ compact = false }) {
         body: JSON.stringify({ talleId, entregaId, pagoId, cantidad }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.initPoint) {
+      if (!res.ok || !data.checkoutUrl) {
         throw new Error(data.error || "No se pudo iniciar el pago.");
       }
-      window.location.href = data.initPoint;
+      window.location.href = data.checkoutUrl;
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo iniciar el pago.");
       setBusy(false);
@@ -377,7 +377,7 @@ export default function ComprarFlow({ compact = false }) {
         disabled={busy}
         onClick={handleContinuar}
       >
-        <span>{busy ? "Redirigiendo a Mercado Pago…" : "Continuar compra"}</span>
+        <span>{busy ? "Redirigiendo al pago…" : "Continuar compra"}</span>
         {!busy ? (
           <span className="text-xs font-medium normal-case tracking-normal text-white/90">
             Total: {formatArs(totales.total)}

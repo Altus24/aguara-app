@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
 
-import { PanelModal } from "@/components/panel/ui";
+import { PanelModal, PanelPageHeader } from "@/components/panel/ui";
 import MascotaRegistroFields, {
   EMPTY_PET_FORM,
   validateMascotaRegistroForm,
@@ -245,38 +245,36 @@ export default function MascotasSection({
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0">
-          <h2 className="text-lg font-semibold text-aguara-ink">Mis mascotas</h2>
-          <p className="text-sm text-stone-500">
-            Creá el perfil sin identificador y vinculalo después con el código del QR
-          </p>
-        </div>
-        <div className="flex shrink-0 flex-row flex-wrap gap-2">
-          <button
-            type="button"
-            className={primaryBtnClass}
-            onClick={() => {
-              resetForms();
-              setMode("crear");
-            }}
-          >
-            Agregar mascota
-          </button>
-          <button
-            type="button"
-            className={secondaryBtnClass}
-            onClick={() => {
-              resetForms();
-              setMode("vincular");
-              const first = digitales[0]?.chapita_id || "";
-              setMascotaDigitalId(first);
-            }}
-          >
-            Vincular identificador
-          </button>
-        </div>
-      </div>
+      <PanelPageHeader
+        title="Mis mascotas"
+        subtitle="Creá el perfil sin identificador y vinculalo después con el código del QR"
+        action={
+          <div className="flex shrink-0 flex-row flex-wrap gap-2">
+            <button
+              type="button"
+              className={primaryBtnClass}
+              onClick={() => {
+                resetForms();
+                setMode("crear");
+              }}
+            >
+              Agregar mascota
+            </button>
+            <button
+              type="button"
+              className={secondaryBtnClass}
+              onClick={() => {
+                resetForms();
+                setMode("vincular");
+                const first = digitales[0]?.chapita_id || "";
+                setMascotaDigitalId(first);
+              }}
+            >
+              Vincular identificador
+            </button>
+          </div>
+        }
+      />
 
       {error && mode !== "crear" && mode !== "vincular" ? (
         <p className="text-sm text-red-700" role="alert">
