@@ -49,6 +49,7 @@ Solo re-ejecutá algo si falta una migración puntual. Orden original:
 83. `83_admin_qr_config.sql` ← estilo QR, plantillas y config de tiradas del superadmin compartidos en Supabase (deja de depender de localStorage por PC)
 84. `84_clinica_esquema_vacunacion.sql` ← esquemas vacunatorios editables por clínica (cachorro/adulto × perro/gato); sin fila → default Aguará en código
 85. `85_clinica_clientes_activo.sql` ← `activo` en `clinica_clientes` para soft-delete de tutores en la clínica (no borra HC)
+86. `86_mascotas_insert_politica_tn.sql` ← RLS de activación para T2+/T3+ (si el formulario dice “no se pudo activar” con IDs tipo T2-012)
 
 No corras `01` a ciegas si las tablas `mascotas` / `chapitas` / `admin_users` ya existen.
 En proyectos ya en uso, ejecutá al menos el `07`, el `09`, el `10`–`39` para el formulario

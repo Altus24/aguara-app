@@ -393,14 +393,32 @@ function ActivarChapitaForm({ chapitaId, onActivated }) {
       }
 
       if (insertError) {
+        const msg = insertError.message || '';
         if (insertError.code === '23505') {
           setError('Este identificador ya fue activado.');
-        } else if (/column|tutor_id|schema cache|does not exist/i.test(insertError.message || '')) {
+        } else if (
+          insertError.code === '42501' ||
+          /row-level security|violates row-level security/i.test(msg)
+        ) {
+          setError(
+            'Este identificador no se puede activar todavía (política de tiradas T2+). Ejecutá supabase/chapitas/86_mascotas_insert_politica_tn.sql en Supabase y reintentá.',
+          );
+        } else if (/nro_sistema|mascota_nro_sistema/i.test(msg)) {
+          setError(
+            'Falta el número de sistema. Ejecutá supabase/chapitas/66_mascota_nro_sistema.sql en Supabase.',
+          );
+        } else if (/mascotas_especie|especie_perro_gato/i.test(msg)) {
+          setError(
+            'Falta actualizar el catálogo de especies. Ejecutá supabase/chapitas/74_mascotas_especie_catalogo.sql en Supabase.',
+          );
+        } else if (/temperamento/i.test(msg)) {
+          setError('Elegí un temperamento válido (Agresivo, Tranquilo, Amigable, etc.).');
+        } else if (/column|tutor_id|schema cache|does not exist/i.test(msg)) {
           setError(
             'Faltan columnas de tutores. Ejecutá supabase/chapitas/09_tutores.sql en Supabase.',
           );
         } else {
-          setError('No se pudo activar el identificador. Intentá nuevamente.');
+          setError(msg || 'No se pudo activar el identificador. Intentá nuevamente.');
         }
         setSubmitting(false);
         return;
