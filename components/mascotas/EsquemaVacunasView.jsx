@@ -291,6 +291,7 @@ export default function EsquemaVacunasView({
         : [];
 
     // Puente a adultos solo al registrar/editar la última dosis de la serie.
+    // Solo esenciales: opcionales (p. ej. Bordetella) no se marcan al día solas.
     const cierraSerie =
       item.grupo === "serie" &&
       serieIndex >= 0 &&
@@ -298,7 +299,7 @@ export default function EsquemaVacunasView({
     const adultosPendientes = cierraSerie
       ? (esquemaAdulto?.items || []).filter(
           (it) =>
-            (it.grupo === "esencial" || it.grupo === "opcional") &&
+            it.grupo === "esencial" &&
             it.activo !== false &&
             !it.colocada,
         )

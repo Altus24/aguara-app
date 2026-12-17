@@ -51,11 +51,12 @@ import MascotaRegistroFields, {
   ESPECIE_AVE,
   ESPECIES_MASCOTA,
   SEXOS_MASCOTA,
-  TEMPERAMENTOS_MASCOTA,
+  TemperamentoCheckboxes,
   composeEspecie,
   emptyPetFormConCabecera,
   esEspecieAve,
   especieSelectValue,
+  serializeTemperamentos,
   validateMascotaRegistroForm,
 } from "@/components/mascotas/MascotaRegistroFields";
 import { especieDetalleFromValue } from "@/lib/chapitas/especiesMascota";
@@ -71,6 +72,11 @@ import DesparasitacionesCatalogoList from "@/components/mascotas/Desparasitacion
 import EsquemaVacunasView from "@/components/mascotas/EsquemaVacunasView";
 import { esVacunaAntirrabica } from "@/lib/chapitas/vacunas";
 import { DESPARASITACION_VIGENCIA_DIAS } from "@/lib/chapitas/desparasitaciones";
+import { sincronizarRecordatorioDesparasitacion } from "@/lib/chapitas/desparasitacionRecordatorio";
+import {
+  guardarVigenciaDesparasitacion,
+  leerVigenciaDesparasitacion,
+} from "@/lib/chapitas/desparasitacionVigencia";
 import { IconArrowLeft } from "@/components/shared/BackButton";
 import ReadField from "@/components/shared/ReadField";
 import {
@@ -1114,6 +1120,9 @@ export function FichaPaciente({
   const [selectedConsultaId, setSelectedConsultaId] = useState(null);
   const [autoOpenDoc, setAutoOpenDoc] = useState(null);
   const [fichaTab, setFichaTab] = useState("vacunas");
+  const [vigenciaDesparasDias, setVigenciaDesparasDias] = useState(
+    DESPARASITACION_VIGENCIA_DIAS,
+  );
   const FICHA_TABS = [
     { id: "vacunas", label: "Vacunas" },
     { id: "consultas", label: "Consultas" },
@@ -1245,6 +1254,12 @@ export function FichaPaciente({
         setPaciente(p);
         setEditForm(formFromPaciente(p));
         setNotasInternas(p?.notas_internas || "");
+        void leerVigenciaDesparasitacion({
+          pacienteId: p?.id || pacienteId,
+          mascotaId: p?.mascota_chapita_id || null,
+        })
+          .then((dias) => setVigenciaDesparasDias(dias))
+          .catch(() => setVigenciaDesparasDias(DESPARASITACION_VIGENCIA_DIAS));
       }
     }
     if (!p && needsScope) {
@@ -1302,7 +1317,6 @@ export function FichaPaciente({
       tasks.push(
         listarDesparasitacionesPacienteCompletas(p, { clinicaId, scopeIds }).then((d) => {
           setDesparas(d);
-          syncSeleccion(d || [], setDespSel);
         }),
       );
     }
@@ -1373,7 +1387,7 @@ export function FichaPaciente({
         raza: editForm.raza,
         sexo: editForm.sexo,
         castrado: editForm.castrado,
-        temperamento: editForm.temperamento,
+        temperamento: serializeTemperamentos(editForm.temperamento) || null,
         fecha_nacimiento: editForm.fecha_nacimiento,
         peso: editForm.peso,
         color: editForm.color,
@@ -1721,21 +1735,12 @@ export function FichaPaciente({
                   <option value="ns">No sé</option>
                 </select>
               </Field>
-              <Field label="Temperamento" id="edit-pac-temp">
-                <select
-                  id="edit-pac-temp"
-                  className={fieldClass}
-                  value={editForm.temperamento}
-                  onChange={(e) => setEditForm((f) => ({ ...f, temperamento: e.target.value }))}
-                >
-                  <option value="">Sin especificar</option>
-                  {TEMPERAMENTOS_MASCOTA.map((t) => (
-                    <option key={t} value={t}>
-                      {t}
-                    </option>
-                  ))}
-                </select>
-              </Field>
+              <TemperamentoCheckboxes
+                idPrefix="edit-pac-temp"
+                value={editForm.temperamento}
+                onChange={(next) => setEditForm((f) => ({ ...f, temperamento: next }))}
+                labelClassName="flex items-center gap-2 text-sm text-stone-700"
+              />
               <Field label="Fecha de nacimiento" id="edit-pac-nac">
                 <input
                   id="edit-pac-nac"
@@ -2561,15 +2566,9 @@ export function FichaPaciente({
               </div>
 
               <div className="space-y-3 border-t border-stone-300 pt-5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-base font-semibold text-aguara-ink">
-                    Desparasitaciones
-                  </h3>
-                  <span className="rounded-full bg-stone-100 px-2 py-0.5 text-[11px] font-medium text-stone-600">
-                    Interna / externa · vencimiento a {DESPARASITACION_VIGENCIA_DIAS}{" "}
-                    días
-                  </span>
-                </div>
+                <h3 className="text-base font-semibold text-aguara-ink">
+                  Desparasitaciones
+                </h3>
                 <DesparasitacionesCatalogoList
                   desparasitaciones={desparas}
                   formatDate={formatDate}
@@ -2577,21 +2576,43 @@ export function FichaPaciente({
                   primaryBtnClass={primaryBtnClass}
                   secondaryBtnClass={secondaryBtnClass}
                   busy={busyFicha}
+                  vigenciaDias={vigenciaDesparasDias}
                   canUpdateDesparasitacion={() => true}
+                  onGuardarVigencia={async (dias) => {
+                    const saved = await guardarVigenciaDesparasitacion({
+                      pacienteId: paciente.id,
+                      mascotaId: paciente.mascota_chapita_id || null,
+                      dias,
+                    });
+                    setVigenciaDesparasDias(saved);
+                    setFichaMsg("Vigencia de desparasitación guardada.");
+                  }}
                   onRegistrar={async ({ producto, tipo, fecha, proxima_fecha }) => {
                     setBusyFicha(true);
                     setFichaMsg("");
                     setFichaErr("");
                     try {
-                      await crearDesparasitacion(clinicaId, {
+                      const row = await crearDesparasitacion(clinicaId, {
                         paciente_id: paciente.id,
                         producto,
                         tipo: tipo || null,
                         fecha,
                         proxima_fecha,
                       });
-                      setFichaMsg("Desparasitación actualizada.");
-                      await reloadFicha({ parts: ["desparas"], waitSecondary: false });
+                      await sincronizarRecordatorioDesparasitacion({
+                        origen: "clinica",
+                        clinicaId,
+                        pacienteId: paciente.id,
+                        clienteId:
+                          paciente.cliente_id || paciente.clinica_clientes?.id || null,
+                        desparasitacion: row || { producto, tipo },
+                        proximaFecha: proxima_fecha,
+                      });
+                      setFichaMsg("Desparasitación y recordatorio actualizados.");
+                      await reloadFicha({
+                        parts: ["desparas", "recordatorios"],
+                        waitSecondary: false,
+                      });
                     } catch (err) {
                       setFichaErr(
                         err instanceof Error
@@ -2608,14 +2629,26 @@ export function FichaPaciente({
                     setFichaMsg("");
                     setFichaErr("");
                     try {
-                      await actualizarDesparasitacion(row.id, {
+                      const updated = await actualizarDesparasitacion(row.id, {
                         producto: row.producto,
                         tipo: row.tipo || null,
                         fecha,
                         proxima_fecha,
                       });
-                      setFichaMsg("Desparasitación actualizada.");
-                      await reloadFicha({ parts: ["desparas"], waitSecondary: false });
+                      await sincronizarRecordatorioDesparasitacion({
+                        origen: "clinica",
+                        clinicaId,
+                        pacienteId: paciente.id,
+                        clienteId:
+                          paciente.cliente_id || paciente.clinica_clientes?.id || null,
+                        desparasitacion: updated || row,
+                        proximaFecha: proxima_fecha,
+                      });
+                      setFichaMsg("Desparasitación y recordatorio actualizados.");
+                      await reloadFicha({
+                        parts: ["desparas", "recordatorios"],
+                        waitSecondary: false,
+                      });
                     } catch (err) {
                       setFichaErr(
                         err instanceof Error

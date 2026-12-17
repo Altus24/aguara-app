@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 
 import {
   IncompleteDot,
+  incompleteGroupBoxClass,
   isBlankValue,
   withIncompleteFieldClass,
 } from "@/components/clinica/ui";
@@ -29,6 +30,83 @@ export const TEMPERAMENTOS_MASCOTA = [
   "Tranquilo",
   "Amigable",
 ];
+
+/** Lista ordenada del catálogo a partir de string (coma) o array. */
+export function parseTemperamentos(value) {
+  if (value == null || value === "") return [];
+  const raw = Array.isArray(value)
+    ? value
+    : String(value)
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+  const set = new Set(raw);
+  return TEMPERAMENTOS_MASCOTA.filter((t) => set.has(t));
+}
+
+/** Persistir / mostrar: "Tranquilo, Amigable" o "". */
+export function serializeTemperamentos(listOrValue) {
+  const ordered = parseTemperamentos(listOrValue);
+  return ordered.length ? ordered.join(", ") : "";
+}
+
+export function toggleTemperamentoValue(current, option) {
+  if (!TEMPERAMENTOS_MASCOTA.includes(option)) {
+    return serializeTemperamentos(current);
+  }
+  const set = new Set(parseTemperamentos(current));
+  if (set.has(option)) set.delete(option);
+  else set.add(option);
+  return serializeTemperamentos([...set]);
+}
+
+/** Checkboxes de temperamento (multi-selección). */
+export function TemperamentoCheckboxes({
+  idPrefix = "temperamento",
+  value,
+  onChange,
+  required = false,
+  className = "",
+  labelClassName = "flex items-center gap-2 text-sm text-stone-700",
+  showIncomplete = false,
+  label = "Temperamento",
+}) {
+  const selected = parseTemperamentos(value);
+  const blank = selected.length === 0;
+
+  return (
+    <fieldset className={className}>
+      <legend className="mb-1.5 flex items-center gap-1.5 text-sm font-medium text-gray-700">
+        {showIncomplete ? <IncompleteDot show={blank} /> : null}
+        {label}
+        {required ? " *" : ""}
+      </legend>
+      <div
+        className={
+          showIncomplete && blank
+            ? `${incompleteGroupBoxClass} flex flex-wrap gap-x-4 gap-y-2 p-3`
+            : "flex flex-wrap gap-x-4 gap-y-2"
+        }
+      >
+        {TEMPERAMENTOS_MASCOTA.map((t) => {
+          const inputId = `${idPrefix}-${t.toLowerCase()}`;
+          return (
+            <label key={t} htmlFor={inputId} className={labelClassName}>
+              <input
+                id={inputId}
+                type="checkbox"
+                checked={selected.includes(t)}
+                onChange={() => onChange(toggleTemperamentoValue(value, t))}
+                className="accent-[#f37021]"
+              />
+              {t}
+            </label>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
+}
 
 export const EMPTY_PET_FORM = {
   nombre_mascota: "",
@@ -355,29 +433,13 @@ export default function MascotaRegistroFields({
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <div>
-          <label
-            htmlFor={`${fotoInputId}-temperamento`}
-            className="mb-1 flex items-center gap-1.5 text-sm font-medium text-gray-700"
-          >
-            <IncompleteDot show={isBlankValue(form.temperamento)} />
-            Temperamento *
-          </label>
-          <select
-            id={`${fotoInputId}-temperamento`}
-            value={form.temperamento || ""}
-            onChange={(e) => set("temperamento", e.target.value)}
-            required
-            className={withIncompleteFieldClass(fieldClass, isBlankValue(form.temperamento))}
-          >
-            <option value="">Elegí una opción</option>
-            {TEMPERAMENTOS_MASCOTA.map((t) => (
-              <option key={t} value={t}>
-                {t}
-              </option>
-            ))}
-          </select>
-        </div>
+        <TemperamentoCheckboxes
+          idPrefix={`${fotoInputId}-temperamento`}
+          value={form.temperamento}
+          onChange={(next) => set("temperamento", next)}
+          required
+          showIncomplete
+        />
         <div>
           <label htmlFor={`${fotoInputId}-color`} className="mb-1 block text-sm font-medium text-gray-700">
             Color
@@ -660,7 +722,12 @@ export default function MascotaRegistroFields({
 
 export function validateMascotaRegistroForm(form, { nombreKey = "nombre_mascota" } = {}) {
   const nombre = String(form[nombreKey] ?? form.nombre_mascota ?? "").trim();
-  if (!nombre || !form.sexo || form.castrado === "" || !form.temperamento) {
+  if (
+    !nombre ||
+    !form.sexo ||
+    form.castrado === "" ||
+    !parseTemperamentos(form.temperamento).length
+  ) {
     return "Completá los campos obligatorios de la mascota.";
   }
   if (esEspecieAve(form.especie)) {

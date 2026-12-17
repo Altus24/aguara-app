@@ -420,7 +420,7 @@ function ActivarChapitaForm({ chapitaId, onActivated }) {
             'Falta actualizar el catálogo de especies. Ejecutá supabase/chapitas/74_mascotas_especie_catalogo.sql en Supabase.',
           );
         } else if (/temperamento/i.test(msg)) {
-          setError('Elegí un temperamento válido (Agresivo, Tranquilo, Amigable, etc.).');
+          setError('Elegí al menos un temperamento válido (Agresivo, Tranquilo, Amigable, etc.).');
         } else if (/column|tutor_id|schema cache|does not exist/i.test(msg)) {
           setError(
             'Faltan columnas de tutores. Ejecutá supabase/chapitas/09_tutores.sql en Supabase.',

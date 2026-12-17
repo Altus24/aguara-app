@@ -5,17 +5,19 @@ import { confirmGuardar } from '@/lib/confirmAction';
 import {
   ESPECIE_AVE,
   ESPECIES_MASCOTA,
+  TemperamentoCheckboxes,
   composeEspecie,
   esEspecieAve,
-  especieDetalleFromValue,
   especieSelectValue,
-} from '@/lib/chapitas/especiesMascota';
+  parseTemperamentos,
+  serializeTemperamentos,
+} from '@/components/mascotas/MascotaRegistroFields';
+import { especieDetalleFromValue } from '@/lib/chapitas/especiesMascota';
 import RazaCombobox from '@/components/mascotas/RazaCombobox';
 import { razasParaEspecie } from '@/lib/chapitas/razas';
 import { supabase } from '@/lib/chapitas/supabaseClient';
 
 const SEXOS = ['Macho', 'Hembra'];
-const TEMPERAMENTOS = ['Agresivo', 'Asustadizo', 'Nervioso', 'Tranquilo', 'Amigable'];
 
 const fieldClass =
   'w-full rounded-md border border-gray-300 px-3 py-2 focus:border-orange-500 focus:outline-none focus:ring-1 focus:ring-orange-500';
@@ -101,7 +103,8 @@ function AdminEditMascotaModal({ mascota, onClose, onSaved }) {
       !form.nombre_mascota.trim() ||
       !form.nombre_dueno.trim() ||
       !form.email_tutor.trim() ||
-      !form.telefono_contacto.trim()
+      !form.telefono_contacto.trim() ||
+      !parseTemperamentos(form.temperamento).length
     ) {
       setError('Completá los campos obligatorios.');
       return;
@@ -132,7 +135,7 @@ function AdminEditMascotaModal({ mascota, onClose, onSaved }) {
         sexo: form.sexo,
         castrado:
           form.castrado === 'si' ? true : form.castrado === 'no' ? false : null,
-        temperamento: form.temperamento || null,
+        temperamento: serializeTemperamentos(form.temperamento) || null,
         nro_chip: form.nro_chip.trim() || null,
         enfermedad: form.enfermedad.trim() || null,
         medicacion: form.medicacion.trim() || null,
@@ -356,26 +359,12 @@ function AdminEditMascotaModal({ mascota, onClose, onSaved }) {
                 </select>
               </div>
             </div>
-            <div>
-              <label htmlFor="edit_temperamento" className="block text-sm font-medium text-gray-700 mb-1">
-                Temperamento *
-              </label>
-              <select
-                id="edit_temperamento"
-                name="temperamento"
-                required
-                value={form.temperamento}
-                onChange={handleChange}
-                className={fieldClass}
-              >
-                <option value="">Elegí una opción</option>
-                {TEMPERAMENTOS.map((t) => (
-                  <option key={t} value={t}>
-                    {t}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <TemperamentoCheckboxes
+              idPrefix="edit_temperamento"
+              value={form.temperamento}
+              onChange={(next) => setForm((prev) => ({ ...prev, temperamento: next }))}
+              required
+            />
             <div>
               <label htmlFor="edit_nro_chip" className="block text-sm font-medium text-gray-700 mb-1">
                 N° de chip

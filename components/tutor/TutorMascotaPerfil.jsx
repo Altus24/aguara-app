@@ -45,10 +45,12 @@ import {
   ESPECIE_AVE,
   ESPECIES_MASCOTA,
   SEXOS_MASCOTA,
-  TEMPERAMENTOS_MASCOTA,
+  TemperamentoCheckboxes,
   composeEspecie,
   esEspecieAve,
   especieSelectValue,
+  parseTemperamentos,
+  serializeTemperamentos,
 } from "@/components/mascotas/MascotaRegistroFields";
 import { especieDetalleFromValue } from "@/lib/chapitas/especiesMascota";
 import MedicacionExtrasFields, {
@@ -62,6 +64,12 @@ import CarnetVacunacionSection, {
 import DesparasitacionesCatalogoList from "@/components/mascotas/DesparasitacionesCatalogoList";
 import EsquemaVacunasView from "@/components/mascotas/EsquemaVacunasView";
 import { esVacunaAntirrabica } from "@/lib/chapitas/vacunas";
+import { DESPARASITACION_VIGENCIA_DIAS } from "@/lib/chapitas/desparasitaciones";
+import { sincronizarRecordatorioDesparasitacion } from "@/lib/chapitas/desparasitacionRecordatorio";
+import {
+  guardarVigenciaDesparasitacion,
+  leerVigenciaDesparasitacion,
+} from "@/lib/chapitas/desparasitacionVigencia";
 import {
   actualizarVacuna,
   crearArchivosDesdeFiles,
@@ -320,6 +328,10 @@ export default function TutorMascotaPerfil({
 
   async function handleSaveBasics(event) {
     event.preventDefault();
+    if (!parseTemperamentos(temperamento).length) {
+      setError("Indicá al menos un temperamento.");
+      return;
+    }
     if (!(await confirmGuardar("los datos de la mascota"))) return;
     setSaving(true);
     setError("");
@@ -335,7 +347,7 @@ export default function TutorMascotaPerfil({
         fecha_nacimiento: fechaNacimiento,
         peso,
         castrado,
-        temperamento,
+        temperamento: serializeTemperamentos(temperamento) || null,
         enfermedad,
         alergias,
         medicacion,
@@ -920,22 +932,13 @@ export default function TutorMascotaPerfil({
                     <option value="ns">No lo sé</option>
                   </select>
                 </label>
-                <label className="block text-sm">
-                  <span className="mb-1 block font-medium text-stone-700">Temperamento</span>
-                  <select
-                    required
-                    value={temperamento}
-                    onChange={(e) => setTemperamento(e.target.value)}
-                    className={fieldClass}
-                  >
-                    <option value="">Elegí una opción</option>
-                    {TEMPERAMENTOS_MASCOTA.map((t) => (
-                      <option key={t} value={t}>
-                        {t}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <TemperamentoCheckboxes
+                  idPrefix="tutor-edit-temperamento"
+                  value={temperamento}
+                  onChange={setTemperamento}
+                  required
+                  labelClassName="flex items-center gap-2 text-sm text-stone-700"
+                />
                 <label className="block text-sm sm:col-span-2">
                   <span className="mb-1 block font-medium text-stone-700">
                     ¿Posee alguna enfermedad? ¿Cuál?
@@ -1905,19 +1908,33 @@ function DesparasitacionesPerfilSection({
   embedded = false,
 }) {
   const [busy, setBusy] = useState(false);
+  const [vigenciaDias, setVigenciaDias] = useState(DESPARASITACION_VIGENCIA_DIAS);
+  const pacienteId = perfil.pacienteIds?.[0] || null;
+
+  useEffect(() => {
+    let cancelled = false;
+    void leerVigenciaDesparasitacion({
+      mascotaId: chapitaId,
+      pacienteId,
+    })
+      .then((dias) => {
+        if (!cancelled) setVigenciaDias(dias);
+      })
+      .catch(() => {
+        if (!cancelled) setVigenciaDias(DESPARASITACION_VIGENCIA_DIAS);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [chapitaId, pacienteId]);
 
   return (
     <section className={embedded ? "space-y-3" : `${cardClass} space-y-3`}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        {embedded ? (
-          <h3 className="text-base font-semibold text-aguara-ink">Desparasitaciones</h3>
-        ) : (
-          <h2 className="text-lg font-semibold text-aguara-ink">Desparasitaciones</h2>
-        )}
-        <span className="rounded-full bg-stone-100 px-2 py-0.5 text-[11px] font-medium text-stone-600">
-          Interna / externa · vencimiento a 90 días
-        </span>
-      </div>
+      {embedded ? (
+        <h3 className="text-base font-semibold text-aguara-ink">Desparasitaciones</h3>
+      ) : (
+        <h2 className="text-lg font-semibold text-aguara-ink">Desparasitaciones</h2>
+      )}
       <DesparasitacionesCatalogoList
         desparasitaciones={perfil.desparasitaciones || []}
         formatDate={formatDate}
@@ -1925,18 +1942,35 @@ function DesparasitacionesPerfilSection({
         primaryBtnClass={primaryBtnClass}
         secondaryBtnClass={secondaryBtnClass}
         busy={busy}
+        vigenciaDias={vigenciaDias}
         canUpdateDesparasitacion={(d) => d.origen === "tutor" && Boolean(tutor?.id)}
+        onGuardarVigencia={async (dias) => {
+          const saved = await guardarVigenciaDesparasitacion({
+            mascotaId: chapitaId,
+            pacienteId,
+            dias,
+          });
+          setVigenciaDias(saved);
+        }}
         onRegistrar={async ({ producto, tipo, fecha, proxima_fecha }) => {
           if (!tutor?.id) throw new Error("Sesión de tutor no disponible.");
           setBusy(true);
           try {
-            await crearDesparasitacionTutor(tutor.id, {
+            const row = await crearDesparasitacionTutor(tutor.id, {
               mascota_id: chapitaId,
-              paciente_id: perfil.pacienteIds?.[0] || null,
+              paciente_id: pacienteId,
               producto,
               tipo: tipo || null,
               fecha,
               proxima_fecha,
+            });
+            await sincronizarRecordatorioDesparasitacion({
+              origen: "tutor",
+              tutorId: tutor.id,
+              mascotaId: chapitaId,
+              pacienteId,
+              desparasitacion: row || { producto, tipo },
+              proximaFecha: proxima_fecha,
             });
             await onChanged();
           } finally {
@@ -1952,11 +1986,19 @@ function DesparasitacionesPerfilSection({
           }
           setBusy(true);
           try {
-            await actualizarDesparasitacionTutor(tutor.id, row.id, {
+            const updated = await actualizarDesparasitacionTutor(tutor.id, row.id, {
               producto: row.producto,
               tipo: row.tipo || null,
               fecha,
               proxima_fecha,
+            });
+            await sincronizarRecordatorioDesparasitacion({
+              origen: "tutor",
+              tutorId: tutor.id,
+              mascotaId: chapitaId,
+              pacienteId,
+              desparasitacion: updated || row,
+              proximaFecha: proxima_fecha,
             });
             await onChanged();
           } finally {
