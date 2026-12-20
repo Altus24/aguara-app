@@ -43,7 +43,7 @@ Solo re-ejecutá algo si falta una migración puntual. Orden original:
 37. `37_paciente_enfermedad.sql` ← enfermedad separada de alergias en pacientes de clínica
 38. `38_mascota_clinica_referencia.sql` ← clínica de cabecera libre (nombre, dirección, teléfono) aunque no esté en Aguará
 39. `39_tirada_formato_tn.sql` ← tiradas siempre como T1-001 / T3-005 (compat. con IDs numéricos viejos)
-80. `80_clinica_producto_categorias_codigo_sistema.sql` ← `codigo_sistema` en categorías de inventario (evita duplicados al renombrar las de sistema; requiere `57`)
+80. `80_clinica_producto_categorias_codigo_sistema.sql` ← `codigo_sistema` en categorías de inventario (evita duplicados al renombrar las de sistema; limpia duplicados previos del bug; requiere `57`)
 81. `81_oferta_clinica_desde_especialidades.sql` ← backfill: activa `clinica_servicios` desde `clinicas.especialidades` (oferta unificada; la columna queda legacy)
 82. `82_clinica_especies_catalogo_mascota.sql` ← comentario: `especies_aceptadas` usa el mismo catálogo que mascotas (requiere `61`)
 83. `83_admin_qr_config.sql` ← estilo QR, plantillas y config de tiradas del superadmin compartidos en Supabase (deja de depender de localStorage por PC)
@@ -56,6 +56,11 @@ Solo re-ejecutá algo si falta una migración puntual. Orden original:
 89. `89_desparasitacion_vigencia_dias.sql` ← `desparasitacion_vigencia_dias` en `mascotas` y `clinica_pacientes` (default app 90; editable por mascota)
 90. `90_temperamento_multiple.sql` ← temperamento admite varias opciones (texto separado por coma) en `mascotas` y `clinica_pacientes`
 91. `91_ecommerce_orders.sql` ← pedidos online `/comprar` (Nave): `ecommerce_orders` + RLS sin acceso público (service role)
+92. `92_auth_tutor_clinica.sql` ← `auth_user_id` en tutores/clínicas + RPC para vincular Auth (Google, contraseña, reset, 2FA)
+93. `93_tutor_eliminar_mascota.sql` ← el tutor puede eliminar sus mascotas (también con identificador físico)
+94. `94_revocar_permiso_conserva_hc.sql` ← al quitar permiso de HC, reactiva la ficha en la clínica (conserva HC locales; el tutor conserva las suyas)
+
+Configuración de Google, redirects y plantillas: `AUTH_SETUP.md`.
 
 No corras `01` a ciegas si las tablas `mascotas` / `chapitas` / `admin_users` ya existen.
 En proyectos ya en uso, ejecutá al menos el `07`, el `09`, el `10`–`39` para el formulario

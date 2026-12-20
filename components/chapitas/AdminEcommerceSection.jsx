@@ -8,14 +8,14 @@ import {
   saveEcommerceConfig,
   uploadPagoQr,
 } from "@/lib/ecommerce/config";
-import { formatArs } from "@/lib/ecommerce/catalog";
+import { formatArs, stockDisponibleTalle } from "@/lib/ecommerce/catalog";
 import { confirmEliminar, confirmGuardar } from "@/lib/confirmAction";
 
 const fieldClass =
   "w-full rounded-md border border-blue-200 px-3 py-2 text-sm text-gray-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-200";
 
 function emptyTalle() {
-  return { id: "", label: "", descripcion: "", activo: true };
+  return { id: "", label: "", descripcion: "", activo: true, stock: "" };
 }
 
 function emptyPago() {
@@ -124,7 +124,8 @@ export default function AdminEcommerceSection() {
       <div>
         <h2 className="text-xl font-semibold text-blue-700">Compra online</h2>
         <p className="mt-1 text-sm text-gray-600">
-          Valores, talles, envío, métodos de pago y QR para cobrar online. Se usan en{" "}
+          Valores, stock de identificadores, talles, envío, métodos de pago y QR para
+          cobrar online. Se usan en{" "}
           <code className="rounded bg-blue-50 px-1">/comprar</code>.
         </p>
       </div>
@@ -191,7 +192,9 @@ export default function AdminEcommerceSection() {
 
       <section className="space-y-4 rounded-2xl border border-blue-100 bg-white p-5 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-base font-semibold text-blue-800">Talles</h3>
+          <h3 className="text-base font-semibold text-blue-800">
+            Identificadores y talles
+          </h3>
           <button
             type="button"
             className="rounded-lg bg-blue-50 px-3 py-1.5 text-sm font-medium text-blue-800 hover:bg-blue-100"
@@ -201,6 +204,36 @@ export default function AdminEcommerceSection() {
           >
             + Agregar talle
           </button>
+        </div>
+        <p className="text-sm text-gray-600">
+          El stock disponible de cada identificador se muestra en la compra online. Vacío
+          = sin límite. Al confirmarse un pago, se descuenta automáticamente.
+        </p>
+        <div className="grid gap-3 sm:grid-cols-3">
+          {config.talles
+            .filter((t) => t.activo !== false)
+            .map((t, index) => {
+              const stock = stockDisponibleTalle(t);
+              const sinLimite = stock == null;
+              return (
+                <div
+                  key={`stock-resumen-${t.id || index}`}
+                  className={`rounded-xl p-4 ${
+                    !sinLimite && stock <= 0 ? "bg-red-50" : "bg-blue-50"
+                  }`}
+                >
+                  <p className="text-xs text-gray-600">{t.label || t.id || "Talle"}</p>
+                  <p
+                    className={`text-2xl font-bold ${
+                      !sinLimite && stock <= 0 ? "text-red-800" : "text-blue-800"
+                    }`}
+                  >
+                    {sinLimite ? "Sin límite" : stock}
+                  </p>
+                  <p className="mt-1 text-xs text-gray-500">Stock disponible</p>
+                </div>
+              );
+            })}
         </div>
         <div className="space-y-3">
           {config.talles.map((t, index) => (
@@ -226,7 +259,20 @@ export default function AdminEcommerceSection() {
                   placeholder="Talle S"
                 />
               </label>
-              <label className="text-xs text-gray-600 sm:col-span-2">
+              <label className="text-xs text-gray-600">
+                Stock disponible
+                <input
+                  type="number"
+                  min={0}
+                  className={`${fieldClass} mt-1`}
+                  value={t.stock == null ? "" : t.stock}
+                  onChange={(e) =>
+                    updateTalle(index, "stock", e.target.value === "" ? "" : e.target.value)
+                  }
+                  placeholder="Sin límite"
+                />
+              </label>
+              <label className="text-xs text-gray-600">
                 Descripción
                 <input
                   className={`${fieldClass} mt-1`}

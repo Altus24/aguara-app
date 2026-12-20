@@ -22,6 +22,7 @@ import {
 } from "@/components/shared/PanelNavContext";
 import NotifBellDropdown from "@/components/shared/NotifBellDropdown";
 import EscaneoMapa from "@/components/tutor/EscaneoMapa";
+import AuthUpgradeBanner from "@/components/auth/AuthUpgradeBanner";
 import DashboardSection from "@/components/tutor/DashboardSection";
 import { useBindPanelView, usePanelView } from "@/context/PanelViewContext";
 import { useTutorAuth } from "@/context/TutorAuthContext";
@@ -115,7 +116,16 @@ function readStoredTab() {
 }
 
 export default function TutorPanel() {
-  const { tutor, isAuthenticated, authLoading, signOut, refreshTutor } = useTutorAuth();
+  const {
+    tutor,
+    isAuthenticated,
+    authLoading,
+    signOut,
+    refreshTutor,
+    needsAuthUpgrade,
+    upgradePassword,
+    signInWithGoogle,
+  } = useTutorAuth();
   const { vista } = usePanelView();
   useBindPanelView("tutor", tutor?.id);
   const { useMobileShell, useDesktopShell } = usePanelShellMode(vista);
@@ -515,8 +525,7 @@ export default function TutorPanel() {
             <div className="min-w-0 flex-1">
               <p className="text-sm font-semibold text-orange-950">Completá tu dirección</p>
               <p className="mt-1 text-sm text-orange-900/80">
-                En el alta no se pide calle, barrio ni Maps. Completalos en Perfil: sirven para
-                turnos a domicilio y para ubicar a tu mascota si se pierde.
+              Completá tu dirección para poder agendar turnos en clinicas.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -639,6 +648,14 @@ export default function TutorPanel() {
   const panelContent = (
     <div className="space-y-5">
       {!useMobileShell ? <PanelBackBar /> : null}
+      {needsAuthUpgrade ? (
+        <AuthUpgradeBanner
+          email={tutor.email}
+          rol="tutor"
+          onUpgradePassword={upgradePassword}
+          onGoogle={() => signInWithGoogle("/tutor")}
+        />
+      ) : null}
       {alertsBanner}
 
       {mountedTabs.has("dashboard") ? (

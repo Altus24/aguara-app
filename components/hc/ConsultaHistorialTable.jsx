@@ -2,7 +2,7 @@
 
 import { formatDate, formatTime } from "@/components/clinica/ui";
 import { PanelAvatar, PanelBadge } from "@/components/panel/ui";
-import { IconDownload, IconEye } from "@/components/panel/icons";
+import { IconDownload, IconEye, IconTrash } from "@/components/panel/icons";
 import ArchivoConsultaDownloadButton from "@/components/hc/ArchivoConsultaDownloadButton";
 import { archivosConsultaPorTipo } from "@/components/hc/ConsultaHistorialUi";
 import { estadoConsultaUi } from "@/lib/chapitas/clinicaOps";
@@ -67,7 +67,8 @@ function CampoClinico({ label, value }) {
 const accionIconClass =
   "grid size-8 place-items-center rounded-lg text-slate-500 transition hover:bg-[#FFF1E8] hover:text-[#F26419]";
 
-function AccionesConsulta({ consulta, archivos, onOpen, onDownload }) {
+function AccionesConsulta({ consulta, archivos, clinicaId, onOpen, onDownload, onDelete }) {
+  const propia = !clinicaId || !consulta?.clinica_id || consulta.clinica_id === clinicaId;
   const recetas = archivosConsultaPorTipo(archivos, consulta.id, ["receta"]);
   const estudios = archivosConsultaPorTipo(archivos, consulta.id, [
     "pedido_estudio",
@@ -131,6 +132,17 @@ function AccionesConsulta({ consulta, archivos, onOpen, onDownload }) {
       >
         <IconEye />
       </button>
+      {typeof onDelete === "function" && propia ? (
+        <button
+          type="button"
+          onClick={() => onDelete(consulta)}
+          className="grid size-8 place-items-center rounded-lg text-slate-500 transition hover:bg-red-50 hover:text-red-600"
+          aria-label="Eliminar historia clínica"
+          title="Eliminar historia clínica"
+        >
+          <IconTrash />
+        </button>
+      ) : null}
     </div>
   );
 }
@@ -146,6 +158,7 @@ export function ConsultaHistorialTable({
   scrollClassName = "max-h-[42rem] overflow-y-auto overscroll-contain",
   onOpen,
   onDownload = null,
+  onDelete = null,
   hideMascota = false,
 }) {
   if (!consultas.length) {
@@ -196,8 +209,10 @@ export function ConsultaHistorialTable({
                   <AccionesConsulta
                     consulta={c}
                     archivos={archivos}
+                    clinicaId={clinicaId}
                     onOpen={onOpen}
                     onDownload={onDownload}
+                    onDelete={onDelete}
                   />
                 </td>
               </tr>

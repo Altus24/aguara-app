@@ -31,15 +31,19 @@ import {
   etiquetaEstado,
   actualizarCita,
   liberarHorarioCitaCancelada,
+  etiquetaConsultaParaTurno,
   listarArchivosPorCitaId,
   listarCitasPendientes,
   listarCitasRango,
   listarClientes,
+  listarConsultasParaVincularCita,
   listarEspera,
   listarOrdenesMedicasPaciente,
   listarPacientes,
   listarVeterinarios,
+  obtenerConsultaPorCitaId,
   startOfDayISO,
+  vincularConsultaACita,
 } from "@/lib/chapitas/clinicaOps";
 import {
   fechaHoraLocalDesdeValor,
@@ -206,11 +210,12 @@ function citaCoincideBusqueda(cita, q) {
 
 const ESTADOS_FILTRO_AGENDA = CITA_ESTADOS.filter((e) => e.id !== "lista_espera");
 
-/** Al reprogramar, reabre el turno como confirmado si venía pendiente/cancelado/no asistió. */
+/** Al reprogramar, reabre el turno como confirmado si venía pendiente/cancelado/no asistió.
+ *  Lista de espera: al asignar horario queda confirmado. */
 function estadoAlReprogramar(estado) {
-  // Walk-in sin horario → al soltar en el calendario queda en sala con slot.
-  if (estado === "lista_espera") return "en_espera";
-  if (["pendiente", "cancelada", "no_asistio"].includes(estado)) return "confirmada";
+  if (["lista_espera", "pendiente", "cancelada", "no_asistio"].includes(estado)) {
+    return "confirmada";
+  }
   return estado;
 }
 
@@ -347,6 +352,11 @@ export default function AgendaSection({
   const [selectedCita, setSelectedCita] = useState(null);
   const [ordenMedicaArchivos, setOrdenMedicaArchivos] = useState([]);
   const [loadingOrdenMedica, setLoadingOrdenMedica] = useState(false);
+  const [consultaVinculada, setConsultaVinculada] = useState(null);
+  const [consultasAsignables, setConsultasAsignables] = useState([]);
+  const [consultaAsignarId, setConsultaAsignarId] = useState("");
+  const [loadingConsultaCita, setLoadingConsultaCita] = useState(false);
+  const [guardandoConsultaCita, setGuardandoConsultaCita] = useState(false);
   const [defaultDay, setDefaultDay] = useState(() => new Date());
   const [vistaTurnos, setVistaTurnos] = useState("todos"); // todos | hoy | semana
   const [busquedaTurno, setBusquedaTurno] = useState("");
@@ -679,6 +689,49 @@ export default function AgendaSection({
     await onEstado(cita.id, "confirmada");
   }
 
+  async function onVincularConsultaCita() {
+    if (!selectedCita?.id || !selectedCita.paciente_id || readOnly) return;
+    const actualId = consultaVinculada?.id || "";
+    if (String(consultaAsignarId || "") === String(actualId)) return;
+    const nombre = selectedCita.clinica_pacientes?.nombre || "este turno";
+    const label = consultaAsignarId
+      ? `la historia clínica de “${nombre}”`
+      : `el vínculo de historia clínica de “${nombre}”`;
+    if (!(await confirmGuardar(label))) return;
+    setGuardandoConsultaCita(true);
+    setError("");
+    setMessage("");
+    try {
+      const vinculada = await vincularConsultaACita({
+        clinicaId,
+        citaId: selectedCita.id,
+        consultaId: consultaAsignarId || null,
+        pacienteId: selectedCita.paciente_id,
+      });
+      setConsultaVinculada(vinculada);
+      setConsultaAsignarId(vinculada?.id || "");
+      const asignables = await listarConsultasParaVincularCita(
+        clinicaId,
+        selectedCita.paciente_id,
+        selectedCita.id,
+      );
+      setConsultasAsignables(asignables);
+      setMessage(
+        vinculada
+          ? "Historia clínica vinculada al turno."
+          : "Se quitó la historia clínica del turno.",
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "No se pudo vincular la historia clínica.",
+      );
+    } finally {
+      setGuardandoConsultaCita(false);
+    }
+  }
+
   async function onAceptarCancelacion(cita) {
     if (!cita?.id) return;
     if (
@@ -743,6 +796,45 @@ export default function AgendaSection({
       cancelled = true;
     };
   }, [selectedCita?.id, selectedCita?.paciente_id]);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadConsultaCita() {
+      if (!selectedCita?.id || !selectedCita.paciente_id || !clinicaId) {
+        setConsultaVinculada(null);
+        setConsultasAsignables([]);
+        setConsultaAsignarId("");
+        return;
+      }
+      setLoadingConsultaCita(true);
+      try {
+        const [vinculada, asignables] = await Promise.all([
+          obtenerConsultaPorCitaId(selectedCita.id),
+          listarConsultasParaVincularCita(
+            clinicaId,
+            selectedCita.paciente_id,
+            selectedCita.id,
+          ),
+        ]);
+        if (cancelled) return;
+        setConsultaVinculada(vinculada);
+        setConsultasAsignables(asignables);
+        setConsultaAsignarId(vinculada?.id || "");
+      } catch {
+        if (!cancelled) {
+          setConsultaVinculada(null);
+          setConsultasAsignables([]);
+          setConsultaAsignarId("");
+        }
+      } finally {
+        if (!cancelled) setLoadingConsultaCita(false);
+      }
+    }
+    void loadConsultaCita();
+    return () => {
+      cancelled = true;
+    };
+  }, [clinicaId, selectedCita?.id, selectedCita?.paciente_id]);
 
   // Al asignar vet a un turno pendiente: solo compatibles (servicio/especialidad + libres).
   useEffect(() => {
@@ -1031,7 +1123,7 @@ export default function AgendaSection({
       setSelectedCita(cita);
       setEditing({
         ...cita,
-        estado: "en_espera",
+        estado: "confirmada",
         inicio: start.toISOString(),
         fin: end.toISOString(),
         veterinario_id: "",
@@ -1095,7 +1187,7 @@ export default function AgendaSection({
     setSelectedCita(cita);
     setEditing({
       ...cita,
-      estado: "en_espera",
+      estado: "confirmada",
       inicio: start.toISOString(),
       fin: end.toISOString(),
       veterinario_id: cita.veterinario_id || vetId || "",
@@ -1527,6 +1619,64 @@ export default function AgendaSection({
               </div>
             ) : null}
 
+            {selectedCita.paciente_id ? (
+              <div className="rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-3">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-stone-400">
+                  Historia clínica
+                </p>
+                {loadingConsultaCita ? (
+                  <p className="mt-2 text-sm text-stone-500">Buscando historia clínica…</p>
+                ) : (
+                  <>
+                    {consultaVinculada ? (
+                      <p className="mt-2 text-sm text-stone-700">
+                        {etiquetaConsultaParaTurno(consultaVinculada)}
+                      </p>
+                    ) : (
+                      <p className="mt-2 text-sm text-stone-500">
+                        Este turno todavía no tiene historia clínica vinculada.
+                      </p>
+                    )}
+                    {readOnly ? null : (
+                      <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center">
+                        <select
+                          className="h-10 w-full rounded-lg border border-stone-300 bg-white px-3 text-sm text-stone-800"
+                          value={consultaAsignarId}
+                          onChange={(e) => setConsultaAsignarId(e.target.value)}
+                          disabled={guardandoConsultaCita}
+                        >
+                          <option value="">Sin historia vinculada</option>
+                          {consultasAsignables.map((consulta) => (
+                            <option key={consulta.id} value={consulta.id}>
+                              {etiquetaConsultaParaTurno(consulta)}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          className={btnSecondaryClass}
+                          disabled={
+                            guardandoConsultaCita ||
+                            String(consultaAsignarId || "") ===
+                              String(consultaVinculada?.id || "")
+                          }
+                          onClick={() => void onVincularConsultaCita()}
+                        >
+                          {guardandoConsultaCita ? "Guardando…" : "Vincular"}
+                        </button>
+                      </div>
+                    )}
+                    {!readOnly && consultasAsignables.length === 0 && !consultaVinculada ? (
+                      <p className="mt-2 text-xs text-stone-500">
+                        No hay historias clínicas libres de esta mascota. Podés crear una
+                        en Historias clínicas y después vincularla acá.
+                      </p>
+                    ) : null}
+                  </>
+                )}
+              </div>
+            ) : null}
+
             {selectedCita.estado === "pendiente" && !selectedCita.veterinario_id ? (
               <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3">
                 <p className="text-sm font-medium text-amber-950">
@@ -1751,7 +1901,7 @@ export default function AgendaSection({
         title={
           editing?.estado === "lista_espera" && !editing?.id
             ? "Agregar a lista de espera"
-            : editing?.id && (editing?.estado === "en_espera" || esWalkIn(editing))
+            : editing?.id && esWalkIn(selectedCita)
               ? "Asignar horario (lista de espera)"
               : editing?.id
                 ? "Reprogramar turno"
@@ -1786,11 +1936,12 @@ export default function AgendaSection({
           onSaved={async () => {
             const wasEdit = Boolean(editing?.id);
             const estadoAlGuardar = editing?.estado;
+            const asignadoDesdeLista = wasEdit && esWalkIn(selectedCita);
             closeCitaForm();
             setSelectedCita(null);
             setMessage(
               wasEdit
-                ? estadoAlGuardar === "en_espera"
+                ? asignadoDesdeLista
                   ? "Horario asignado desde lista de espera."
                   : "Turno reprogramado."
                 : estadoAlGuardar === "lista_espera"

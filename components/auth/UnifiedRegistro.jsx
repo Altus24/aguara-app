@@ -5,8 +5,11 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import AuthShell from "@/components/auth/AuthShell";
+import GoogleAuthButton from "@/components/auth/GoogleAuthButton";
 import ClinicaRegistro from "@/components/clinica/ClinicaRegistro";
 import TutorRegistro from "@/components/tutor/TutorRegistro";
+import { useClinicAuth } from "@/context/ClinicAuthContext";
+import { useTutorAuth } from "@/context/TutorAuthContext";
 
 function safeInternalPath(value, fallback) {
   const raw = String(value || "").trim();
@@ -18,10 +21,14 @@ export default function UnifiedRegistro() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const fromParam = searchParams.get("from");
+  const google = searchParams.get("google") === "1";
   const initialRol =
     String(searchParams.get("rol") || "").toLowerCase() === "clinica" ? "clinica" : "tutor";
   const [rol, setRol] = useState(initialRol);
+  const [googleError, setGoogleError] = useState("");
   const tutorRedirectAfter = safeInternalPath(fromParam, "/tutor?tab=perfil");
+  const { signInWithGoogle: googleTutor } = useTutorAuth();
+  const { signInWithGoogle: googleClinica } = useClinicAuth();
 
   useEffect(() => {
     setRol(initialRol);
@@ -32,6 +39,7 @@ export default function UnifiedRegistro() {
     const qs = new URLSearchParams();
     qs.set("rol", next);
     if (fromParam) qs.set("from", fromParam);
+    if (google) qs.set("google", "1");
     router.replace(`/registro?${qs.toString()}`, { scroll: false });
   }
 
@@ -41,6 +49,16 @@ export default function UnifiedRegistro() {
     if (fromParam) qs.set("from", fromParam);
     return `/login?${qs.toString()}`;
   })();
+
+  async function handleGoogle() {
+    setGoogleError("");
+    try {
+      if (rol === "clinica") await googleClinica("/clinica");
+      else await googleTutor(tutorRedirectAfter);
+    } catch (err) {
+      setGoogleError(err instanceof Error ? err.message : "No se pudo continuar con Google.");
+    }
+  }
 
   return (
     <AuthShell
@@ -64,15 +82,24 @@ export default function UnifiedRegistro() {
           {rol === "clinica" ? "Registrar clínica" : "Crear cuenta"}
         </h2>
         <p className="mt-1 text-sm leading-6 text-slate-500">
-          {rol === "clinica"
-            ? "Completá los datos de la veterinaria y del director técnico. Por ahora la contraseña es el mismo email."
-            : "Registrá tus datos y la primera mascota. Por ahora la contraseña es el mismo email."}
+          {google
+            ? "Tu cuenta de Google ya está lista. Completá los datos para entrar al panel."
+            : rol === "clinica"
+              ? "Completá los datos de la veterinaria y del director técnico. La contraseña tiene que ser segura."
+              : "Registrá tus datos y la primera mascota. Si una clínica ya te cargó, usá el mismo email para vincular tu ficha."}
         </p>
+        {!google ? (
+          <div className="mt-5 space-y-3">
+            <GoogleAuthButton onClick={handleGoogle} />
+            {googleError ? <p className="text-sm text-red-700">{googleError}</p> : null}
+            <p className="text-center text-xs uppercase tracking-wide text-slate-400">o con email</p>
+          </div>
+        ) : null}
         <div className="mt-5">
           {rol === "clinica" ? (
-            <ClinicaRegistro embedded />
+            <ClinicaRegistro embedded google={google} />
           ) : (
-            <TutorRegistro embedded redirectTo={tutorRedirectAfter} />
+            <TutorRegistro embedded redirectTo={tutorRedirectAfter} google={google} />
           )}
         </div>
       </div>

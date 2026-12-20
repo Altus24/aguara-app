@@ -18,9 +18,11 @@ import {
 } from "@/components/panel/icons";
 import { formatTime } from "@/components/clinica/ui";
 import {
+  estadoConsultaUi,
   etiquetaEstado,
   ingresosHoy,
   listarCitasHoy,
+  listarConsultasSinTurnoHoy,
   listarEspera,
   listarPacientes,
   listarPagos,
@@ -48,7 +50,26 @@ function inicioMesISO() {
   return new Date(d.getFullYear(), d.getMonth(), 1).toISOString().slice(0, 10);
 }
 
-export default function DashboardSection({ clinicaId, onNavigate }) {
+function consultaComoAtencionHoy(consulta) {
+  return {
+    id: `hc-${consulta.id}`,
+    consultaId: consulta.id,
+    sinTurno: true,
+    inicio: consulta.fecha,
+    hora: consulta.fecha,
+    estado: consulta.cerrada ? "finalizada" : "en_atencion",
+    motivo: consulta.motivo,
+    cerrada: Boolean(consulta.cerrada),
+    clinica_id: consulta.clinica_id,
+    clinica_pacientes: consulta.clinica_pacientes,
+    clinica_clientes: {
+      nombre_completo: String(consulta.motivo || "").trim() || "Sin turno asociado",
+    },
+    consulta,
+  };
+}
+
+export default function DashboardSection({ clinicaId, onNavigate, isActive = true }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [pacientesCount, setPacientesCount] = useState(0);
@@ -60,25 +81,38 @@ export default function DashboardSection({ clinicaId, onNavigate }) {
   const [proximosVencer, setProximosVencer] = useState([]);
 
   useEffect(() => {
+    if (!isActive) return undefined;
     let cancelled = false;
     async function load() {
       setLoading(true);
       setError("");
       try {
         const hoy = new Date().toISOString().slice(0, 10);
-        const [pacientes, citasHoy, esperaRows, pagosMes, ingresoDia, productos] =
-          await Promise.all([
-            listarPacientes(clinicaId),
-            listarCitasHoy(clinicaId),
-            listarEspera(clinicaId),
-            listarPagos(clinicaId, { desde: inicioMesISO(), hasta: hoy }),
-            ingresosHoy(clinicaId),
-            listarProductos(clinicaId),
-          ]);
+        const [
+          pacientes,
+          citasHoy,
+          consultasSinTurno,
+          esperaRows,
+          pagosMes,
+          ingresoDia,
+          productos,
+        ] = await Promise.all([
+          listarPacientes(clinicaId),
+          listarCitasHoy(clinicaId),
+          listarConsultasSinTurnoHoy(clinicaId),
+          listarEspera(clinicaId),
+          listarPagos(clinicaId, { desde: inicioMesISO(), hasta: hoy }),
+          ingresosHoy(clinicaId),
+          listarProductos(clinicaId),
+        ]);
         if (cancelled) return;
         setPacientesCount(pacientes.length);
+        const atencionesHoy = [
+          ...(citasHoy || []),
+          ...(consultasSinTurno || []).map(consultaComoAtencionHoy),
+        ];
         setCitas(
-          [...citasHoy].sort((a, b) =>
+          atencionesHoy.sort((a, b) =>
             String(a.inicio || a.hora || "").localeCompare(String(b.inicio || b.hora || "")),
           ),
         );
@@ -111,7 +145,7 @@ export default function DashboardSection({ clinicaId, onNavigate }) {
     return () => {
       cancelled = true;
     };
-  }, [clinicaId]);
+  }, [clinicaId, isActive]);
 
   if (loading) return <p className="text-sm text-slate-500">Cargando dashboard…</p>;
   if (error) {
@@ -176,7 +210,13 @@ export default function DashboardSection({ clinicaId, onNavigate }) {
           tone="yellow"
           label="Lista de espera"
           value={String(espera.length)}
-          hint={`${enSala} en sala · ${enLista} en lista`}
+          hint={
+            <>
+              <span className="block xl:inline">{enSala} en sala</span>
+              <span className="hidden xl:inline"> · </span>
+              <span className="block xl:inline">{enLista} en lista</span>
+            </>
+          }
           icon={<IconPaw className="h-5 w-5" />}
           onClick={() => onNavigate?.("citas")}
         />
@@ -204,13 +244,18 @@ export default function DashboardSection({ clinicaId, onNavigate }) {
           }
         >
           {citas.length === 0 ? (
-            <PanelEmpty message="No hay turnos programados para hoy." />
+            <PanelEmpty message="No hay turnos ni consultas para hoy." />
           ) : (
             <ul className="divide-y divide-slate-100">
               {citas.slice(0, 6).map((cita) => {
                 const mascota = cita.clinica_pacientes?.nombre || "Paciente";
-                const dueño = cita.clinica_clientes?.nombre_completo || "—";
+                const dueño = cita.sinTurno
+                  ? cita.motivo || "Sin turno asociado"
+                  : cita.clinica_clientes?.nombre_completo || "—";
                 const hora = formatTime(cita.hora || cita.inicio) || "—";
+                const estadoUi = cita.sinTurno
+                  ? estadoConsultaUi(cita.consulta || cita, clinicaId)
+                  : null;
                 return (
                   <li key={cita.id} className="flex items-center gap-3 py-3">
                     <span className="grid h-10 w-10 place-items-center rounded-full bg-[#fff4eb] text-[#f37021]">
@@ -223,8 +268,8 @@ export default function DashboardSection({ clinicaId, onNavigate }) {
                     <div className="text-right">
                       <p className="text-sm font-medium tabular-nums text-slate-700">{hora}</p>
                       <div className="mt-1 flex justify-end">
-                        <PanelBadge tone={badgeTone(cita.estado)}>
-                          {etiquetaEstado(cita.estado)}
+                        <PanelBadge tone={estadoUi?.tone || badgeTone(cita.estado)}>
+                          {estadoUi?.label || etiquetaEstado(cita.estado)}
                         </PanelBadge>
                       </div>
                     </div>

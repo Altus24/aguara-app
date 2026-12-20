@@ -1196,7 +1196,7 @@ export default function AdminDashboard() {
                     </label>
                   </div>
                   <p className="text-xs text-gray-500">
-                    Por ahora la contraseña de ingreso de la clínica es el mismo email.
+                    La clínica ingresa con su email y la contraseña que haya creado, o con Google.
                   </p>
                   <div className="flex flex-wrap gap-2">
                     <button

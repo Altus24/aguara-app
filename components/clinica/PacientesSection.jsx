@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import CitaForm from "@/components/clinica/CitaForm";
 import { FichaCliente } from "@/components/clinica/ClientesSection";
 import ClienteSearchField from "@/components/clinica/ClienteSearchField";
-import { ConsultaForm, DetalleConsulta } from "@/components/clinica/HistoriasSection";
+import { ConsultaForm, DetalleConsulta, detalleEliminarHistoria } from "@/components/clinica/HistoriasSection";
 import useHcJpegExport from "@/components/clinica/useHcJpegExport";
 import useClinicaCabeceraOptions from "@/components/clinica/useClinicaCabeceraOptions";
 import DescargarHistorialHcModal from "@/components/hc/DescargarHistorialHcModal";
@@ -111,6 +111,7 @@ import {
   crearRecordatorio,
   crearVacuna,
   eliminarArchivo,
+  eliminarConsulta,
   eliminarPaciente,
   eliminarVacuna,
   listarArchivosPacienteCompletas,
@@ -472,6 +473,7 @@ export default function PacientesSection({
         pacienteId={pacienteFocusId}
         initialEditing={pacienteInitialEditing}
         panelActive={isActive}
+        readOnly={readOnly}
         onBack={() => {
           setPacienteFocusId(null);
           setPacienteInitialEditing(false);
@@ -487,6 +489,7 @@ export default function PacientesSection({
         clinicaId={clinicaId}
         clinicaNombre={clinicaNombre}
         clienteId={clienteFocusId}
+        readOnly={readOnly}
         onBack={() => {
           setClienteFocusId(null);
           void reloadPacientes({ silent: true });
@@ -658,6 +661,8 @@ export default function PacientesSection({
                         <td className="px-3 py-3">
                           {p.fallecido ? (
                             <PanelBadge tone="yellow">Fallecido/a</PanelBadge>
+                          ) : p.sin_permiso ? (
+                            <PanelBadge tone="gray">Sin permiso</PanelBadge>
                           ) : (
                             <PanelBadge tone="green">Activa</PanelBadge>
                           )}
@@ -1100,6 +1105,7 @@ export function FichaPaciente({
   initialEditing = false,
   /** false si la pestaña padre está oculta (keep-alive): no registrar “Volver”. */
   panelActive = true,
+  readOnly = false,
 }) {
   const { clinica } = useClinicAuth();
   const actorClinica = String(clinica?.nombre || "").trim() || "Clínica";
@@ -1587,6 +1593,32 @@ export function FichaPaciente({
   const identificadorPublico = formatIdentificadorPublico(paciente.chapita_codigo);
   const edadDetalle = formatEdadDetalle(paciente.fecha_nacimiento);
 
+  async function handleEliminarConsulta(c) {
+    if (readOnly || !c?.id) return;
+    if (c.clinica_id && c.clinica_id !== clinicaId) return;
+    const consulta = {
+      ...c,
+      clinica_pacientes: c.clinica_pacientes || { nombre: paciente?.nombre },
+    };
+    if (!(await confirmEliminar(detalleEliminarHistoria(consulta)))) return;
+    setFichaErr("");
+    try {
+      await eliminarConsulta(c.id, { clinicaId });
+      if (String(selectedConsultaId) === String(c.id)) {
+        setSelectedConsultaId(null);
+        setAutoOpenDoc(null);
+      }
+      setConsultas((prev) => (prev || []).filter((row) => String(row.id) !== String(c.id)));
+      setArchivos((prev) =>
+        (prev || []).filter((row) => String(row.consulta_id) !== String(c.id)),
+      );
+    } catch (err) {
+      setFichaErr(
+        err instanceof Error ? err.message : "No se pudo eliminar la historia clínica.",
+      );
+    }
+  }
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1884,6 +1916,10 @@ export function FichaPaciente({
                 {paciente.fallecido ? (
                   <span className="mt-1.5 inline-flex items-center rounded-full bg-stone-200 px-2 py-0.5 text-[11px] font-semibold text-stone-700">
                     Fallecido/a
+                  </span>
+                ) : paciente.sin_permiso ? (
+                  <span className="mt-1.5 inline-flex items-center rounded-full bg-stone-200 px-2 py-0.5 text-[11px] font-semibold text-stone-700">
+                    Sin permiso
                   </span>
                 ) : null}
               </div>
@@ -2686,7 +2722,9 @@ export function FichaPaciente({
                 </button>
               </div>
               <p className="mb-3 text-xs text-stone-500">
-                Incluye historias de otras clínicas con el mismo identificador (solo lectura).
+                {paciente.sin_permiso
+                  ? "Sin permiso del tutor: solo se muestran las historias generadas en esta clínica."
+                  : "Incluye historias de otras clínicas con el mismo identificador (solo lectura)."}
               </p>
               {loadingConsultas && !(consultas || []).length ? (
                 <p className="py-6 text-center text-sm text-slate-500">
@@ -2712,6 +2750,7 @@ export function FichaPaciente({
                       );
                     }
                   }}
+                  onDelete={readOnly ? null : handleEliminarConsulta}
                 />
               )}
               {hcExportBusy ? (
@@ -3214,11 +3253,24 @@ export function FichaPaciente({
             consultaId={selectedConsultaId}
             vets={vets}
             hideBack
+            readOnly={readOnly}
             autoOpenDoc={autoOpenDoc}
             onAutoOpenDocConsumed={() => setAutoOpenDoc(null)}
             onBack={() => {
               setSelectedConsultaId(null);
               setAutoOpenDoc(null);
+            }}
+            onDeleted={(deleted) => {
+              const id = deleted?.id || selectedConsultaId;
+              setConsultas((prev) =>
+                (prev || []).filter((row) => String(row.id) !== String(id)),
+              );
+              setArchivos((prev) =>
+                (prev || []).filter((row) => String(row.consulta_id) !== String(id)),
+              );
+              setSelectedConsultaId(null);
+              setAutoOpenDoc(null);
+              void reloadFicha({ parts: ["consultas", "archivos"], waitSecondary: false });
             }}
             onChanged={async (saved) => {
               if (saved?.id) {

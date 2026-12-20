@@ -5,7 +5,11 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
 import MapLocationPicker from "@/components/shared/MapLocationPicker";
+import PasswordRulesHint from "@/components/auth/PasswordRulesHint";
 import PasswordInput from "@/components/shared/PasswordInput";
+import { getAuthSession, sessionEmail } from "@/lib/chapitas/authAguara";
+import { validarPasswordNueva } from "@/lib/chapitas/authPassword";
+import { confirmGuardar } from "@/lib/confirmAction";
 import {
   IncompleteDot,
   incompleteGroupBoxClass,
@@ -33,6 +37,7 @@ const emptyForm = {
   nombre: "",
   email: "",
   password: "",
+  passwordConfirm: "",
   telefono: "",
   direccion: "",
   sin_local_comercial: false,
@@ -49,12 +54,13 @@ const emptyForm = {
   director_email: "",
 };
 
-export default function ClinicaRegistro({ embedded = false }) {
+export default function ClinicaRegistro({ embedded = false, google = false }) {
   const { register, isAuthenticated, authLoading } = useClinicAuth();
   const router = useRouter();
   const [form, setForm] = useState(emptyForm);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [needsEmailConfirm, setNeedsEmailConfirm] = useState(false);
 
   const provincias = useMemo(() => provinciasDisponibles(), []);
   const ciudades = useMemo(() => ciudadesDeProvincia(form.provincia), [form.provincia]);
@@ -66,6 +72,14 @@ export default function ClinicaRegistro({ embedded = false }) {
       router.replace("/clinica");
     }
   }, [authLoading, isAuthenticated, router]);
+
+  useEffect(() => {
+    if (!google) return;
+    getAuthSession().then((session) => {
+      const email = sessionEmail(session);
+      setForm((prev) => ({ ...prev, email: email || prev.email }));
+    });
+  }, [google]);
 
   function updateField(key) {
     return (event) => {
@@ -116,6 +130,15 @@ export default function ClinicaRegistro({ embedded = false }) {
   async function handleSubmit(event) {
     event.preventDefault();
     setError("");
+    if (!google) {
+      try {
+        validarPasswordNueva(form.password, form.passwordConfirm, form.email);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Revisá la contraseña.");
+        return;
+      }
+    }
+    if (!(await confirmGuardar("el registro de la clínica"))) return;
     setSubmitting(true);
     try {
       const seleccion = [...(form.servicios || [])];
@@ -126,6 +149,8 @@ export default function ClinicaRegistro({ embedded = false }) {
         nombre: form.nombre,
         email: form.email,
         password: form.password,
+        passwordConfirm: form.passwordConfirm,
+        google,
         telefono: form.telefono,
         direccion: form.direccion,
         sin_local_comercial: form.sin_local_comercial,
@@ -169,7 +194,11 @@ export default function ClinicaRegistro({ embedded = false }) {
         }
       }
 
-      await register(payload);
+      const result = await register(payload);
+      if (result?.needsEmailConfirm) {
+        setNeedsEmailConfirm(true);
+        return;
+      }
       router.replace("/clinica");
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo registrar la clínica.");
@@ -239,29 +268,51 @@ export default function ClinicaRegistro({ embedded = false }) {
             type="email"
             required
             autoComplete="email"
+            readOnly={google}
             value={form.email}
             onChange={updateField("email")}
             className={withIncompleteFieldClass(fieldClass, isBlankValue(form.email))}
           />
         </div>
-        <div>
-          <label
-            htmlFor="reg-password"
-            className="mb-1 flex items-center gap-1.5 text-sm font-medium text-stone-800"
-          >
-            <IncompleteDot show={isBlankValue(form.password)} />
-            Contraseña
-          </label>
-          <PasswordInput
-            id="reg-password"
-            required
-            autoComplete="new-password"
-            value={form.password}
-            onChange={updateField("password")}
-            className={withIncompleteFieldClass(fieldClass, isBlankValue(form.password))}
-          />
-          <p className="mt-1.5 text-xs text-stone-500">Temporal: repetí el email como contraseña.</p>
-        </div>
+        {!google ? (
+          <>
+            <div>
+              <label
+                htmlFor="reg-password"
+                className="mb-1 flex items-center gap-1.5 text-sm font-medium text-stone-800"
+              >
+                <IncompleteDot show={isBlankValue(form.password)} />
+                Contraseña
+              </label>
+              <PasswordInput
+                id="reg-password"
+                required
+                autoComplete="new-password"
+                value={form.password}
+                onChange={updateField("password")}
+                className={withIncompleteFieldClass(fieldClass, isBlankValue(form.password))}
+              />
+              <PasswordRulesHint password={form.password} email={form.email} />
+            </div>
+            <div>
+              <label
+                htmlFor="reg-password2"
+                className="mb-1 flex items-center gap-1.5 text-sm font-medium text-stone-800"
+              >
+                <IncompleteDot show={isBlankValue(form.passwordConfirm)} />
+                Repetí la contraseña
+              </label>
+              <PasswordInput
+                id="reg-password2"
+                required
+                autoComplete="new-password"
+                value={form.passwordConfirm}
+                onChange={updateField("passwordConfirm")}
+                className={withIncompleteFieldClass(fieldClass, isBlankValue(form.passwordConfirm))}
+              />
+            </div>
+          </>
+        ) : null}
         <div>
           <label
             htmlFor="reg-telefono"
@@ -554,6 +605,12 @@ export default function ClinicaRegistro({ embedded = false }) {
             </div>
           </div>
         </div>
+
+        {needsEmailConfirm ? (
+          <p className="text-sm text-emerald-700" role="status">
+            Te enviamos un email para confirmar la cuenta. Después iniciá sesión.
+          </p>
+        ) : null}
 
         {error ? (
           <p className="text-sm text-red-700" role="alert">

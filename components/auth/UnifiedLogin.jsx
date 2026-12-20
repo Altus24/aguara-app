@@ -5,6 +5,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
 import AuthShell from "@/components/auth/AuthShell";
+import GoogleAuthButton from "@/components/auth/GoogleAuthButton";
+import MfaChallengeForm from "@/components/auth/MfaChallengeForm";
 import PasswordInput from "@/components/shared/PasswordInput";
 import { panelField, panelPrimaryBtn } from "@/components/panel/ui";
 import { useClinicAuth } from "@/context/ClinicAuthContext";
@@ -19,18 +21,30 @@ function safeInternalPath(value, fallback) {
 export default function UnifiedLogin() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const tutorAuthCtx = useTutorAuth();
+  const clinicAuthCtx = useClinicAuth();
   const {
     signIn: signInTutor,
+    signInWithGoogle: googleTutor,
+    verifyMfa: verifyMfaTutor,
+    signOut: signOutTutor,
     isAuthenticated: tutorAuth,
     authLoading: tutorLoading,
-  } = useTutorAuth();
+    mfaRequired: tutorMfa,
+  } = tutorAuthCtx;
   const {
     signIn: signInClinica,
+    signInWithGoogle: googleClinica,
+    verifyMfa: verifyMfaClinica,
+    signOut: signOutClinica,
     isAuthenticated: clinicAuth,
     authLoading: clinicLoading,
-  } = useClinicAuth();
+    mfaRequired: clinicMfa,
+  } = clinicAuthCtx;
 
   const fromParam = searchParams.get("from");
+  const mfaParam = searchParams.get("mfa") === "1";
+  const registered = searchParams.get("registered") === "1";
   const initialRol =
     String(searchParams.get("rol") || "").toLowerCase() === "clinica" ? "clinica" : "tutor";
 
@@ -39,6 +53,8 @@ export default function UnifiedLogin() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+
+  const mfaRequired = rol === "clinica" ? clinicMfa : tutorMfa;
 
   useEffect(() => {
     setRol(initialRol);
@@ -56,6 +72,7 @@ export default function UnifiedLogin() {
 
   useEffect(() => {
     if (tutorLoading || clinicLoading) return;
+    if (mfaRequired || mfaParam) return;
     if (rol === "tutor" && tutorAuth) {
       router.replace(tutorDest);
       return;
@@ -63,7 +80,18 @@ export default function UnifiedLogin() {
     if (rol === "clinica" && clinicAuth) {
       router.replace(clinicDest);
     }
-  }, [tutorLoading, clinicLoading, tutorAuth, clinicAuth, rol, tutorDest, clinicDest, router]);
+  }, [
+    tutorLoading,
+    clinicLoading,
+    tutorAuth,
+    clinicAuth,
+    rol,
+    tutorDest,
+    clinicDest,
+    router,
+    mfaRequired,
+    mfaParam,
+  ]);
 
   function changeRol(next) {
     setRol(next);
@@ -74,28 +102,70 @@ export default function UnifiedLogin() {
     router.replace(`/login?${qs.toString()}`, { scroll: false });
   }
 
+  async function afterPasswordLogin(result) {
+    if (result?.mfaRequired) return;
+    if (rol === "clinica") router.replace(clinicDest);
+    else router.replace(tutorDest);
+  }
+
   async function handleSubmit(event) {
     event.preventDefault();
     setError("");
     setSubmitting(true);
     try {
       if (rol === "clinica") {
-        await signInClinica(email, password);
-        router.replace(clinicDest);
+        const result = await signInClinica(email, password);
+        await afterPasswordLogin(result);
       } else {
-        await signInTutor(email, password);
-        router.replace(tutorDest);
+        const result = await signInTutor(email, password);
+        await afterPasswordLogin(result);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "No se pudo iniciar sesión.");
+      const msg = err instanceof Error ? err.message : "No se pudo iniciar sesión.";
+      if (/Completá el registro/i.test(msg)) {
+        router.replace(`/registro?rol=${rol}${fromParam ? `&from=${encodeURIComponent(fromParam)}` : ""}`);
+        return;
+      }
+      setError(msg);
     } finally {
       setSubmitting(false);
     }
   }
 
+  async function handleGoogle() {
+    setError("");
+    setSubmitting(true);
+    try {
+      const from = rol === "clinica" ? clinicDest : tutorDest;
+      if (rol === "clinica") await googleClinica(from);
+      else await googleTutor(from);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo iniciar con Google.");
+      setSubmitting(false);
+    }
+  }
+
+  async function handleMfa(code) {
+    if (rol === "clinica") {
+      await verifyMfaClinica(code);
+      router.replace(clinicDest);
+    } else {
+      await verifyMfaTutor(code);
+      router.replace(tutorDest);
+    }
+  }
+
+  async function cancelMfa() {
+    if (rol === "clinica") await signOutClinica();
+    else await signOutTutor();
+    router.replace(`/login?rol=${rol}`);
+  }
+
   if (
-    (rol === "tutor" && !tutorLoading && tutorAuth) ||
-    (rol === "clinica" && !clinicLoading && clinicAuth)
+    !mfaRequired &&
+    !mfaParam &&
+    ((rol === "tutor" && !tutorLoading && tutorAuth) ||
+      (rol === "clinica" && !clinicLoading && clinicAuth))
   ) {
     return (
       <section className="mx-auto max-w-md px-4 py-16 text-center text-sm text-slate-500">
@@ -106,8 +176,8 @@ export default function UnifiedLogin() {
 
   const helpText =
     rol === "clinica"
-      ? "Usá el email de la clínica. Por ahora la contraseña es el mismo email."
-      : "Usá el email con el que te registraste. Por ahora la contraseña es el mismo email.";
+      ? "Usá el email de la clínica. Si todavía no creaste una contraseña nueva, el ingreso temporal sigue disponible."
+      : "Usá el email con el que te registraste. Si todavía no creaste una contraseña nueva, el ingreso temporal sigue disponible.";
 
   return (
     <AuthShell
@@ -128,58 +198,79 @@ export default function UnifiedLogin() {
       }
     >
       <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-        <h2 className="text-lg font-semibold tracking-tight text-slate-900 sm:text-xl">
-          Iniciar sesión
-        </h2>
-        <p className="mt-1 text-sm leading-6 text-slate-500">{helpText}</p>
+        {mfaRequired || mfaParam ? (
+          <MfaChallengeForm onVerify={handleMfa} onCancel={cancelMfa} />
+        ) : (
+          <>
+            <h2 className="text-lg font-semibold tracking-tight text-slate-900 sm:text-xl">
+              Iniciar sesión
+            </h2>
+            <p className="mt-1 text-sm leading-6 text-slate-500">{helpText}</p>
 
-        <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-          <div>
-            <label htmlFor="login-email" className="mb-1 block text-sm font-medium text-slate-700">
-              Email
-            </label>
-            <input
-              id="login-email"
-              type="email"
-              autoComplete="email"
-              required
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              className={panelField}
-            />
-          </div>
-          <div>
-            <label
-              htmlFor="login-password"
-              className="mb-1 block text-sm font-medium text-slate-700"
-            >
-              Contraseña
-            </label>
-            <PasswordInput
-              id="login-password"
-              autoComplete="current-password"
-              required
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              className={panelField}
-            />
-            <p className="mt-1.5 text-xs text-slate-500">Temporal: ingresá nuevamente tu email.</p>
-          </div>
+            {registered ? (
+              <p className="mt-3 rounded-lg border border-emerald-100 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+                Revisá tu email para confirmar la cuenta y después iniciá sesión.
+              </p>
+            ) : null}
 
-          {error ? (
-            <p className="rounded-lg border border-red-100 bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">
-              {error}
-            </p>
-          ) : null}
+            <div className="mt-5">
+              <GoogleAuthButton onClick={handleGoogle} disabled={submitting} />
+            </div>
+            <p className="my-4 text-center text-xs uppercase tracking-wide text-slate-400">o con email</p>
 
-          <button
-            type="submit"
-            disabled={submitting}
-            className={`${panelPrimaryBtn} h-10 w-full`}
-          >
-            {submitting ? "Ingresando…" : "Ingresar"}
-          </button>
-        </form>
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div>
+                <label htmlFor="login-email" className="mb-1 block text-sm font-medium text-slate-700">
+                  Email
+                </label>
+                <input
+                  id="login-email"
+                  type="email"
+                  autoComplete="email"
+                  required
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  className={panelField}
+                />
+              </div>
+              <div>
+                <div className="mb-1 flex items-center justify-between gap-2">
+                  <label htmlFor="login-password" className="block text-sm font-medium text-slate-700">
+                    Contraseña
+                  </label>
+                  <Link
+                    href={`/recuperar?rol=${rol}`}
+                    className="text-xs font-medium text-[#f37021] hover:text-[#d85a12]"
+                  >
+                    Olvidé mi contraseña
+                  </Link>
+                </div>
+                <PasswordInput
+                  id="login-password"
+                  autoComplete="current-password"
+                  required
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  className={panelField}
+                />
+              </div>
+
+              {error ? (
+                <p className="rounded-lg border border-red-100 bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">
+                  {error}
+                </p>
+              ) : null}
+
+              <button
+                type="submit"
+                disabled={submitting}
+                className={`${panelPrimaryBtn} h-10 w-full`}
+              >
+                {submitting ? "Ingresando…" : "Ingresar"}
+              </button>
+            </form>
+          </>
+        )}
       </div>
     </AuthShell>
   );

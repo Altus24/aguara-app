@@ -6,7 +6,8 @@ import { LandingFooter } from "@/components/landing/footer";
 import { LandingHeader } from "@/components/landing/header";
 import { WhatsAppFloat } from "@/components/landing/whatsapp-float";
 import { primaryButtonClass, secondaryButtonClass } from "@/components/ui/form";
-import { getOrderById } from "@/lib/ecommerce/orders";
+import { getNavePaymentRequest, mapNaveStatus } from "@/lib/ecommerce/nave";
+import { getOrderById, updateOrderStatus } from "@/lib/ecommerce/orders";
 
 export const metadata: Metadata = {
   title: "Resultado de la compra",
@@ -72,6 +73,19 @@ async function ResultadoContent({ searchParams }: { searchParams: SearchParams }
         orderStatus = String(order.status || "").toLowerCase();
         orderRef = order.id;
         if (order.nave_payment_id) paymentRef = order.nave_payment_id;
+
+        if (order.status === "pending" && order.nave_payment_id) {
+          try {
+            const pr = await getNavePaymentRequest(order.nave_payment_id);
+            const mapped = mapNaveStatus(pr?.status);
+            if (mapped && mapped !== "pending") {
+              await updateOrderStatus(order.id, mapped);
+              orderStatus = mapped;
+            }
+          } catch (naveErr) {
+            console.error("[comprar/resultado] nave status:", naveErr);
+          }
+        }
       }
     } catch (err) {
       console.error("[comprar/resultado] order lookup:", err);

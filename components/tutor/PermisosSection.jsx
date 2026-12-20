@@ -76,7 +76,7 @@ export default function PermisosSection({ tutor }) {
     const clinicaLabel = permiso.clinicas?.nombre || "esta clínica";
     if (
       !(await confirmAccion(
-        `¿Quitar el permiso de ${clinicaLabel}? Dejará de ver esa mascota en su gestión. La historia que esa clínica cargó no se borra.`,
+        `¿Quitar el permiso de ${clinicaLabel}? Vas a conservar las historias clínicas. Esa clínica seguirá viendo la mascota como “sin permiso” y solo las HC que generó.`,
       ))
     ) {
       return;
@@ -87,7 +87,7 @@ export default function PermisosSection({ tutor }) {
     try {
       await revocarCompartirHcTutor(tutor.id, permiso.id);
       setMessage(
-        `Permiso quitado a ${clinicaLabel}. Esa mascota ya no les aparece en gestión.`,
+        `Permiso quitado a ${clinicaLabel}. Conservás las historias clínicas. La clínica solo ve las HC que generó.`,
       );
       void reload();
     } catch (err) {
@@ -196,8 +196,8 @@ export default function PermisosSection({ tutor }) {
         <h3 className="font-semibold text-aguara-ink">Permisos para compartir historial</h3>
         <p className="mt-1 text-sm text-stone-500">
           Clínicas que autorizaste a ver tu historia clínica completa (por solicitud en Red
-          Aguará o al pedir un turno). Podés quitar el permiso cuando quieras: no se borra lo que
-          esa clínica registró.
+          Aguará o al pedir un turno). Podés quitar el permiso cuando quieras: conservás las
+          historias, y esa clínica solo sigue viendo las HC que generó.
         </p>
         {loading ? (
           <p className="mt-3 text-sm text-stone-500">Cargando permisos…</p>

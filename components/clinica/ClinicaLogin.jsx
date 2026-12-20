@@ -56,7 +56,7 @@ export default function ClinicaLogin() {
         Iniciar sesión
       </h1>
       <p className="mt-2 text-center text-sm leading-6 text-stone-600">
-        Usá el email de la clínica. Por ahora la contraseña es el mismo email.
+        Usá el email de la clínica e ingresá tu contraseña.
       </p>
 
       <form
@@ -92,7 +92,9 @@ export default function ClinicaLogin() {
             onChange={(event) => setPassword(event.target.value)}
             className={fieldClass}
           />
-          <p className="mt-1.5 text-xs text-stone-500">Temporal: ingresá nuevamente tu email.</p>
+          <p className="mt-1.5 text-xs text-stone-500">
+            Si todavía no creaste una contraseña nueva, el ingreso temporal sigue disponible.
+          </p>
         </div>
 
         {error ? (

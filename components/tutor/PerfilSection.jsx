@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
+import MfaSettingsPanel from "@/components/auth/MfaSettingsPanel";
 import { ClinicaLogoMark } from "@/components/clinica/ui";
 import { PanelPageHeader } from "@/components/panel/ui";
 import PanelVistaPreferida from "@/components/shared/PanelVistaPreferida";
@@ -972,6 +973,8 @@ export default function PerfilSection({ tutor, onSolicitudesChange, compactHeade
           </div>
         </form>
       )}
+
+      <MfaSettingsPanel email={tutor.email} />
     </div>
   );
 }

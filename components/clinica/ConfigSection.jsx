@@ -68,6 +68,7 @@ import {
 import ConfigPagosPanel from "@/components/clinica/ConfigPagosPanel";
 import EsquemaVacunacionConfig from "@/components/clinica/EsquemaVacunacionConfig";
 import RecetaConfigPanel from "@/components/clinica/RecetaConfigPanel";
+import MfaSettingsPanel from "@/components/auth/MfaSettingsPanel";
 import { useClinicAccess } from "@/context/ClinicAccessContext";
 
 const SUBTABS = [
@@ -78,6 +79,7 @@ const SUBTABS = [
   { id: "esquemas", label: "Esquemas" },
   { id: "vets", label: "Veterinarios" },
   { id: "pagos", label: "Pagos" },
+  { id: "seguridad", label: "Seguridad" },
 ];
 
 const CONFIG_TAB_KEY = "aguara_clinica_config_tab";
@@ -108,19 +110,26 @@ export default function ConfigSection({ clinica, onSaved, compactHeader = false 
 
   const content = (
     <>
-      {!canConfig && tab !== "pagos" ? (
+      {!canConfig && tab !== "pagos" && tab !== "seguridad" ? (
         <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
           Acceso en solo lectura: podés consultar la configuración, pero no modificarla hasta
           renovar el plan.
         </p>
       ) : null}
-      <div className={!canConfig && tab !== "pagos" ? "pointer-events-none opacity-70" : undefined}>
+      <div
+        className={
+          !canConfig && tab !== "pagos" && tab !== "seguridad"
+            ? "pointer-events-none opacity-70"
+            : undefined
+        }
+      >
         {tab === "ubicacion" ? <Ubicacion clinica={clinica} onSaved={onSaved} /> : null}
         {tab === "receta" ? <RecetaConfigPanel clinica={clinica} onSaved={onSaved} /> : null}
         {tab === "vets" ? <Veterinarios clinicaId={clinica.id} /> : null}
         {tab === "servicios" ? <Servicios clinicaId={clinica.id} /> : null}
         {tab === "esquemas" ? <EsquemaVacunacionConfig clinicaId={clinica.id} /> : null}
         {tab === "horarios" ? <Horarios clinicaId={clinica.id} /> : null}
+        {tab === "seguridad" ? <MfaSettingsPanel email={clinica.email} /> : null}
       </div>
       {tab === "pagos" ? <ConfigPagosPanel clinica={clinica} /> : null}
     </>

@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 
 import {
+  getNavePayment,
+  getNavePaymentRequest,
+  mapNaveStatus,
   parseNaveWebhookPayload,
   verifyNaveWebhookSignature,
 } from "@/lib/ecommerce/nave";
@@ -10,8 +13,9 @@ import { applyWebhookUpdate } from "@/lib/ecommerce/orders";
  * Notification URL (sandbox y producción):
  *   https://aguara-app.com/api/nave/webhook
  *
- * Nave espera 200 OK si la notificación se recibió.
- * El mapeo exacto del body se ajusta con la documentación oficial.
+ * Nave suele enviar:
+ *   { payment_id, payment_check_url, external_payment_id }
+ * El estado real se consulta a la API; no se confía solo en el body.
  */
 export async function POST(request) {
   let rawBody = "";
@@ -34,14 +38,11 @@ export async function POST(request) {
     body = { raw: rawBody };
   }
 
-  // Stub útil mientras llegan docs: loguear para calibrar el mapeo.
   console.info("[nave/webhook] payload:", JSON.stringify(body).slice(0, 4000));
 
   const parsed = parseNaveWebhookPayload(body);
 
-  if (!parsed.orderId && !parsed.paymentId) {
-    // Recibido: respondemos 200 para no forzar reintentos eternos;
-    // sin ids no podemos actualizar una orden concreta.
+  if (!parsed.orderId && !parsed.paymentId && !parsed.paymentRequestId) {
     return NextResponse.json({
       received: true,
       updated: false,
@@ -49,12 +50,37 @@ export async function POST(request) {
     });
   }
 
-  const status = parsed.status || "pending";
+  let status = parsed.status;
+  let paymentRequestId = parsed.paymentRequestId;
+
+  try {
+    if (parsed.paymentId || parsed.paymentCheckUrl) {
+      const payment = await getNavePayment({
+        paymentId: parsed.paymentId,
+        paymentCheckUrl: parsed.paymentCheckUrl,
+      });
+      const paymentStatus = mapNaveStatus(payment?.status);
+      if (paymentStatus) status = paymentStatus;
+      paymentRequestId =
+        paymentRequestId ||
+        payment?.payment_request_id ||
+        payment?.payment_request?.id ||
+        null;
+    } else if (parsed.paymentRequestId) {
+      const pr = await getNavePaymentRequest(parsed.paymentRequestId);
+      const prStatus = mapNaveStatus(pr?.status);
+      if (prStatus) status = prStatus;
+    }
+  } catch (err) {
+    console.error("[nave/webhook] No se pudo consultar estado en Nave:", err);
+  }
+
+  if (!status) status = "pending";
 
   try {
     const updated = await applyWebhookUpdate({
       orderId: parsed.orderId,
-      paymentId: parsed.paymentId,
+      paymentId: paymentRequestId || parsed.paymentId,
       status,
       rawWebhook: body,
     });
@@ -67,7 +93,6 @@ export async function POST(request) {
     });
   } catch (err) {
     console.error("[nave/webhook] DB error:", err);
-    // 500 → Nave puede reintentar (útil si la DB falló temporalmente).
     return NextResponse.json({ error: "DB error" }, { status: 500 });
   }
 }

@@ -19,8 +19,11 @@ import {
   isBlankValue,
   withIncompleteFieldClass,
 } from "@/components/clinica/ui";
+import PasswordRulesHint from "@/components/auth/PasswordRulesHint";
 import PasswordInput from "@/components/shared/PasswordInput";
 import { useTutorAuth } from "@/context/TutorAuthContext";
+import { getAuthSession, sessionEmail } from "@/lib/chapitas/authAguara";
+import { validarPasswordNueva } from "@/lib/chapitas/authPassword";
 import { listarClinicas } from "@/lib/chapitas/tutorPortal";
 import { confirmGuardar } from "@/lib/confirmAction";
 import {
@@ -37,13 +40,14 @@ const emptyTutor = {
   nombreCompleto: "",
   email: "",
   password: "",
+  passwordConfirm: "",
   telefono: "",
   telefonoSecundario: "",
   direccion: "",
   dni: "",
 };
 
-export default function TutorRegistro({ embedded = false, redirectTo = null }) {
+export default function TutorRegistro({ embedded = false, redirectTo = null, google = false }) {
   const { register, isAuthenticated, authLoading } = useTutorAuth();
   const router = useRouter();
   const afterAuthPath = safeInternalPath(redirectTo, "/tutor");
@@ -55,12 +59,26 @@ export default function TutorRegistro({ embedded = false, redirectTo = null }) {
   const [clinicas, setClinicas] = useState([]);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [needsEmailConfirm, setNeedsEmailConfirm] = useState(false);
 
   useEffect(() => {
     if (!authLoading && isAuthenticated) {
       router.replace(afterAuthPath);
     }
   }, [authLoading, isAuthenticated, router, afterAuthPath]);
+
+  useEffect(() => {
+    if (!google) return;
+    getAuthSession().then((session) => {
+      const email = sessionEmail(session);
+      const nombre = String(session?.user?.user_metadata?.full_name || session?.user?.user_metadata?.name || "").trim();
+      setTutorForm((prev) => ({
+        ...prev,
+        email: email || prev.email,
+        nombreCompleto: prev.nombreCompleto || nombre,
+      }));
+    });
+  }, [google]);
 
   useEffect(() => {
     listarClinicas()
@@ -122,6 +140,14 @@ export default function TutorRegistro({ embedded = false, redirectTo = null }) {
       setError(invalidPet);
       return;
     }
+    if (!google) {
+      try {
+        validarPasswordNueva(tutorForm.password, tutorForm.passwordConfirm, tutorForm.email);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Revisá la contraseña.");
+        return;
+      }
+    }
 
     if (
       !(await confirmGuardar(
@@ -133,11 +159,17 @@ export default function TutorRegistro({ embedded = false, redirectTo = null }) {
 
     setSubmitting(true);
     try {
-      await register({
+      const result = await register({
         tutor: tutorForm,
         mascota: petForm,
         foto,
+        google,
+        passwordConfirm: tutorForm.passwordConfirm,
       });
+      if (result?.needsEmailConfirm) {
+        setNeedsEmailConfirm(true);
+        return;
+      }
       // Si venís del turnero público, volvés a sacar el turno; si no, al perfil.
       router.replace(
         redirectTo
@@ -203,29 +235,54 @@ export default function TutorRegistro({ embedded = false, redirectTo = null }) {
               type="email"
               required
               autoComplete="email"
+              readOnly={google}
               value={tutorForm.email}
               onChange={updateTutor("email")}
               className={withIncompleteFieldClass(fieldClass, isBlankValue(tutorForm.email))}
             />
           </div>
-          <div>
-            <label
-              htmlFor="reg-tutor-password"
-              className="mb-1 flex items-center gap-1.5 text-sm font-medium text-stone-800"
-            >
-              <IncompleteDot show={isBlankValue(tutorForm.password)} />
-              Contraseña
-            </label>
-            <PasswordInput
-              id="reg-tutor-password"
-              required
-              autoComplete="new-password"
-              value={tutorForm.password}
-              onChange={updateTutor("password")}
-              className={withIncompleteFieldClass(fieldClass, isBlankValue(tutorForm.password))}
-            />
-            <p className="mt-1.5 text-xs text-stone-500">Temporal: repetí el email como contraseña.</p>
-          </div>
+          {!google ? (
+            <>
+              <div>
+                <label
+                  htmlFor="reg-tutor-password"
+                  className="mb-1 flex items-center gap-1.5 text-sm font-medium text-stone-800"
+                >
+                  <IncompleteDot show={isBlankValue(tutorForm.password)} />
+                  Contraseña
+                </label>
+                <PasswordInput
+                  id="reg-tutor-password"
+                  required
+                  autoComplete="new-password"
+                  value={tutorForm.password}
+                  onChange={updateTutor("password")}
+                  className={withIncompleteFieldClass(fieldClass, isBlankValue(tutorForm.password))}
+                />
+                <PasswordRulesHint password={tutorForm.password} email={tutorForm.email} />
+              </div>
+              <div>
+                <label
+                  htmlFor="reg-tutor-password2"
+                  className="mb-1 flex items-center gap-1.5 text-sm font-medium text-stone-800"
+                >
+                  <IncompleteDot show={isBlankValue(tutorForm.passwordConfirm)} />
+                  Repetí la contraseña
+                </label>
+                <PasswordInput
+                  id="reg-tutor-password2"
+                  required
+                  autoComplete="new-password"
+                  value={tutorForm.passwordConfirm}
+                  onChange={updateTutor("passwordConfirm")}
+                  className={withIncompleteFieldClass(
+                    fieldClass,
+                    isBlankValue(tutorForm.passwordConfirm),
+                  )}
+                />
+              </div>
+            </>
+          ) : null}
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label
@@ -315,6 +372,12 @@ export default function TutorRegistro({ embedded = false, redirectTo = null }) {
           />
         </div>
 
+        {needsEmailConfirm ? (
+          <p className="text-sm text-emerald-700" role="status">
+            Te enviamos un email para confirmar la cuenta. Después iniciá sesión.
+          </p>
+        ) : null}
+
         {error ? (
           <p className="text-sm text-red-700" role="alert">
             {error}
@@ -341,7 +404,7 @@ export default function TutorRegistro({ embedded = false, redirectTo = null }) {
       </h1>
       <p className="mt-2 text-center text-sm leading-6 text-stone-600">
         Registrá tus datos y la primera mascota. Después podés vincular un identificador QR o sumar más
-        animales desde el panel. Por ahora la contraseña es el mismo email.
+        animales desde el panel. La contraseña tiene que ser segura.
       </p>
 
       {formBody}

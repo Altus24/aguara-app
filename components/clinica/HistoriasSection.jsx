@@ -22,6 +22,7 @@ import {
   IconList,
   IconPlus,
   IconSearch,
+  IconTrash,
   IconUser,
 } from "@/components/panel/icons";
 import {
@@ -64,6 +65,7 @@ import {
   crearArchivosDesdeFiles,
   crearConsulta,
   crearPaciente,
+  eliminarConsulta,
   listarArchivos,
   listarArchivosPorConsultaIds,
   addDaysISO,
@@ -81,7 +83,7 @@ import {
   MASCOTA_PHOTO_TYPES,
   prepareMascotaPhotoFile,
 } from "@/lib/chapitas/mascotasTutor";
-import { confirmGuardar } from "@/lib/confirmAction";
+import { confirmEliminar, confirmGuardar } from "@/lib/confirmAction";
 import { formatDate, parseAppDate } from "@/lib/dateFormat";
 
 const HIST_TABS = [
@@ -356,6 +358,25 @@ export default function HistoriasSection({
     }
   }
 
+  async function handleEliminarConsulta(c) {
+    if (readOnly || !c?.id) return;
+    if (c.clinica_id && c.clinica_id !== clinicaId) return;
+    if (!(await confirmEliminar(detalleEliminarHistoria(c)))) return;
+    setError("");
+    try {
+      await eliminarConsulta(c.id, { clinicaId });
+      if (String(selectedId) === String(c.id)) closeDetalle();
+      setConsultas((prev) => (prev || []).filter((row) => String(row.id) !== String(c.id)));
+      setArchivos((prev) =>
+        (prev || []).filter((row) => String(row.consulta_id) !== String(c.id)),
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "No se pudo eliminar la historia clínica.",
+      );
+    }
+  }
+
   return (
     <div className="space-y-5">
       <PanelPageHeader
@@ -503,6 +524,7 @@ export default function HistoriasSection({
                 scrollClassName={LISTA_SCROLL_CLASS}
                 onOpen={openConsulta}
                 onDownload={handleDescargarConsulta}
+                onDelete={readOnly ? null : handleEliminarConsulta}
               />
             </div>
           )}
@@ -557,11 +579,23 @@ export default function HistoriasSection({
             consultaId={selectedId}
             vets={vets}
             hideBack
+            readOnly={readOnly}
             onBack={closeDetalle}
-            startEditing={startEditingDetalle}
+            startEditing={readOnly ? false : startEditingDetalle}
             autoOpenDoc={autoOpenDoc}
             onAutoOpenDocConsumed={() => setAutoOpenDoc(null)}
             onOpenPaciente={onOpenPaciente}
+            onDeleted={(deleted) => {
+              const id = deleted?.id || selectedId;
+              setConsultas((prev) =>
+                (prev || []).filter((row) => String(row.id) !== String(id)),
+              );
+              setArchivos((prev) =>
+                (prev || []).filter((row) => String(row.consulta_id) !== String(id)),
+              );
+              closeDetalle();
+              void loadConsultas();
+            }}
             onChanged={async (saved) => {
               setStartEditingDetalle(false);
               if (saved?.id) mergeConsultaEnLista(saved);
@@ -582,6 +616,17 @@ function etiquetaMascota(p) {
 }
 
 const EMPTY_LIST = [];
+
+export function detalleEliminarHistoria(consulta) {
+  const mascota =
+    consulta?.clinica_pacientes?.nombre ||
+    consulta?.mascota_nombre ||
+    "la mascota";
+  const motivo = String(consulta?.motivo || "").trim();
+  return motivo
+    ? `la historia clínica “${motivo}” de ${mascota}`
+    : `la historia clínica de ${mascota}`;
+}
 
 export function ConsultaForm({
   clinicaId,
@@ -1514,11 +1559,13 @@ export function DetalleConsulta({
   vets,
   onBack,
   onChanged,
+  onDeleted,
   hideBack = false,
   autoOpenDoc = null,
   onAutoOpenDocConsumed,
   startEditing = false,
   onOpenPaciente,
+  readOnly = false,
 }) {
   const [consulta, setConsulta] = useState(null);
   const [paciente, setPaciente] = useState(null);
@@ -1529,6 +1576,7 @@ export function DetalleConsulta({
   const [error, setError] = useState("");
   const [firmaVetId, setFirmaVetId] = useState("");
   const [busy, setBusy] = useState(false);
+  const [eliminando, setEliminando] = useState(false);
   const [fichaMsg, setFichaMsg] = useState("");
   const [fichaErr, setFichaErr] = useState("");
   const [busyFicha, setBusyFicha] = useState(false);
@@ -2129,7 +2177,7 @@ export function DetalleConsulta({
                 >
                   <IconDownload className="h-4 w-4" />
                 </button>
-                {propia ? (
+                {propia && !readOnly ? (
                   <button
                     type="button"
                     onClick={() => setEditing(true)}
@@ -2138,6 +2186,35 @@ export function DetalleConsulta({
                     title={porCompletar ? "Completar historia" : "Editar historia"}
                   >
                     <IconEdit className="h-4 w-4" />
+                  </button>
+                ) : null}
+                {propia && !readOnly ? (
+                  <button
+                    type="button"
+                    disabled={eliminando}
+                    onClick={async () => {
+                      if (!(await confirmEliminar(detalleEliminarHistoria(consulta)))) return;
+                      setEliminando(true);
+                      setFichaErr("");
+                      try {
+                        await eliminarConsulta(consulta.id, { clinicaId });
+                        onDeleted?.(consulta);
+                        onBack?.();
+                      } catch (err) {
+                        setFichaErr(
+                          err instanceof Error
+                            ? err.message
+                            : "No se pudo eliminar la historia clínica.",
+                        );
+                      } finally {
+                        setEliminando(false);
+                      }
+                    }}
+                    className="inline-flex size-8 items-center justify-center rounded-lg text-slate-500 transition hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
+                    aria-label="Eliminar historia clínica"
+                    title="Eliminar historia clínica"
+                  >
+                    <IconTrash className="h-4 w-4" />
                   </button>
                 ) : null}
               </div>

@@ -116,46 +116,51 @@ export function PanelKpiCard({
       type={clickable ? "button" : undefined}
       onClick={clickable ? onClick : undefined}
       className={merge(
-        "flex h-full items-start gap-2.5 rounded-xl border p-3 text-left shadow-sm md:items-center md:gap-4 md:p-5",
+        "@container h-full min-w-0 rounded-xl border text-left shadow-sm",
         styles.card,
         clickable
           ? "cursor-pointer transition hover:brightness-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f37021]/40"
           : null,
       )}
     >
-      {/* Mobile: ícono + número apilados. Desktop: solo ícono (número a la derecha). */}
-      <div className="flex w-10 shrink-0 flex-col items-center gap-1 md:w-11">
-        {iconNode ? (
-          <div
-            className={merge(
-              "flex h-10 w-10 items-center justify-center rounded-full md:h-11 md:w-11",
-              styles.icon,
-            )}
-            aria-hidden={!icon}
-          >
-            {iconNode}
-          </div>
-        ) : (
-          <div
-            className={merge("h-10 w-10 rounded-full md:h-11 md:w-11", styles.icon)}
-            aria-hidden
-          />
-        )}
-        <p className="text-xl font-semibold tabular-nums leading-none tracking-tight text-slate-900 md:hidden">
+      {/* Tarjeta angosta: ícono + número apilados. Ancha: número a la derecha. */}
+      <div className="flex h-full items-center gap-2.5 p-3 @min-[22rem]:gap-4 @min-[22rem]:p-5">
+        <div className="flex min-w-10 shrink-0 flex-col items-center gap-1 @min-[22rem]:min-w-11">
+          {iconNode ? (
+            <div
+              className={merge(
+                "flex h-10 w-10 items-center justify-center rounded-full @min-[22rem]:h-11 @min-[22rem]:w-11",
+                styles.icon,
+              )}
+              aria-hidden={!icon}
+            >
+              {iconNode}
+            </div>
+          ) : (
+            <div
+              className={merge(
+                "h-10 w-10 rounded-full @min-[22rem]:h-11 @min-[22rem]:w-11",
+                styles.icon,
+              )}
+              aria-hidden
+            />
+          )}
+          <p className="whitespace-nowrap text-lg font-semibold tabular-nums leading-none tracking-tight text-slate-900 @min-[22rem]:hidden">
+            {value}
+          </p>
+        </div>
+        <div className="min-w-0 flex-1 pt-0.5 @min-[22rem]:pt-0">
+          <p className="text-[13px] font-medium leading-snug break-words text-slate-700 @min-[22rem]:text-sm @min-[22rem]:text-slate-800">
+            {label}
+          </p>
+          {hint ? (
+            <p className="mt-1 text-xs leading-snug break-words text-slate-500">{hint}</p>
+          ) : null}
+        </div>
+        <p className="hidden shrink-0 text-2xl font-semibold tabular-nums tracking-tight text-slate-900 @min-[22rem]:block @min-[28rem]:text-3xl">
           {value}
         </p>
       </div>
-      <div className="min-w-0 flex-1 overflow-hidden pt-0.5 md:pt-0">
-        <p className="text-[13px] font-medium leading-snug break-words text-slate-700 md:text-sm md:text-slate-800">
-          {label}
-        </p>
-        {hint ? (
-          <p className="mt-1 text-xs leading-snug break-words text-slate-500">{hint}</p>
-        ) : null}
-      </div>
-      <p className="hidden shrink-0 self-center text-3xl font-semibold tabular-nums tracking-tight text-slate-900 md:block">
-        {value}
-      </p>
     </Comp>
   );
 }

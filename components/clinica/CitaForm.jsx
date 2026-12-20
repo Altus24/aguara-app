@@ -6,10 +6,12 @@ import {
   cardClass,
   Field,
   fieldClass,
+  formatDate,
   formatDateTime,
   primaryBtnClass,
   secondaryBtnClass,
 } from "@/components/clinica/ui";
+import { IconCalendar } from "@/components/panel/icons";
 import RegistrarClienteMascotaPanel from "@/components/clinica/RegistrarClienteMascotaPanel";
 import useClinicaCabeceraOptions from "@/components/clinica/useClinicaCabeceraOptions";
 import MascotaRegistroFields, {
@@ -30,6 +32,10 @@ import {
   crearPaciente,
   crearRecordatorio,
   crearVacuna,
+  etiquetaConsultaParaTurno,
+  listarConsultasParaVincularCita,
+  obtenerConsultaPorCitaId,
+  vincularConsultaACita,
 } from "@/lib/chapitas/clinicaOps";
 import {
   esServicioVacunacion,
@@ -97,6 +103,98 @@ function combineFechaHora(fechaISO, hora) {
   return `${fechaISO}T${hora}`;
 }
 
+/** Muestra DD/MM/YY; el value interno sigue siendo YYYY-MM-DD. */
+function DatePickerDdMmYy({
+  id,
+  value,
+  onChange,
+  disabled = false,
+  required = false,
+  "aria-label": ariaLabel,
+}) {
+  const iso = value ? String(value).slice(0, 10) : "";
+  const label = iso ? formatDate(iso) : "DD/MM/YY";
+
+  return (
+    <div
+      className={`${fieldClass} relative flex items-center gap-2 ${
+        disabled ? "bg-stone-50 text-stone-500" : "bg-white"
+      }`}
+    >
+      <IconCalendar
+        className="pointer-events-none h-4 w-4 shrink-0 text-stone-400"
+        aria-hidden
+      />
+      <span
+        className={`pointer-events-none min-w-0 flex-1 tabular-nums ${
+          iso ? "text-aguara-ink" : "text-stone-400"
+        }`}
+      >
+        {label}
+      </span>
+      <input
+        id={id}
+        type="date"
+        disabled={disabled}
+        required={required}
+        value={iso}
+        onChange={(e) => onChange(e.target.value || "")}
+        onClick={(e) => {
+          try {
+            e.currentTarget.showPicker?.();
+          } catch {
+            /* ignore */
+          }
+        }}
+        className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
+        aria-label={ariaLabel || "Elegir fecha"}
+      />
+    </div>
+  );
+}
+
+/** Fecha en DD/MM/YY + hora; el value interno sigue siendo YYYY-MM-DDTHH:mm. */
+function DateTimeLocalDdMmYy({
+  id,
+  value,
+  onChange,
+  disabled = false,
+  required = false,
+}) {
+  const { fechaISO, hora } = fechaHoraLocalDesdeValor(value);
+
+  function emit(nextFecha, nextHora) {
+    if (!nextFecha) {
+      onChange("");
+      return;
+    }
+    onChange(`${nextFecha}T${nextHora || hora || "00:00"}`);
+  }
+
+  return (
+    <div className="grid w-full grid-cols-[minmax(0,1fr)_8.5rem] gap-2">
+      <DatePickerDdMmYy
+        id={id}
+        value={fechaISO}
+        disabled={disabled}
+        required={required}
+        aria-label="Elegir fecha"
+        onChange={(nextFecha) => emit(nextFecha, hora)}
+      />
+      <input
+        id={`${id}-hora`}
+        type="time"
+        className="w-full rounded-md border border-stone-300 px-2 py-2 text-sm text-aguara-ink outline-none accent-[#f37021] focus:border-aguara-orange focus:ring-4 focus:ring-aguara-orange/15 disabled:bg-stone-50 disabled:text-stone-500"
+        value={hora}
+        disabled={disabled}
+        required={required}
+        onChange={(e) => emit(fechaISO, e.target.value)}
+        aria-label="Hora"
+      />
+    </div>
+  );
+}
+
 export default function CitaForm({
   clinicaId,
   pacientes,
@@ -142,6 +240,7 @@ export default function CitaForm({
     estado: initial?.estado || "confirmada",
     motivo: initial?.motivo || "",
     notas: initial?.notas || "",
+    consulta_id: initial?.consulta_id || "",
     vacuna_nombre: "",
     vacuna_proxima_fecha: "",
     programar_recordatorio: true,
@@ -156,6 +255,8 @@ export default function CitaForm({
   const [clientesLocal, setClientesLocal] = useState(clientes || []);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [consultasAsignables, setConsultasAsignables] = useState([]);
+  const [loadingConsultas, setLoadingConsultas] = useState(false);
   const [showNuevoCliente, setShowNuevoCliente] = useState(false);
   const [slotsLibres, setSlotsLibres] = useState([]);
   const [slotsDia, setSlotsDia] = useState([]);
@@ -183,6 +284,52 @@ export default function CitaForm({
       if (previewRef.current) URL.revokeObjectURL(previewRef.current);
     };
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadConsultas() {
+      if (!clinicaId || !form.paciente_id) {
+        setConsultasAsignables([]);
+        setLoadingConsultas(false);
+        return;
+      }
+      setLoadingConsultas(true);
+      try {
+        const rows = await listarConsultasParaVincularCita(
+          clinicaId,
+          form.paciente_id,
+          editingId,
+        );
+        if (cancelled) return;
+        setConsultasAsignables(rows);
+        if (editingId) {
+          const vinculada = await obtenerConsultaPorCitaId(editingId);
+          if (cancelled) return;
+          if (
+            vinculada?.id &&
+            String(vinculada.paciente_id) === String(form.paciente_id)
+          ) {
+            setForm((f) =>
+              f.consulta_id ? f : { ...f, consulta_id: vinculada.id },
+            );
+            setConsultasAsignables((prev) =>
+              prev.some((c) => String(c.id) === String(vinculada.id))
+                ? prev
+                : [vinculada, ...prev],
+            );
+          }
+        }
+      } catch {
+        if (!cancelled) setConsultasAsignables([]);
+      } finally {
+        if (!cancelled) setLoadingConsultas(false);
+      }
+    }
+    void loadConsultas();
+    return () => {
+      cancelled = true;
+    };
+  }, [clinicaId, form.paciente_id, editingId]);
 
   function clearFoto() {
     if (previewRef.current) URL.revokeObjectURL(previewRef.current);
@@ -594,6 +741,7 @@ export default function CitaForm({
         ...f,
         cliente_id: clienteId,
         paciente_id: sigueValido ? f.paciente_id : "",
+        consulta_id: sigueValido ? f.consulta_id : "",
       };
     });
   }
@@ -621,6 +769,7 @@ export default function CitaForm({
       ...f,
       paciente_id: pacienteId,
       cliente_id: paciente?.cliente_id || paciente?.clinica_clientes?.id || f.cliente_id,
+      consulta_id: "",
     }));
   }
 
@@ -710,6 +859,10 @@ export default function CitaForm({
     }
     if (!form.paciente_id && form.estado !== "lista_espera") {
       setError("Elegí una mascota del cliente (o creá una nueva).");
+      return;
+    }
+    if (form.paciente_id && loadingConsultas) {
+      setError("Esperá a que carguen las historias clínicas de esta mascota.");
       return;
     }
     if (form.estado !== "lista_espera" && !form.veterinario_id) {
@@ -808,10 +961,24 @@ export default function CitaForm({
         notas: form.notas,
       };
       // Siempre UPDATE si hay id: reprogramar no debe crear otra cita.
-      if (editingId) {
-        await actualizarCita(editingId, payload);
-      } else {
-        await crearCita(clinicaId, payload);
+      const saved = editingId
+        ? await actualizarCita(editingId, payload)
+        : await crearCita(clinicaId, payload);
+      if (saved?.id && form.paciente_id) {
+        try {
+          await vincularConsultaACita({
+            clinicaId,
+            citaId: saved.id,
+            consultaId: form.consulta_id || null,
+            pacienteId: form.paciente_id,
+          });
+        } catch (linkErr) {
+          throw new Error(
+            linkErr instanceof Error
+              ? `El turno se guardó, pero no se pudo vincular la historia clínica: ${linkErr.message}`
+              : "El turno se guardó, pero no se pudo vincular la historia clínica.",
+          );
+        }
       }
 
       if (esVacunacion && form.paciente_id) {
@@ -1140,24 +1307,20 @@ export default function CitaForm({
           ) : null}
         </Field>
         <Field label="Inicio" id="cita-ini">
-          <input
+          <DateTimeLocalDdMmYy
             id="cita-ini"
-            type="datetime-local"
-            className={fieldClass}
             value={form.inicio}
-            onChange={(e) => onInicioChange(e.target.value)}
+            onChange={onInicioChange}
             disabled={form.estado === "lista_espera"}
             required={form.estado !== "lista_espera"}
           />
         </Field>
         {simplificarHorario ? null : (
           <Field label="Fin" id="cita-fin">
-            <input
+            <DateTimeLocalDdMmYy
               id="cita-fin"
-              type="datetime-local"
-              className={fieldClass}
               value={form.fin}
-              onChange={(e) => setForm((f) => ({ ...f, fin: e.target.value }))}
+              onChange={(value) => setForm((f) => ({ ...f, fin: value }))}
               disabled={form.estado === "lista_espera"}
             />
           </Field>
@@ -1199,13 +1362,43 @@ export default function CitaForm({
             onChange={(e) => setForm((f) => ({ ...f, motivo: e.target.value }))}
           />
         </Field>
+        {form.paciente_id ? (
+          <div className="sm:col-span-2">
+            <Field label="Historia clínica" id="cita-hc">
+              <select
+                id="cita-hc"
+                className={fieldClass}
+                value={form.consulta_id}
+                onChange={(e) =>
+                  setForm((f) => ({ ...f, consulta_id: e.target.value }))
+                }
+                disabled={loadingConsultas}
+              >
+                <option value="">
+                  {loadingConsultas
+                    ? "Buscando historias clínicas…"
+                    : "Sin historia vinculada"}
+                </option>
+                {consultasAsignables.map((consulta) => (
+                  <option key={consulta.id} value={consulta.id}>
+                    {etiquetaConsultaParaTurno(consulta)}
+                  </option>
+                ))}
+              </select>
+              <p className="mt-1 text-xs text-stone-500">
+                Opcional. Podés vincular una historia ya cargada de esta mascota.
+                Al marcar el turno como realizada se abre esa historia.
+              </p>
+            </Field>
+          </div>
+        ) : null}
       </div>
 
       {form.estado !== "lista_espera" && form.veterinario_id ? (
         <div className="rounded-xl border border-stone-200 bg-stone-50/80 p-3">
           <p className="text-sm font-medium text-aguara-ink">
             Turnos libres del veterinario
-            {fechaSeleccionada ? ` · ${fechaSeleccionada}` : ""}
+            {fechaSeleccionada ? ` · ${formatDate(fechaSeleccionada)}` : ""}
           </p>
           {loadingSlots ? (
             <p className="mt-2 text-xs text-stone-500">Verificando agenda…</p>
@@ -1302,14 +1495,13 @@ export default function CitaForm({
                 </p>
               </Field>
               <Field label="Próxima dosis / refuerzo" id="cita-vac-prox">
-                <input
+                <DatePickerDdMmYy
                   id="cita-vac-prox"
-                  type="date"
-                  className={fieldClass}
                   value={form.vacuna_proxima_fecha}
-                  onChange={(e) =>
-                    setForm((f) => ({ ...f, vacuna_proxima_fecha: e.target.value }))
+                  onChange={(value) =>
+                    setForm((f) => ({ ...f, vacuna_proxima_fecha: value }))
                   }
+                  aria-label="Próxima dosis o refuerzo"
                 />
               </Field>
               {vacunaSelectValue === VACUNA_OTRA ? (
@@ -1395,17 +1587,16 @@ export default function CitaForm({
                   label="Próxima (vacío = +90 días)"
                   id="cita-desp-prox"
                 >
-                  <input
+                  <DatePickerDdMmYy
                     id="cita-desp-prox"
-                    type="date"
-                    className={fieldClass}
                     value={form.desparasitacion_proxima_fecha}
-                    onChange={(e) =>
+                    onChange={(value) =>
                       setForm((f) => ({
                         ...f,
-                        desparasitacion_proxima_fecha: e.target.value,
+                        desparasitacion_proxima_fecha: value,
                       }))
                     }
+                    aria-label="Próxima desparasitación"
                   />
                 </Field>
                 <label className="flex items-end gap-2 pb-2 text-sm text-emerald-950 sm:col-span-2">

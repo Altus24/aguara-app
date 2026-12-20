@@ -7,8 +7,11 @@ import {
   PAGOS as DEFAULT_PAGOS,
   TALLES as DEFAULT_TALLES,
   calcularTotales,
+  etiquetaStockTalle,
   formatArs,
   PRECIO_IDENTIFICADOR_ARS,
+  stockDisponibleTalle,
+  talleTieneStock,
 } from "@/lib/ecommerce/catalog";
 import {
   catalogFromConfig,
@@ -16,15 +19,26 @@ import {
 } from "@/lib/ecommerce/config";
 import { primaryButtonClass } from "@/components/ui/form";
 
-function OptionCard({ selected, onSelect, title, description, icon, marker = "check" }) {
+function OptionCard({
+  selected,
+  onSelect,
+  title,
+  description,
+  icon,
+  marker = "check",
+  disabled = false,
+}) {
   return (
     <button
       type="button"
       onClick={onSelect}
+      disabled={disabled}
       className={`flex w-full items-center gap-3 rounded-2xl border px-4 py-3.5 text-left transition ${
-        selected
-          ? "border-aguara-orange bg-aguara-orange/10 shadow-[0_8px_24px_-16px_rgba(243,112,33,0.9)]"
-          : "border-stone-200 bg-white hover:border-stone-300"
+        disabled
+          ? "cursor-not-allowed border-stone-200 bg-stone-50 opacity-60"
+          : selected
+            ? "border-aguara-orange bg-aguara-orange/10 shadow-[0_8px_24px_-16px_rgba(243,112,33,0.9)]"
+            : "border-stone-200 bg-white hover:border-stone-300"
       }`}
     >
       {icon ? <span className="shrink-0 text-aguara-orange">{icon}</span> : null}
@@ -170,7 +184,8 @@ export default function ComprarFlow({ compact = false }) {
         if (cancelled) return;
         const cat = catalogFromConfig(cfg);
         setCatalog(cat);
-        if (cat.TALLES[0]) setTalleId(cat.TALLES[0].id);
+        const firstAvailable = cat.TALLES.find((t) => talleTieneStock(t, 1)) || cat.TALLES[0];
+        if (firstAvailable) setTalleId(firstAvailable.id);
         if (cat.ENTREGAS[0]) setEntregaId(cat.ENTREGAS[0].id);
         const preferredPago =
           cat.PAGOS.find((p) => p.id === "qr_debito") || cat.PAGOS[0];
@@ -197,6 +212,11 @@ export default function ComprarFlow({ compact = false }) {
   const talles = catalog?.TALLES?.length ? catalog.TALLES : DEFAULT_TALLES;
   const entregas = catalog?.ENTREGAS?.length ? catalog.ENTREGAS : DEFAULT_ENTREGAS;
   const pagos = catalog?.PAGOS?.length ? catalog.PAGOS : DEFAULT_PAGOS;
+  const talleActual = talles.find((t) => t.id === talleId) || talles[0];
+  const stockTalle = stockDisponibleTalle(talleActual);
+  const maxCantidad = stockTalle == null ? 20 : Math.max(1, Math.min(20, stockTalle));
+  const sinStock = !talleTieneStock(talleActual, 1);
+  const cantidadValida = talleTieneStock(talleActual, cantidad);
 
   const totales = useMemo(
     () =>
@@ -221,6 +241,14 @@ export default function ComprarFlow({ compact = false }) {
     );
 
   async function handleContinuar() {
+    if (sinStock || !cantidadValida) {
+      setError(
+        sinStock
+          ? "Ese talle no tiene stock disponible."
+          : `Solo hay ${stockTalle} identificador${stockTalle === 1 ? "" : "es"} disponible${stockTalle === 1 ? "" : "s"} en ese talle.`,
+      );
+      return;
+    }
     setBusy(true);
     setError("");
     try {
@@ -255,16 +283,27 @@ export default function ComprarFlow({ compact = false }) {
       <div>
         <StepTitle n={1}>Selector de Talle</StepTitle>
         <div className="grid gap-2.5">
-          {talles.map((t) => (
-            <OptionCard
-              key={t.id}
-              selected={talleId === t.id}
-              onSelect={() => setTalleId(t.id)}
-              title={t.label}
-              description={t.descripcion}
-              marker="check"
-            />
-          ))}
+          {talles.map((t) => {
+            const stockLabel = etiquetaStockTalle(t);
+            const description = [t.descripcion, stockLabel].filter(Boolean).join(" · ");
+            return (
+              <OptionCard
+                key={t.id}
+                selected={talleId === t.id}
+                onSelect={() => {
+                  setTalleId(t.id);
+                  const stock = stockDisponibleTalle(t);
+                  if (stock != null && cantidad > stock) {
+                    setCantidad(Math.max(1, stock));
+                  }
+                }}
+                title={t.label}
+                description={description}
+                marker="check"
+                disabled={!talleTieneStock(t, 1)}
+              />
+            );
+          })}
         </div>
       </div>
 
@@ -345,11 +384,22 @@ export default function ComprarFlow({ compact = false }) {
           <input
             type="number"
             min={1}
-            max={20}
+            max={maxCantidad}
             className="mt-1 block h-10 w-24 rounded-xl border border-stone-200 bg-white px-3 text-sm text-aguara-ink outline-none focus:border-aguara-orange focus:ring-4 focus:ring-aguara-orange/15"
             value={cantidad}
-            onChange={(e) => setCantidad(Number(e.target.value) || 1)}
+            disabled={sinStock}
+            onChange={(e) => {
+              const next = Number(e.target.value) || 1;
+              setCantidad(Math.max(1, Math.min(maxCantidad, next)));
+            }}
           />
+          {stockTalle != null ? (
+            <span className="mt-1 block text-xs text-stone-500">
+              {sinStock
+                ? "Sin stock en este talle"
+                : `${stockTalle} disponible${stockTalle === 1 ? "" : "s"}`}
+            </span>
+          ) : null}
         </label>
         <div className="text-right text-sm text-stone-600">
           <p>
@@ -374,7 +424,7 @@ export default function ComprarFlow({ compact = false }) {
       <button
         type="button"
         className={`${primaryButtonClass} flex h-auto w-full flex-col items-center justify-center gap-0.5 py-3.5 text-base uppercase tracking-wide`}
-        disabled={busy}
+        disabled={busy || sinStock || !cantidadValida}
         onClick={handleContinuar}
       >
         <span>{busy ? "Redirigiendo al pago…" : "Continuar compra"}</span>

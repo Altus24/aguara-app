@@ -10,6 +10,23 @@ import {
 } from "react";
 
 import {
+  actualizarPasswordSesion,
+  cerrarSesionAuth,
+  emailOcupadoOtroRol,
+  estadoAuthClinica,
+  getAuthSession,
+  mensajeCuentaExistenteOtroRol,
+  mfaPendiente,
+  sessionEmail,
+  signInEmailPassword,
+  signUpEmailPassword,
+  startGoogleOAuth,
+  traducirErrorAuth,
+  verificarCodigoMfa,
+  vincularClinicaAuth,
+} from "@/lib/chapitas/authAguara";
+import { validarPasswordNueva } from "@/lib/chapitas/authPassword";
+import {
   clearClinicSession,
   normalizeClinicEmail,
   readClinicSession,
@@ -46,138 +63,346 @@ function withTimeout(promise, ms) {
 export function ClinicAuthProvider({ children }) {
   const [clinica, setClinica] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
+  const [mfaRequired, setMfaRequired] = useState(false);
+  const [pendingAuthEmail, setPendingAuthEmail] = useState("");
   /** Evita que un fetch en vuelo vuelva a escribir la sesión después de cerrar. */
   const sessionGen = useRef(0);
+
+  const persistClinica = useCallback((row, extra = {}) => {
+    const next = { ...row, ...extra };
+    writeClinicSession(next);
+    setClinica(next);
+    return next;
+  }, []);
+
+  const hydrateFromAuth = useCallback(async () => {
+    const session = await getAuthSession();
+    if (!session?.user) return null;
+    if (await mfaPendiente()) {
+      setMfaRequired(true);
+      setPendingAuthEmail(sessionEmail(session));
+      return null;
+    }
+    setMfaRequired(false);
+    const linked = await vincularClinicaAuth();
+    if (!linked?.id) return null;
+    const fresh = await obtenerClinica(linked.id);
+    if (!fresh) return null;
+    if (clinicaEstaRechazada(fresh)) {
+      throw new Error(
+        "Este perfil fue rechazado por Aguará. Contactanos si necesitás reintentar el alta.",
+      );
+    }
+    return persistClinica(fresh, { auth_user_id: session.user.id, legacyAuth: false });
+  }, [persistClinica]);
 
   useEffect(() => {
     let cancelled = false;
     const cached = readClinicSession();
     const genAtStart = sessionGen.current;
 
-    // Sin sesión: salir del loading al toque (el panel redirige al login).
-    if (!cached?.id) {
-      setClinica(null);
-      setAuthLoading(false);
-      return undefined;
-    }
-
-    // Con sesión: pintar de inmediato con caché; refrescar en background.
-    setClinica(cached);
-    setAuthLoading(false);
-
-    async function refresh() {
+    async function boot() {
       try {
-        const fresh = await withTimeout(obtenerClinica(cached.id), 8000);
+        const session = await getAuthSession();
         if (cancelled || genAtStart !== sessionGen.current) return;
-        if (!fresh) {
-          clearClinicSession();
+
+        if (session?.user) {
+          if (await mfaPendiente()) {
+            setMfaRequired(true);
+            setPendingAuthEmail(sessionEmail(session));
+            setClinica(null);
+            setAuthLoading(false);
+            return;
+          }
+          try {
+            const hydrated = await hydrateFromAuth();
+            if (cancelled || genAtStart !== sessionGen.current) return;
+            if (hydrated) {
+              setAuthLoading(false);
+              return;
+            }
+          } catch {
+            // Schema aún no migrado: seguir con caché / transición.
+          }
+        }
+
+        if (!cached?.id) {
           setClinica(null);
-        } else {
-          writeClinicSession(fresh);
-          setClinica(fresh);
+          setAuthLoading(false);
+          return;
+        }
+
+        setClinica(cached);
+        setAuthLoading(false);
+
+        try {
+          const fresh = await withTimeout(obtenerClinica(cached.id), 8000);
+          if (cancelled || genAtStart !== sessionGen.current) return;
+          if (!fresh) {
+            clearClinicSession();
+            setClinica(null);
+          } else {
+            persistClinica(fresh, {
+              legacyAuth: !cached.auth_user_id,
+              auth_user_id: cached.auth_user_id ?? null,
+            });
+          }
+        } catch {
+          // Red/API/timeout: mantener caché temporal.
         }
       } catch {
-        // Red/API/timeout: mantener caché temporal.
+        if (!cancelled) {
+          if (cached?.id) setClinica(cached);
+          setAuthLoading(false);
+        }
       }
     }
 
-    refresh();
+    if (cached?.id) {
+      setClinica(cached);
+      setAuthLoading(false);
+    } else {
+      setClinica(null);
+    }
+
+    boot();
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [hydrateFromAuth, persistClinica]);
 
-  const signIn = useCallback(async (email, password) => {
-    const emailNorm = normalizeClinicEmail(email);
-    const passwordNorm = String(password || "").trim().toLowerCase();
+  const finishAuthClinica = useCallback(
+    async (emailNorm) => {
+      if (await mfaPendiente()) {
+        setMfaRequired(true);
+        setPendingAuthEmail(emailNorm);
+        return { mfaRequired: true };
+      }
+      const linked = await vincularClinicaAuth();
+      if (!linked?.id) {
+        throw new Error(
+          "Tu email está autenticado, pero todavía no hay ficha de clínica. Completá el registro.",
+        );
+      }
+      const data = (await obtenerClinica(linked.id)) || (await obtenerClinicaPorEmail(emailNorm));
+      if (!data) {
+        throw new Error("No encontramos una clínica con ese email. Registrate primero.");
+      }
+      if (clinicaEstaRechazada(data)) {
+        throw new Error(
+          "Este perfil fue rechazado por Aguará. Contactanos si necesitás reintentar el alta.",
+        );
+      }
+      persistClinica(data, { auth_user_id: linked.auth_user_id, legacyAuth: false });
+      setMfaRequired(false);
+      return data;
+    },
+    [persistClinica],
+  );
 
-    if (!emailNorm || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailNorm)) {
-      throw new Error("Ingresá un email válido.");
-    }
+  const signIn = useCallback(
+    async (email, password) => {
+      const emailNorm = normalizeClinicEmail(email);
+      const passwordRaw = String(password || "");
 
-    // Temporal: la contraseña es el mismo email.
-    if (passwordNorm !== emailNorm) {
-      throw new Error("Credenciales incorrectas.");
-    }
+      if (!emailNorm || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailNorm)) {
+        throw new Error("Ingresá un email válido.");
+      }
 
-    const data = await obtenerClinicaPorEmail(emailNorm);
-    if (!data) {
-      throw new Error(
-        "No encontramos una clínica con ese email. Registrate primero.",
-      );
-    }
-    if (clinicaEstaRechazada(data)) {
-      throw new Error(
-        "Este perfil fue rechazado por Aguará. Contactanos si necesitás reintentar el alta.",
-      );
-    }
+      let authOk = false;
+      try {
+        await signInEmailPassword(emailNorm, passwordRaw);
+        authOk = true;
+      } catch (err) {
+        const msg = String(err?.message || "");
+        if (/email not confirmed/i.test(msg)) {
+          throw new Error(traducirErrorAuth(err));
+        }
+      }
+      if (authOk) {
+        return await finishAuthClinica(emailNorm);
+      }
 
-    writeClinicSession(data);
-    setClinica(data);
-    return data;
-  }, []);
+      const estado = await estadoAuthClinica(emailNorm);
+      if (!estado?.schemaMissing && estado?.tiene_auth) {
+        throw new Error("Credenciales incorrectas.");
+      }
 
-  const register = useCallback(async (payload) => {
-    const emailNorm = normalizeClinicEmail(payload.email);
-    const passwordNorm = String(payload.password || "").trim().toLowerCase();
+      const passwordNorm = passwordRaw.trim().toLowerCase();
+      if (passwordNorm !== emailNorm) {
+        throw new Error("Credenciales incorrectas.");
+      }
 
-    if (!emailNorm || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailNorm)) {
-      throw new Error("Ingresá un email válido.");
-    }
-    if (passwordNorm !== emailNorm) {
-      throw new Error("Por ahora la contraseña debe ser el mismo email.");
-    }
+      const data = await obtenerClinicaPorEmail(emailNorm);
+      if (!data) {
+        throw new Error("No encontramos una clínica con ese email. Registrate primero.");
+      }
+      if (clinicaEstaRechazada(data)) {
+        throw new Error(
+          "Este perfil fue rechazado por Aguará. Contactanos si necesitás reintentar el alta.",
+        );
+      }
 
-    const matricula = String(payload.director_matricula || "").trim();
-    if (matricula.length < 2) {
-      throw new Error("Solo veterinarios matriculados pueden crear una cuenta. Ingresá la matrícula del director técnico.");
-    }
+      persistClinica(data, { legacyAuth: true, auth_user_id: null });
+      return data;
+    },
+    [finishAuthClinica, persistClinica],
+  );
 
-    const sinLocal = Boolean(payload.sin_local_comercial);
-    const zonas = Array.isArray(payload.zonas_cobertura)
-      ? payload.zonas_cobertura
-      : [];
-    if (!sinLocal && !String(payload.direccion || "").trim()) {
-      throw new Error("Ingresá la dirección del local o marcá “Sin local comercial”.");
-    }
-    if (sinLocal && !zonas.length) {
-      throw new Error("Seleccioná al menos un departamento como zona de cobertura.");
-    }
-    if (!sinLocal && !String(payload.ciudad || "").trim() && !String(payload.maps_url || "").trim()) {
-      throw new Error(
-        "Elegí una dirección de la lista, marcá el mapa o cargá coordenadas para completar la ubicación.",
-      );
-    }
+  const verifyMfa = useCallback(
+    async (code) => {
+      await verificarCodigoMfa(code);
+      const emailNorm = pendingAuthEmail || sessionEmail(await getAuthSession());
+      return finishAuthClinica(emailNorm);
+    },
+    [finishAuthClinica, pendingAuthEmail],
+  );
 
-    const data = await crearClinicaConDirectorTecnico({
-      clinica: {
-        nombre: payload.nombre,
-        email: emailNorm,
-        telefono: payload.telefono,
-        direccion: sinLocal ? "" : payload.direccion,
-        sin_local_comercial: sinLocal,
-        zonas_cobertura: sinLocal ? zonas : [],
-        ciudad: sinLocal ? "" : payload.ciudad,
-        provincia: payload.provincia,
-        descripcion: payload.descripcion,
-        especialidades: payload.especialidades,
-        maps_url: payload.maps_url,
-      },
-      director: {
-        nombre: payload.director_nombre,
-        matricula,
-        email: payload.director_email || emailNorm,
-      },
-    });
+  const register = useCallback(
+    async (payload) => {
+      const session = await getAuthSession();
+      const google = Boolean(payload.google);
+      const googleEmail = google ? sessionEmail(session) : "";
+      const emailNorm = normalizeClinicEmail(payload.email || googleEmail);
 
-    writeClinicSession(data);
-    setClinica(data);
-    return data;
+      if (!emailNorm || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailNorm)) {
+        throw new Error("Ingresá un email válido.");
+      }
+      if (google && googleEmail && googleEmail !== emailNorm) {
+        throw new Error("El email tiene que coincidir con la cuenta de Google.");
+      }
+
+      if (await emailOcupadoOtroRol(emailNorm, "clinica")) {
+        throw new Error(mensajeCuentaExistenteOtroRol("clinica"));
+      }
+
+      const estado = await estadoAuthClinica(emailNorm);
+      if (estado?.schemaMissing) {
+        throw new Error(
+          "Falta el esquema de autenticación. Ejecutá supabase/chapitas/92_auth_tutor_clinica.sql en Supabase.",
+        );
+      }
+      if (estado?.tiene_auth) {
+        throw new Error("Ese email ya tiene cuenta. Iniciá sesión.");
+      }
+
+      const matricula = String(payload.director_matricula || "").trim();
+      if (matricula.length < 2) {
+        throw new Error(
+          "Solo veterinarios matriculados pueden crear una cuenta. Ingresá la matrícula del director técnico.",
+        );
+      }
+
+      const sinLocal = Boolean(payload.sin_local_comercial);
+      const zonas = Array.isArray(payload.zonas_cobertura) ? payload.zonas_cobertura : [];
+      if (!sinLocal && !String(payload.direccion || "").trim()) {
+        throw new Error("Ingresá la dirección del local o marcá “Sin local comercial”.");
+      }
+      if (sinLocal && !zonas.length) {
+        throw new Error("Seleccioná al menos un departamento como zona de cobertura.");
+      }
+      if (
+        !sinLocal &&
+        !String(payload.ciudad || "").trim() &&
+        !String(payload.maps_url || "").trim()
+      ) {
+        throw new Error(
+          "Elegí una dirección de la lista, marcá el mapa o cargá coordenadas para completar la ubicación.",
+        );
+      }
+
+      let needsEmailConfirm = false;
+      const claiming = Boolean(estado?.existe && !estado?.tiene_auth);
+
+      if (!google) {
+        validarPasswordNueva(
+          payload.password,
+          payload.passwordConfirm ?? payload.password,
+          emailNorm,
+        );
+        const signed = await signUpEmailPassword(emailNorm, payload.password, {
+          rol: "clinica",
+          next: "/clinica",
+        });
+        needsEmailConfirm = !signed.session;
+      } else if (!session?.user) {
+        throw new Error("No hay sesión de Google. Volvé a intentar el ingreso.");
+      }
+
+      let data;
+      if (claiming) {
+        data = await obtenerClinicaPorEmail(emailNorm);
+        if (!data) {
+          throw new Error("No encontramos la ficha de la clínica para vincular.");
+        }
+      } else {
+        data = await crearClinicaConDirectorTecnico({
+          clinica: {
+            nombre: payload.nombre,
+            email: emailNorm,
+            telefono: payload.telefono,
+            direccion: sinLocal ? "" : payload.direccion,
+            sin_local_comercial: sinLocal,
+            zonas_cobertura: sinLocal ? zonas : [],
+            ciudad: sinLocal ? "" : payload.ciudad,
+            provincia: payload.provincia,
+            descripcion: payload.descripcion,
+            especialidades: payload.especialidades,
+            maps_url: payload.maps_url,
+          },
+          director: {
+            nombre: payload.director_nombre,
+            matricula,
+            email: payload.director_email || emailNorm,
+          },
+        });
+      }
+
+      if (needsEmailConfirm) {
+        return { needsEmailConfirm: true, email: emailNorm };
+      }
+
+      const linked = await vincularClinicaAuth();
+      persistClinica(data, {
+        auth_user_id: linked?.auth_user_id || session?.user?.id || null,
+        legacyAuth: false,
+      });
+      return data;
+    },
+    [persistClinica],
+  );
+
+  const upgradePassword = useCallback(
+    async (password, passwordConfirm) => {
+      if (!clinica?.email) throw new Error("No hay sesión de clínica.");
+      const emailNorm = normalizeClinicEmail(clinica.email);
+      validarPasswordNueva(password, passwordConfirm, emailNorm);
+
+      const session = await getAuthSession();
+      if (session?.user) {
+        await actualizarPasswordSesion(password);
+      } else {
+        const signed = await signUpEmailPassword(emailNorm, password, {
+          rol: "clinica",
+          next: "/clinica",
+        });
+        if (!signed.session) {
+          return { needsEmailConfirm: true };
+        }
+      }
+      const linked = await vincularClinicaAuth();
+      persistClinica(clinica, { auth_user_id: linked?.auth_user_id, legacyAuth: false });
+      return { ok: true };
+    },
+    [clinica, persistClinica],
+  );
+
+  const signInWithGoogle = useCallback(async (from) => {
+    await startGoogleOAuth({ rol: "clinica", from, next: from || "/clinica" });
   }, []);
 
   const refreshClinica = useCallback((next) => {
     if (!next?.id) return;
-    // No rehidratar si ya no hay sesión (p. ej. poll en vuelo tras cerrar sesión).
     if (!readClinicSession()?.id) return;
     writeClinicSession(next);
     setClinica((prev) => {
@@ -186,20 +411,34 @@ export function ClinicAuthProvider({ children }) {
     });
   }, []);
 
-  const signOut = useCallback(() => {
+  const signOut = useCallback(async () => {
     sessionGen.current += 1;
     clearClinicSession();
     setClinica(null);
+    setMfaRequired(false);
+    setPendingAuthEmail("");
+    try {
+      await cerrarSesionAuth();
+    } catch {
+      /* ignore */
+    }
   }, []);
 
   return (
     <ClinicAuthContext.Provider
       value={{
         clinica,
-        isAuthenticated: Boolean(clinica),
+        isAuthenticated: Boolean(clinica) && !mfaRequired,
         authLoading,
+        mfaRequired,
+        pendingAuthEmail,
+        needsAuthUpgrade: Boolean(clinica) && !clinica?.auth_user_id,
         signIn,
+        signInWithGoogle,
         register,
+        verifyMfa,
+        upgradePassword,
+        hydrateFromAuth,
         refreshClinica,
         signOut,
       }}

@@ -1,9 +1,13 @@
 import { NextResponse } from "next/server";
 
-import { calcularTotales } from "@/lib/ecommerce/catalog";
+import { calcularTotales, stockDisponibleTalle, talleTieneStock } from "@/lib/ecommerce/catalog";
 import { catalogFromConfig, loadEcommerceConfig } from "@/lib/ecommerce/config";
 import { assertNaveConfigured, crearOrdenPagoNave, siteUrl } from "@/lib/ecommerce/nave";
-import { attachNaveCheckout, createPendingOrder } from "@/lib/ecommerce/orders";
+import {
+  attachNaveCheckout,
+  createPendingOrder,
+  updateOrderStatus,
+} from "@/lib/ecommerce/orders";
 
 export async function POST(request) {
   try {
@@ -18,8 +22,24 @@ export async function POST(request) {
     const config = await loadEcommerceConfig();
     const catalog = catalogFromConfig(config);
 
-    if (!catalog.TALLES.some((t) => t.id === talleId)) {
+    const talle = catalog.TALLES.find((t) => t.id === talleId);
+    if (!talle) {
       return NextResponse.json({ error: "Elegí un talle válido." }, { status: 400 });
+    }
+    if (!talleTieneStock(talle, 1)) {
+      return NextResponse.json(
+        { error: "Ese talle no tiene stock disponible." },
+        { status: 400 },
+      );
+    }
+    if (!talleTieneStock(talle, cantidad)) {
+      const stock = stockDisponibleTalle(talle);
+      return NextResponse.json(
+        {
+          error: `Solo hay ${stock} identificador${stock === 1 ? "" : "es"} disponible${stock === 1 ? "" : "s"} en ese talle.`,
+        },
+        { status: 400 },
+      );
     }
     if (!catalog.ENTREGAS.some((e) => e.id === entregaId)) {
       return NextResponse.json({ error: "Elegí una opción de entrega." }, { status: 400 });
@@ -49,15 +69,21 @@ export async function POST(request) {
     const base = siteUrl();
     const callbackUrl = `${base}/comprar/resultado?order=${order.id}`;
 
-    const nave = await crearOrdenPagoNave({
-      orderId: order.id,
-      talleId,
-      entregaId,
-      pagoId,
-      cantidad,
-      catalog,
-      callbackUrl,
-    });
+    let nave;
+    try {
+      nave = await crearOrdenPagoNave({
+        orderId: order.id,
+        talleId,
+        entregaId,
+        pagoId,
+        cantidad,
+        catalog,
+        callbackUrl,
+      });
+    } catch (naveErr) {
+      await updateOrderStatus(order.id, "cancelled").catch(() => {});
+      throw naveErr;
+    }
 
     await attachNaveCheckout(order.id, {
       navePaymentId: nave.navePaymentId,

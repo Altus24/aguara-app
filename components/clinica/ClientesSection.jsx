@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import CitaForm from "@/components/clinica/CitaForm";
-import { ConsultaForm, DetalleConsulta } from "@/components/clinica/HistoriasSection";
+import { ConsultaForm, DetalleConsulta, detalleEliminarHistoria } from "@/components/clinica/HistoriasSection";
 import { FichaPaciente } from "@/components/clinica/PacientesSection";
 import useHcJpegExport from "@/components/clinica/useHcJpegExport";
 import useClinicaCabeceraOptions from "@/components/clinica/useClinicaCabeceraOptions";
@@ -66,6 +66,7 @@ import {
   crearPaciente,
   crearPago,
   eliminarCliente,
+  eliminarConsulta,
   listarCitasRango,
   listarClientesPaginado,
   listarArchivosPorConsultaIds,
@@ -269,6 +270,7 @@ export default function ClientesSection({
         clinicaNombre={clinicaNombre}
         clienteId={clienteFocusId}
         initialEditing={false}
+        readOnly={readOnly}
         onBack={() => {
           setClienteFocusId(null);
           void reload({ silent: true });
@@ -1523,6 +1525,7 @@ export function FichaCliente({
   clienteId,
   onBack,
   initialEditing = false,
+  readOnly = false,
 }) {
   const [cliente, setCliente] = useState(null);
   const [mascotas, setMascotas] = useState([]);
@@ -1689,6 +1692,7 @@ export function FichaCliente({
       <FichaPaciente
         clinicaId={clinicaId}
         pacienteId={perfilMascotaId}
+        readOnly={readOnly}
         onBack={() => {
           setPerfilMascotaId(null);
           load();
@@ -1759,6 +1763,25 @@ export function FichaCliente({
     if (days === 0) return "hoy";
     if (days === 1) return "en 1 día";
     return `en ${days} días`;
+  }
+
+  async function handleEliminarConsulta(c) {
+    if (readOnly || !c?.id) return;
+    if (c.clinica_id && c.clinica_id !== clinicaId) return;
+    if (!(await confirmEliminar(detalleEliminarHistoria(c)))) return;
+    setError("");
+    try {
+      await eliminarConsulta(c.id, { clinicaId });
+      if (String(selectedConsultaId) === String(c.id)) setSelectedConsultaId(null);
+      setVisitas((prev) => (prev || []).filter((row) => String(row.id) !== String(c.id)));
+      setVisitaArchivos((prev) =>
+        (prev || []).filter((row) => String(row.consulta_id) !== String(c.id)),
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "No se pudo eliminar la historia clínica.",
+      );
+    }
   }
 
   return (
@@ -2157,7 +2180,8 @@ export function FichaCliente({
                 <ul className="space-y-2">
                   {mascotas.slice(0, 5).map((m) => {
                     const edad = formatEdad(m.fecha_nacimiento);
-                    const activa = m.fallecido !== true && m.activo !== false;
+                    const sinPermiso = Boolean(m.sin_permiso);
+                    const activa = m.fallecido !== true && m.activo !== false && !sinPermiso;
                     return (
                       <li key={m.id} className="flex items-center gap-2">
                         {m.foto_url ? (
@@ -2201,7 +2225,7 @@ export function FichaCliente({
                               activa ? "bg-emerald-500" : "bg-slate-400"
                             }`}
                           />
-                          {activa ? "Activo" : "Inactivo"}
+                          {m.fallecido ? "Fallecido/a" : sinPermiso ? "Sin permiso" : activa ? "Activo" : "Inactivo"}
                         </span>
                       </li>
                     );
@@ -2293,6 +2317,17 @@ export function FichaCliente({
                           >
                             <IconEye className="h-3.5 w-3.5" />
                           </button>
+                          {!readOnly ? (
+                            <button
+                              type="button"
+                              className="grid size-7 place-items-center rounded-md text-slate-500 transition hover:bg-red-50 hover:text-red-600"
+                              aria-label="Eliminar historia clínica"
+                              title="Eliminar"
+                              onClick={() => void handleEliminarConsulta(v)}
+                            >
+                              <IconTrash className="h-3.5 w-3.5" />
+                            </button>
+                          ) : null}
                         </div>
                       </li>
                     );
@@ -2368,7 +2403,19 @@ export function FichaCliente({
               consultaId={selectedConsultaId}
               vets={vets}
               hideBack
+              readOnly={readOnly}
               onBack={() => setSelectedConsultaId(null)}
+              onDeleted={(deleted) => {
+                const id = deleted?.id || selectedConsultaId;
+                setVisitas((prev) =>
+                  (prev || []).filter((row) => String(row.id) !== String(id)),
+                );
+                setVisitaArchivos((prev) =>
+                  (prev || []).filter((row) => String(row.consulta_id) !== String(id)),
+                );
+                setSelectedConsultaId(null);
+                void loadDatos();
+              }}
               onChanged={async () => {
                 void loadDatos();
               }}

@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
 
+import { IconTrash } from "@/components/panel/icons";
 import { PanelModal, PanelPageHeader } from "@/components/panel/ui";
 import MascotaRegistroFields, {
   EMPTY_PET_FORM,
@@ -15,11 +16,12 @@ import {
   primaryBtnClass,
   secondaryBtnClass,
 } from "@/components/tutor/ui";
-import { confirmGuardar } from "@/lib/confirmAction";
+import { confirmEliminar, confirmGuardar } from "@/lib/confirmAction";
 import {
   MASCOTA_PHOTO_TYPES,
   chapitaDisponibleParaActivar,
   crearMascotaSinChapita,
+  eliminarMascotaTutor,
   prepareMascotaPhotoFile,
   vincularChapitaAMascotaDigital,
 } from "@/lib/chapitas/mascotasTutor";
@@ -51,6 +53,7 @@ export default function MascotasSection({
   const [mascotaDigitalId, setMascotaDigitalId] = useState("");
   const [message, setMessage] = useState("");
   const [clinicas, setClinicas] = useState([]);
+  const [deletingId, setDeletingId] = useState("");
 
   useEffect(() => {
     if (!initialPerfilId) return;
@@ -229,6 +232,32 @@ export default function MascotasSection({
     }
   }
 
+  async function handleEliminar(mascota) {
+    if (!mascota?.chapita_id || mascota.acceso_compartido) return;
+    const nombre = mascota.nombre || "esta mascota";
+    if (
+      !(await confirmEliminar(
+        `la mascota “${nombre}” y actualizar las clínicas donde está cargada`,
+      ))
+    ) {
+      return;
+    }
+    setDeletingId(mascota.chapita_id);
+    setError("");
+    setMessage("");
+    try {
+      await eliminarMascotaTutor(tutor, mascota.chapita_id);
+      setMascotas((prev) => prev.filter((item) => item.chapita_id !== mascota.chapita_id));
+      if (perfilId === mascota.chapita_id) setPerfilId(null);
+      setMessage(`Mascota “${nombre}” eliminada.`);
+      void reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo eliminar la mascota.");
+    } finally {
+      setDeletingId("");
+    }
+  }
+
   if (perfilId) {
     return (
       <TutorMascotaPerfil
@@ -236,6 +265,11 @@ export default function MascotasSection({
         embedded
         onBack={() => {
           setPerfilId(null);
+          void reload();
+        }}
+        onDeleted={() => {
+          setPerfilId(null);
+          setMessage("Mascota eliminada.");
           void reload();
         }}
         onChapitaIdChange={(id) => setPerfilId(id)}
@@ -418,6 +452,7 @@ export default function MascotasSection({
         <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3">
           {mascotas.map((m) => {
             const canOpen = Boolean(m.chapita_id);
+            const canDelete = Boolean(m.chapita_id) && !m.acceso_compartido;
             const content = (
               <>
                 {m.foto_url ? (
@@ -477,12 +512,14 @@ export default function MascotasSection({
             );
 
             return (
-              <li key={m.key} className="min-w-0">
+              <li key={m.key} className="relative min-w-0">
                 {canOpen ? (
                   <button
                     type="button"
                     onClick={() => setPerfilId(m.chapita_id)}
-                    className="flex h-full w-full items-center gap-3 rounded-xl border border-stone-200 bg-white p-3 text-left transition hover:border-aguara-orange/40 hover:bg-aguara-cream/30 sm:gap-4"
+                    className={`flex h-full w-full items-center gap-3 rounded-xl border border-stone-200 bg-white p-3 text-left transition hover:border-aguara-orange/40 hover:bg-aguara-cream/30 sm:gap-4 ${
+                      canDelete ? "pr-12" : ""
+                    }`}
                   >
                     {content}
                   </button>
@@ -491,6 +528,18 @@ export default function MascotasSection({
                     {content}
                   </div>
                 )}
+                {canDelete ? (
+                  <button
+                    type="button"
+                    className="absolute right-2 top-2 inline-flex size-8 items-center justify-center rounded-lg text-stone-500 transition hover:bg-red-50 hover:text-red-700 disabled:opacity-60"
+                    title="Eliminar mascota"
+                    aria-label={`Eliminar ${m.nombre || "mascota"}`}
+                    disabled={Boolean(deletingId)}
+                    onClick={() => void handleEliminar(m)}
+                  >
+                    <IconTrash className="h-4 w-4" />
+                  </button>
+                ) : null}
               </li>
             );
           })}

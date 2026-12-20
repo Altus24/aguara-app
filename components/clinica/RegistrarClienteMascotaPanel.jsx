@@ -250,7 +250,8 @@ export default function RegistrarClienteMascotaPanel({
           <p className="text-sm font-semibold text-aguara-ink">Registrar cliente y mascota</p>
           <p className="mt-1 text-xs text-stone-600">
             Se crea el cliente de la clínica y el tutor Aguará. Pedile que complete calle, localidad y
-            Maps en su perfil. Por ahora la contraseña del portal tutor es el mismo email.
+            Maps en su perfil. Después puede registrarse en Aguará con el mismo email para entrar
+            al portal.
           </p>
         </div>
         {onCancel ? (

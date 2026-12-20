@@ -18,6 +18,7 @@ import {
 } from "@/lib/chapitas/mascotaPerfil";
 import {
   chapitaDisponibleParaActivar,
+  eliminarMascotaTutor,
   vincularChapitaAMascotaDigital,
 } from "@/lib/chapitas/mascotasTutor";
 import BackButton, { IconArrowLeft } from "@/components/shared/BackButton";
@@ -119,6 +120,7 @@ import {
 export default function TutorMascotaPerfil({
   chapitaId: chapitaIdProp,
   onBack = null,
+  onDeleted = null,
   onChapitaIdChange = null,
   embedded = false,
 } = {}) {
@@ -173,6 +175,7 @@ export default function TutorMascotaPerfil({
   const [fotoMsg, setFotoMsg] = useState("");
   const [busyPerdida, setBusyPerdida] = useState(false);
   const [perdidaMsg, setPerdidaMsg] = useState("");
+  const [busyEliminar, setBusyEliminar] = useState(false);
   /** Pestaña de ficha clínica: vacunas | consultas | tratamientos */
   const [fichaTab, setFichaTab] = useState("vacunas");
   const [consultaAbierta, setConsultaAbierta] = useState(null);
@@ -737,6 +740,38 @@ export default function TutorMascotaPerfil({
     }
   }
 
+  const esTitular = Boolean(tutor?.id && perfil.tutor_id && String(perfil.tutor_id) === String(tutor.id));
+
+  async function handleEliminarMascota() {
+    if (!esTitular || busyEliminar) return;
+    const nombre = perfil.nombre || "esta mascota";
+    if (
+      !(await confirmEliminar(
+        `la mascota “${nombre}” y actualizar las clínicas donde está cargada`,
+      ))
+    ) {
+      return;
+    }
+    setBusyEliminar(true);
+    setError("");
+    try {
+      await eliminarMascotaTutor(tutor, perfil.chapitaId || chapitaId);
+      if (typeof onDeleted === "function") {
+        onDeleted();
+        return;
+      }
+      if (typeof onBack === "function") {
+        onBack();
+        return;
+      }
+      router.push("/tutor?tab=mascotas");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo eliminar la mascota.");
+    } finally {
+      setBusyEliminar(false);
+    }
+  }
+
   return (
     <section
       className={
@@ -761,12 +796,25 @@ export default function TutorMascotaPerfil({
             </Link>
           </div>
         )}
-        <Link
-          href="/tutor?tab=recordatorios"
-          className="text-sm font-medium text-aguara-orange underline"
-        >
-          Ver todos los recordatorios
-        </Link>
+        <div className="flex flex-wrap items-center gap-3">
+          <Link
+            href="/tutor?tab=recordatorios"
+            className="text-sm font-medium text-aguara-orange underline"
+          >
+            Ver todos los recordatorios
+          </Link>
+          {esTitular ? (
+            <button
+              type="button"
+              className="inline-flex items-center gap-1.5 text-sm font-medium text-red-700 hover:underline disabled:opacity-60"
+              disabled={busyEliminar}
+              onClick={() => void handleEliminarMascota()}
+            >
+              <IconTrash className="h-4 w-4" />
+              {busyEliminar ? "Eliminando…" : "Eliminar mascota"}
+            </button>
+          ) : null}
+        </div>
       </div>
 
       <div className={`${cardClass} mb-5`}>

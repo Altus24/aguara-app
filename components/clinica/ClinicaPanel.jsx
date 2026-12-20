@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
+import AuthUpgradeBanner from "@/components/auth/AuthUpgradeBanner";
 import PushEnableControl from "@/components/chapitas/PushEnableControl";
 import { ClinicaLogoMark } from "@/components/clinica/ui";
 import DashboardSection from "@/components/clinica/DashboardSection";
@@ -132,7 +133,16 @@ function NotifCloseButton({ onClick }) {
 }
 
 export default function ClinicaPanel() {
-  const { clinica, isAuthenticated, authLoading, signOut, refreshClinica } = useClinicAuth();
+  const {
+    clinica,
+    isAuthenticated,
+    authLoading,
+    signOut,
+    refreshClinica,
+    needsAuthUpgrade,
+    upgradePassword,
+    signInWithGoogle,
+  } = useClinicAuth();
   const { vista } = usePanelView();
   useBindPanelView("clinica", clinica?.id);
   const { useMobileShell, useDesktopShell } = usePanelShellMode(vista);
@@ -293,9 +303,9 @@ export default function ClinicaPanel() {
   const navItems = acceso.canViewOps ? NAV : NAV_PENDIENTE;
   const readOnly = acceso.modo === "lectura";
 
-  function handleSignOut() {
+  async function handleSignOut() {
     setMenuOpen(false);
-    signOut();
+    await signOut();
     // Hard nav: evita soft-nav a /clinica/login (redirect server) y race de polls.
     if (typeof window !== "undefined") {
       window.location.assign(`${CLINICA_LOGIN_HREF}&from=${encodeURIComponent("/clinica")}`);
@@ -603,6 +613,14 @@ export default function ClinicaPanel() {
   const panelContent = (
     <>
       {!useMobileShell ? <PanelBackBar /> : null}
+      {needsAuthUpgrade ? (
+        <AuthUpgradeBanner
+          email={clinica.email}
+          rol="clinica"
+          onUpgradePassword={upgradePassword}
+          onGoogle={() => signInWithGoogle("/clinica")}
+        />
+      ) : null}
       {pendienteBanner}
       {lecturaBanner}
       {acceso.canViewOps ? alertsBanner : null}
@@ -612,6 +630,7 @@ export default function ClinicaPanel() {
           <DashboardSection
             clinicaId={clinica.id}
             onNavigate={onNavigateFromDashboard}
+            isActive={tab === "dashboard"}
           />
         </div>
       ) : null}
