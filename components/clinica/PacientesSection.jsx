@@ -78,23 +78,10 @@ import {
   leerVigenciaDesparasitacion,
 } from "@/lib/chapitas/desparasitacionVigencia";
 import { IconArrowLeft } from "@/components/shared/BackButton";
+import MascotaPerfilCabecera from "@/components/mascotas/MascotaPerfilCabecera";
 import ReadField from "@/components/shared/ReadField";
 import {
-  IconAlergias,
-  IconCastrado,
-  IconChip,
-  IconColor,
-  IconEdad,
-  IconEnfermedad,
-  IconEspecie,
-  IconNotas,
   IconPencil,
-  IconPeso,
-  IconQr,
-  IconRaza,
-  IconSexo,
-  IconSistema,
-  IconTemperamento,
   IconTutor,
   IconWhatsApp,
 } from "@/components/shared/petProfileIcons";
@@ -133,7 +120,10 @@ import RazaCombobox from "@/components/mascotas/RazaCombobox";
 import { crearTratamiento } from "@/lib/chapitas/mascotaPerfil";
 import { verificarTutorAntesDeCrear } from "@/lib/chapitas/verificarTutorAlta";
 import { useClinicAuth } from "@/context/ClinicAuthContext";
-import { loadCached } from "@/lib/chapitas/clinicaCatalogCache";
+import {
+  invalidateClinicaCatalogCache,
+  loadCached,
+} from "@/lib/chapitas/clinicaCatalogCache";
 import {
   actualizarVacunaTutor,
   eliminarVacunaTutor,
@@ -203,31 +193,6 @@ function castradoToForm(value) {
   if (value === false || value === "no") return "no";
   if (value === "ns" || value == null) return "ns";
   return "";
-}
-
-function castradoLabel(value) {
-  if (value === true || value === "si") return "Sí";
-  if (value === false || value === "no") return "No";
-  if (value === "ns" || value == null) return "No sé";
-  return "—";
-}
-
-function formatEdadDetalle(fechaNacimiento) {
-  if (!fechaNacimiento) return null;
-  const nac = new Date(fechaNacimiento);
-  if (Number.isNaN(nac.getTime())) return null;
-  const hoy = new Date();
-  let meses =
-    (hoy.getFullYear() - nac.getFullYear()) * 12 + (hoy.getMonth() - nac.getMonth());
-  if (hoy.getDate() < nac.getDate()) meses -= 1;
-  if (meses < 0) meses = 0;
-  const años = Math.floor(meses / 12);
-  const mesesRest = meses % 12;
-  const parts = [];
-  if (años > 0) parts.push(`${años}a`);
-  if (mesesRest > 0) parts.push(`${mesesRest}m`);
-  if (parts.length === 0) parts.push("<1m");
-  return parts.join(" ");
 }
 
 function whatsappHrefFromPhone(telefono) {
@@ -326,7 +291,12 @@ export default function PacientesSection({
     return () => clearTimeout(t);
   }, [busqueda]);
 
-  async function fetchPage({ offset = 0, append = false, silent = false } = {}) {
+  async function fetchPage({
+    offset = 0,
+    append = false,
+    silent = false,
+    reconciliar,
+  } = {}) {
     const seq = ++requestSeq.current;
     if (append) setLoadingMore(true);
     else if (!silent) setLoading(true);
@@ -338,7 +308,7 @@ export default function PacientesSection({
         clienteId: clienteFiltroId || null,
         limit: pageSize,
         offset,
-        reconciliar: offset === 0 && !append,
+        reconciliar: reconciliar ?? (offset === 0 && !append),
       });
       if (seq !== requestSeq.current) return;
       setTotal(result.total || 0);
@@ -368,8 +338,8 @@ export default function PacientesSection({
     }
   }
 
-  async function reloadPacientes({ silent = false } = {}) {
-    await fetchPage({ offset: 0, append: false, silent });
+  async function reloadPacientes({ silent = false, reconciliar } = {}) {
+    await fetchPage({ offset: 0, append: false, silent, reconciliar });
   }
 
   async function openModalNueva() {
@@ -761,6 +731,7 @@ export default function PacientesSection({
           clientes={clientes}
           submitLabel="Guardar mascota"
           onClientCreated={async (cliente) => {
+            invalidateClinicaCatalogCache(clinicaId, "clientes");
             if (cliente?.id) {
               setClientes((prev) => {
                 if ((prev || []).some((c) => String(c.id) === String(cliente.id))) return prev;
@@ -775,9 +746,20 @@ export default function PacientesSection({
               setClientes((await listarClientes(clinicaId)) ?? []);
             }
           }}
-          onCreated={async () => {
+          onCreated={async (creado) => {
             setModalNueva(false);
-            await reloadPacientes({ silent: true });
+            const sinFiltro =
+              !busquedaDebounced &&
+              (!especieFiltro || especieFiltro === "todas") &&
+              !clienteFiltroId;
+            if (creado?.id && sinFiltro) {
+              setPacientes((prev) => [
+                creado,
+                ...(prev || []).filter((p) => String(p.id) !== String(creado.id)),
+              ]);
+              setTotal((n) => n + 1);
+            }
+            void reloadPacientes({ silent: true, reconciliar: false });
           }}
         />
       </PanelModal>
@@ -870,20 +852,34 @@ export function NuevoPacienteForm({
     }
     let tutorVerif = null;
     if (modoTutor === "nuevo") {
-      tutorVerif = await verificarTutorAntesDeCrear(clinicaId, {
-        email: form.nuevo_cliente_email,
-        telefono: form.nuevo_cliente_telefono,
-        telefono_secundario: form.nuevo_cliente_telefono_secundario,
-        dni: form.nuevo_cliente_dni,
-      });
-      if (!tutorVerif) return;
+      setSaving(true);
+      try {
+        tutorVerif = await verificarTutorAntesDeCrear(clinicaId, {
+          email: form.nuevo_cliente_email,
+          telefono: form.nuevo_cliente_telefono,
+          telefono_secundario: form.nuevo_cliente_telefono_secundario,
+          dni: form.nuevo_cliente_dni,
+        });
+      } catch (err) {
+        setSaving(false);
+        setError(err instanceof Error ? err.message : "No se pudo verificar el tutor.");
+        return;
+      }
+      if (!tutorVerif) {
+        setSaving(false);
+        return;
+      }
     }
-    if (!(await confirmGuardar("el nuevo paciente"))) return;
+    if (!(await confirmGuardar("el nuevo paciente"))) {
+      setSaving(false);
+      return;
+    }
     setSaving(true);
     try {
       let clienteId = form.cliente_id;
+      let clienteCreado = null;
       if (modoTutor === "nuevo") {
-        const cliente = await crearCliente(
+        clienteCreado = await crearCliente(
           clinicaId,
           {
             nombre_completo: form.nuevo_cliente_nombre,
@@ -893,15 +889,16 @@ export function NuevoPacienteForm({
             direccion: form.nuevo_cliente_direccion,
             dni: form.nuevo_cliente_dni,
           },
-          { tutorKnown: tutorVerif?.coincidencia },
+          { tutorKnown: tutorVerif?.coincidencia, busquedaHecha: true },
         );
-        clienteId = cliente.id;
-        await onClientCreated?.(cliente);
+        clienteId = clienteCreado.id;
+        await onClientCreated?.(clienteCreado);
       }
       if (!clienteId) throw new Error("Seleccioná un tutor existente o registrá uno nuevo.");
       // Una sola subida/compresión dentro de crearPaciente (foto ya preparada en handlePhoto).
-      await crearPaciente(clinicaId, {
+      const creado = await crearPaciente(clinicaId, {
         cliente_id: clienteId,
+        cliente: clienteCreado,
         nombre: form.nombre_mascota,
         especie: form.especie,
         raza: form.raza,
@@ -922,7 +919,7 @@ export function NuevoPacienteForm({
         clinica_ref_direccion: form.clinica_ref_direccion,
         clinica_ref_telefono: form.clinica_ref_telefono,
       });
-      await onCreated();
+      await onCreated(creado);
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo crear.");
     } finally {
@@ -1591,7 +1588,6 @@ export function FichaPaciente({
   const tutorTelefono = tutor?.telefono || "";
   const tutorWhatsappHref = whatsappHrefFromPhone(tutorTelefono);
   const identificadorPublico = formatIdentificadorPublico(paciente.chapita_codigo);
-  const edadDetalle = formatEdadDetalle(paciente.fecha_nacimiento);
 
   async function handleEliminarConsulta(c) {
     if (readOnly || !c?.id) return;
@@ -1653,8 +1649,8 @@ export function FichaPaciente({
         </div>
       </div>
 
+      {editing ? (
       <div className={cardClass}>
-        {editing ? (
           <form onSubmit={handleSavePerfil} className="space-y-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
@@ -1869,176 +1865,70 @@ export function FichaPaciente({
               {savingEdit ? "Guardando…" : "Guardar cambios"}
             </button>
           </form>
-        ) : (
-          <div className="space-y-5">
-            <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:gap-6">
-              <div className="mx-auto w-full max-w-[12rem] shrink-0 text-center lg:mx-0 lg:max-w-[10.5rem] lg:text-left">
-                {paciente.foto_url ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={paciente.foto_url}
-                    alt=""
-                    className="mx-auto aspect-square w-full rounded-xl object-cover ring-1 ring-stone-200"
-                  />
-                ) : (
-                  <span className="mx-auto grid aspect-square w-full place-items-center rounded-xl bg-[#FFF1E8] text-4xl font-semibold text-[#F26419]">
-                    {paciente.nombre?.charAt(0)?.toUpperCase() || "·"}
-                  </span>
-                )}
-                <input
-                  ref={fotoInputRef}
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  className="hidden"
-                  onChange={handleFotoChange}
-                />
-                <button
-                  type="button"
-                  disabled={uploadingFoto}
-                  className="mt-2 text-xs font-medium text-[#F26419] underline disabled:opacity-60"
-                  onClick={() => fotoInputRef.current?.click()}
-                >
-                  {uploadingFoto
-                    ? "Subiendo…"
-                    : paciente.foto_url
-                      ? "Cambiar foto"
-                      : "Agregar foto"}
-                </button>
-                <h2 className="mt-3 text-xl font-semibold leading-tight tracking-tight text-slate-900">
-                  {paciente.nombre}
-                </h2>
-                <p className="mt-1 text-[11px] leading-snug text-stone-500">
-                  {[paciente.especie, paciente.raza, paciente.sexo]
-                    .map((v) => String(v || "").trim())
-                    .filter(Boolean)
-                    .join(" · ") || "—"}
-                </p>
-                {paciente.fallecido ? (
-                  <span className="mt-1.5 inline-flex items-center rounded-full bg-stone-200 px-2 py-0.5 text-[11px] font-semibold text-stone-700">
-                    Fallecido/a
-                  </span>
-                ) : paciente.sin_permiso ? (
-                  <span className="mt-1.5 inline-flex items-center rounded-full bg-stone-200 px-2 py-0.5 text-[11px] font-semibold text-stone-700">
-                    Sin permiso
-                  </span>
-                ) : null}
-              </div>
-
-              <div className="grid min-w-0 flex-1 gap-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(16rem,0.9fr)] lg:gap-6">
-                <section className="min-w-0">
-                  <div className="mb-3 flex items-center justify-between gap-2">
-                    <h3 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-stone-400">
-                      Datos de la mascota
-                    </h3>
-                    <button
-                      type="button"
-                      title="Editar"
-                      aria-label="Editar datos de la mascota"
-                      className="inline-flex size-8 items-center justify-center rounded-lg text-[#F26419] transition hover:bg-[#FFF1E8]"
-                      onClick={() => {
-                        setEditForm(formFromPaciente(paciente));
-                        setEditing(true);
-                        setFichaMsg("");
-                        setFichaErr("");
-                      }}
-                    >
-                      <IconPencil className="h-4 w-4" />
-                    </button>
-                  </div>
-                  <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2 xl:grid-cols-3">
-                    <ReadField
-                      label="Especie"
-                      value={paciente.especie}
-                      icon={<IconEspecie />}
-                    />
-                    <ReadField label="Raza" value={paciente.raza} icon={<IconRaza />} />
-                    <ReadField label="Color" value={paciente.color} icon={<IconColor />} />
-                    <ReadField label="Sexo" value={paciente.sexo} icon={<IconSexo />} />
-                    <ReadField
-                      label="Castrado"
-                      value={castradoLabel(paciente.castrado)}
-                      icon={<IconCastrado />}
-                    />
-                    <ReadField
-                      label="Edad"
-                      value={edadDetalle || paciente.fecha_nacimiento || null}
-                      icon={<IconEdad />}
-                    >
-                      {edadDetalle || paciente.fecha_nacimiento ? (
-                        <div className="flex flex-col gap-0.5">
-                          {edadDetalle ? (
-                            <span className="text-sm tabular-nums text-aguara-ink">
-                              {edadDetalle}
-                            </span>
-                          ) : null}
-                          {paciente.fecha_nacimiento ? (
-                            <span className="text-[11px] tabular-nums text-stone-500">
-                              {formatDate(paciente.fecha_nacimiento)}
-                            </span>
-                          ) : null}
-                        </div>
-                      ) : null}
-                    </ReadField>
-                    <ReadField
-                      label="Peso"
-                      value={
-                        paciente.peso != null && paciente.peso !== ""
-                          ? `${paciente.peso} kg`
-                          : null
-                      }
-                      icon={<IconPeso />}
-                    />
-                    <ReadField
-                      label="Temperamento"
-                      value={paciente.temperamento}
-                      icon={<IconTemperamento />}
-                    />
-                    <ReadField
-                      label="Enfermedad"
-                      value={paciente.enfermedad}
-                      icon={<IconEnfermedad />}
-                    />
-                    <ReadField
-                      label="Alergias"
-                      value={paciente.alergias}
-                      icon={<IconAlergias />}
-                    />
-                    <ReadField
-                      label="Otros datos"
-                      value={paciente.notas}
-                      icon={<IconNotas />}
-                    />
-                  </div>
-                </section>
-
-                <section className="rounded-xl border border-stone-200 bg-stone-50/80 p-3.5 sm:p-4">
-                  <h3 className="mb-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-stone-400">
-                    Datos identificatorios
-                  </h3>
-                  <div className="space-y-3">
-                    <ReadField
-                      label="ID de Sistema"
-                      value={paciente.nro_sistema}
-                      icon={<IconSistema />}
-                    />
-                    <ReadField
-                      label="Identificador QR"
-                      value={identificadorPublico}
-                      icon={<IconQr />}
-                    />
-                    <ReadField label="Número de Chip" value={paciente.chip} icon={<IconChip />} />
-                  </div>
-                </section>
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-stretch">
-              <section className="w-full shrink-0 rounded-xl border border-stone-200 bg-stone-50/80 p-3.5 text-left sm:w-[10.5rem]">
-                <h3 className="mb-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-stone-400">
+      </div>
+      ) : (
+        <>
+          <input
+            ref={fotoInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            className="hidden"
+            onChange={handleFotoChange}
+          />
+          <MascotaPerfilCabecera
+            nombre={paciente.nombre}
+            fotoUrl={paciente.foto_url}
+            especie={paciente.especie}
+            raza={paciente.raza}
+            sexo={paciente.sexo}
+            peso={paciente.peso}
+            castrado={paciente.castrado}
+            temperamento={paciente.temperamento}
+            fechaNacimiento={paciente.fecha_nacimiento}
+            color={paciente.color}
+            enfermedad={paciente.enfermedad}
+            alergias={paciente.alergias}
+            medicacion={paciente.medicacion}
+            otrosDatos={paciente.notas}
+            nroSistema={paciente.nro_sistema}
+            identificadorQr={identificadorPublico}
+            chip={paciente.chip}
+            fallecido={Boolean(paciente.fallecido)}
+            extraBadges={
+              paciente.sin_permiso && !paciente.fallecido ? (
+                <span className="inline-flex items-center rounded-full bg-stone-200 px-2.5 py-1 text-[12px] font-medium text-stone-700">
+                  Sin permiso
+                </span>
+              ) : null
+            }
+            onEdit={
+              readOnly
+                ? null
+                : () => {
+                    setEditForm(formFromPaciente(paciente));
+                    setEditing(true);
+                    setFichaMsg("");
+                    setFichaErr("");
+                  }
+            }
+            onFotoClick={() => fotoInputRef.current?.click()}
+            uploadingFoto={uploadingFoto}
+            canChangeFoto={!readOnly}
+            atencion={{
+              title: "Atención en consulta:",
+              text:
+                String(paciente.notas_internas || "").trim() ||
+                String(paciente.notas || "").trim(),
+              emptyLabel: readOnly ? "" : "Tocá para cargar notas internas…",
+              onClick: readOnly ? null : openNotasInternasModal,
+            }}
+            extraHeader={
+              <div className="rounded-xl bg-white/75 px-3.5 py-3 ring-1 ring-white/90">
+                <h3 className="text-[11px] font-semibold uppercase tracking-[0.1em] text-stone-500">
                   Tutor
                 </h3>
                 {tutor?.nombre_completo ? (
-                  <div className="space-y-2.5">
+                  <div className="mt-2.5 space-y-2">
                     <ReadField
                       label="Nombre"
                       value={tutor.nombre_completo}
@@ -2080,37 +1970,13 @@ export function FichaPaciente({
                     </div>
                   </div>
                 ) : (
-                  <p className="text-sm text-stone-500">Sin tutor asociado</p>
+                  <p className="mt-2 text-sm text-stone-500">Sin tutor asociado</p>
                 )}
-              </section>
-
-              <button
-                type="button"
-                onClick={openNotasInternasModal}
-                className="flex min-h-[7.5rem] min-w-0 flex-1 items-start gap-3 rounded-xl border border-amber-200/80 bg-[#FFF8E8] px-3.5 py-3 text-left transition hover:border-amber-300 hover:bg-[#FFF3D6]"
-                title="Notas internas (solo clínica)"
-              >
-                <span className="mt-0.5 text-amber-700">
-                  <IconNotas className="h-4 w-4" />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-semibold text-stone-800">Notas internas</span>
-                    <IconPencil className="h-3.5 w-3.5 shrink-0 text-stone-400" />
-                  </span>
-                  {paciente.notas_internas?.trim() ? (
-                    <p className="mt-1 whitespace-pre-wrap text-sm leading-snug text-stone-600">
-                      {paciente.notas_internas}
-                    </p>
-                  ) : (
-                    <p className="mt-1 text-sm text-stone-400">Tocá para cargar notas internas…</p>
-                  )}
-                </span>
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
+              </div>
+            }
+          />
+        </>
+      )}
 
       <PanelModal
         open={showNotasInternasModal}

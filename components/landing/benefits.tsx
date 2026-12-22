@@ -4,24 +4,24 @@ import { Reveal } from "@/components/landing/reveal";
 
 const benefits = [
   {
-    src: "/landing/beneficio-seguridad.png",
-    title: "Seguridad total",
+    src: "/landing/beneficio-seguridad-v2.png",
+    title: "Seguridad para tu mascota",
     body: "Si se pierde, quien la encuentra abre el perfil y avisa al tutor al instante.",
   },
   {
-    src: "/landing/beneficio-cuotas.png",
+    src: "/landing/beneficio-cuotas-v2.png",
     title: "Sin cuotas mensuales",
-    body: "Pagás el tag una vez. El perfil digital y el registro quedan sin abono recurrente.",
+    body: "Comprás el identificador QR una vez, y el perfil digital e historial clínico de tu mascota es gratuito de por vida.",
   },
   {
-    src: "/landing/beneficio-ficha.png",
+    src: "/landing/beneficio-ficha-v2.png",
     title: "Ficha médica digital",
     body: "Vacunas, controles y tratamientos quedan en la historia clínica de la mascota.",
   },
   {
-    src: "/landing/beneficio-confianza.png",
-    title: "Confianza y control de datos",
-    body: "Solo quien escanea ve la ficha de esa mascota. Vos autorizás a las clínicas que pueden ver la historia clínica completa.",
+    src: "/landing/beneficio-datos-v2.png",
+    title: "Control de datos",
+    body: "Quien escanea el identificador QR de tu mascota solo ve información básica y los datos de contacto. Su historia clínica es privada para vos y su clínica de cabecera.",
   },
 ] as const;
 
@@ -30,9 +30,9 @@ export function Benefits() {
     <section id="beneficios" className="scroll-mt-20 border-t border-stone-200/80 bg-white">
       <div className="mx-auto max-w-6xl px-6 py-20 sm:py-24">
         <Reveal>
-          <p className="text-sm font-medium text-aguara-orange">Beneficios principales</p>
+          <p className="text-sm font-medium text-aguara-orange">Beneficios para el tutor</p>
           <h2 className="mt-3 max-w-2xl text-balance text-3xl font-semibold tracking-tight text-aguara-ink sm:text-4xl">
-            Beneficios clave
+            Beneficios para el tutor
           </h2>
         </Reveal>
         <div className="mt-12 grid gap-5 sm:grid-cols-2">

@@ -177,7 +177,7 @@ export default function UnifiedLogin() {
   const helpText =
     rol === "clinica"
       ? "Usá el email de la clínica. Si todavía no creaste una contraseña nueva, el ingreso temporal sigue disponible."
-      : "Usá el email con el que te registraste. Si todavía no creaste una contraseña nueva, el ingreso temporal sigue disponible.";
+      : "Usá el email con el que te registraron. En el primer ingreso, la contraseña es el mismo email. Después te pedimos crear una propia.";
 
   return (
     <AuthShell

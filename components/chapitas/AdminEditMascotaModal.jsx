@@ -161,6 +161,27 @@ function AdminEditMascotaModal({ mascota, onClose, onSaved }) {
       return;
     }
 
+    try {
+      const { propagarDatosMascotaAClinicaPacientes } = await import('@/lib/chapitas/tutorPortal');
+      await propagarDatosMascotaAClinicaPacientes(data.id);
+    } catch (syncErr) {
+      console.error('No se pudo alinear la ficha clínica con el QR:', syncErr);
+    }
+
+    if (data.tutor_id) {
+      try {
+        const { actualizarTutor } = await import('@/lib/chapitas/tutores');
+        await actualizarTutor(data.tutor_id, {
+          nombreCompleto: form.nombre_dueno.trim(),
+          email: form.email_tutor.trim().toLowerCase(),
+          telefono: form.telefono_contacto.trim(),
+          telefonoSecundario: form.telefono_secundario.trim() || null,
+        });
+      } catch (tutorErr) {
+        console.error('No se pudo alinear el tutor con el contacto del QR:', tutorErr);
+      }
+    }
+
     onSaved(data);
     onClose();
   };

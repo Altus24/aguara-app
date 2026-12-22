@@ -87,26 +87,7 @@ import {
 } from "@/components/hc/ConsultaHistorialUi";
 import { ConsultaHistorialTable } from "@/components/hc/ConsultaHistorialTable";
 import { formatIdentificadorPublico } from "@/lib/chapitas/chapitaId";
-import ReadField from "@/components/shared/ReadField";
-import {
-  IconCastrado,
-  IconChip,
-  IconClinica,
-  IconColor,
-  IconEdad,
-  IconEnfermedad,
-  IconEspecie,
-  IconId,
-  IconAlergias,
-  IconMedicacion,
-  IconNotas,
-  IconPencil,
-  IconPeso,
-  IconRaza,
-  IconSexo,
-  IconSistema,
-  IconTemperamento,
-} from "@/components/shared/petProfileIcons";
+import MascotaPerfilCabecera from "@/components/mascotas/MascotaPerfilCabecera";
 import {
   Field,
   cardClass,
@@ -158,6 +139,7 @@ export default function TutorMascotaPerfil({
   const [clinicaRefMsg, setClinicaRefMsg] = useState("");
   const [savingClinicaRef, setSavingClinicaRef] = useState(false);
   const [showClinicaRefModal, setShowClinicaRefModal] = useState(false);
+  const [showClinicaInfoModal, setShowClinicaInfoModal] = useState(false);
   /** Select del modal de cabecera: id | "" | CLINICA_AGREGAR_VALUE */
   const [draftCabeceraSelect, setDraftCabeceraSelect] = useState("");
   const [draftRef, setDraftRef] = useState({
@@ -690,15 +672,14 @@ export default function TutorMascotaPerfil({
 
   if (!perfil) return null;
 
-  const castradoValor =
-    perfil.castrado === true ? "Sí" : perfil.castrado === false ? "No" : "N/S";
+  const clinicaCabecera = perfil.clinica_cabecera || null;
   const clinicaAsignada =
-    perfil.clinica_cabecera?.nombre || perfil.clinica_ref_nombre || null;
-  const clinicaUbicacion =
-    perfil.clinica_cabecera?.ciudad ||
-    perfil.clinica_ref_direccion ||
-    perfil.clinica_cabecera?.direccion ||
-    null;
+    clinicaCabecera?.nombre || perfil.clinica_ref_nombre || null;
+  const clinicaDireccion =
+    clinicaCabecera?.direccion || perfil.clinica_ref_direccion || null;
+  const clinicaCiudad = clinicaCabecera?.ciudad || null;
+  const clinicaTelefono =
+    clinicaCabecera?.telefono || perfil.clinica_ref_telefono || null;
   const identificadorQr =
     formatIdentificadorPublico(perfil.chapitaId || chapitaId) ||
     (sinChapita ? null : perfil.chapitaId || chapitaId);
@@ -783,42 +764,32 @@ export default function TutorMascotaPerfil({
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         {hideLocalBack ? (
           <button type="button" className={secondaryBtnClass} onClick={onBack}>
-            <IconArrowLeft className="h-4 w-4" /> Volver
+            <IconArrowLeft className="h-4 w-4" /> Volver al listado
           </button>
         ) : (
-          <div className="flex items-center gap-2">
-            <BackButton href="/tutor?tab=mascotas" label="Volver a mis mascotas" />
-            <Link
-              href="/tutor?tab=mascotas"
-              className="text-sm font-medium text-slate-600 hover:text-[#f37021]"
-            >
-              Mis mascotas
-            </Link>
-          </div>
+          <BackButton href="/tutor?tab=mascotas" label="Volver al listado" />
         )}
-        <div className="flex flex-wrap items-center gap-3">
-          <Link
-            href="/tutor?tab=recordatorios"
-            className="text-sm font-medium text-aguara-orange underline"
-          >
-            Ver todos los recordatorios
-          </Link>
+        <div className="flex flex-wrap items-center gap-2">
           {esTitular ? (
             <button
               type="button"
-              className="inline-flex items-center gap-1.5 text-sm font-medium text-red-700 hover:underline disabled:opacity-60"
+              title={busyEliminar ? "Eliminando…" : "Eliminar mascota"}
+              aria-label={busyEliminar ? "Eliminando…" : "Eliminar mascota"}
+              className="inline-flex size-9 items-center justify-center rounded-lg text-red-700 transition hover:bg-red-50 disabled:opacity-60"
               disabled={busyEliminar}
               onClick={() => void handleEliminarMascota()}
             >
               <IconTrash className="h-4 w-4" />
-              {busyEliminar ? "Eliminando…" : "Eliminar mascota"}
             </button>
           ) : null}
+          <Link href={sacarTurnoHref} className={primaryBtnClass}>
+            Sacar turno
+          </Link>
         </div>
       </div>
 
+      {editing ? (
       <div className={`${cardClass} mb-5`}>
-        {editing ? (
           <form onSubmit={handleSaveBasics} className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <p className="text-sm font-medium text-aguara-orange">Mi mascota</p>
@@ -1088,249 +1059,130 @@ export default function TutorMascotaPerfil({
               {saving ? "Guardando…" : "Guardar cambios"}
             </button>
           </form>
-        ) : (
-          <div className="space-y-5">
-            <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:gap-6">
-              <div className="mx-auto w-full max-w-[12rem] shrink-0 text-center lg:mx-0 lg:max-w-[10.5rem] lg:text-left">
-                {perfil.foto_url ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={perfil.foto_url}
-                    alt=""
-                    className="mx-auto aspect-square w-full rounded-xl object-cover ring-1 ring-stone-200"
-                  />
-                ) : (
-                  <span className="mx-auto grid aspect-square w-full place-items-center rounded-xl bg-[#FFF1E8] text-4xl font-semibold text-[#F26419]">
-                    {perfil.nombre?.charAt(0)?.toUpperCase() || "·"}
-                  </span>
-                )}
-                <input
-                  ref={fotoInputRef}
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  className="hidden"
-                  onChange={handleFotoChange}
-                />
-                <div className="mt-3 flex items-center justify-center gap-1.5 lg:justify-start">
-                  <h1 className="text-xl font-semibold leading-tight tracking-tight text-slate-900">
-                    {perfil.nombre}
-                  </h1>
+      </div>
+      ) : (
+        <div className="mb-5">
+          <input
+            ref={fotoInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            className="hidden"
+            onChange={handleFotoChange}
+          />
+          <MascotaPerfilCabecera
+            nombre={perfil.nombre}
+            fotoUrl={perfil.foto_url}
+            especie={perfil.especie}
+            raza={perfil.raza}
+            sexo={perfil.sexo}
+            peso={perfil.peso}
+            castrado={perfil.castrado}
+            temperamento={perfil.temperamento}
+            fechaNacimiento={perfil.fecha_nacimiento}
+            color={perfil.color}
+            enfermedad={perfil.enfermedad}
+            alergias={perfil.alergias}
+            medicacion={perfil.medicacion}
+            otrosDatos={perfil.datos_adicionales}
+            nroSistema={perfil.nro_sistema}
+            identificadorQr={identificadorQr}
+            chip={perfil.nro_chip}
+            fallecido={Boolean(perfil.fallecido)}
+            extraBadges={
+              <>
+                {sinChapita ? (
                   <button
                     type="button"
-                    disabled={uploadingFoto}
-                    title={perfil.foto_url ? "Cambiar foto" : "Agregar foto"}
-                    aria-label={perfil.foto_url ? "Cambiar foto" : "Agregar foto"}
-                    className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg text-[#F26419] transition hover:bg-[#FFF1E8] disabled:opacity-60"
-                    onClick={() => fotoInputRef.current?.click()}
+                    onClick={() => {
+                      setLinkMsg("");
+                      setError("");
+                      setShowVincularModal(true);
+                    }}
+                    className="inline-flex items-center justify-center gap-1 rounded-full bg-white px-2.5 py-1 text-[12px] font-semibold text-[#F26419] ring-1 ring-[#f3d7c4] transition hover:bg-[#fff4eb]"
                   >
-                    <IconCamera className="h-4 w-4" />
+                    <IconIdBadge className="h-3.5 w-3.5" />
+                    Sin identificador
                   </button>
-                </div>
-                <div className="mt-1.5 flex flex-wrap items-center justify-center gap-1.5 lg:justify-start">
-                  {sinChapita ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setLinkMsg("");
-                        setError("");
-                        setShowVincularModal(true);
-                      }}
-                      className="inline-flex items-center justify-center gap-1 rounded-full bg-[#FFF1E8] px-2.5 py-1 text-[11px] font-semibold text-[#F26419] transition hover:bg-[#ffe4d1]"
-                    >
-                      <IconIdBadge className="h-4 w-4" />
-                      Sin identificador
-                    </button>
-                  ) : (
-                    <span className="inline-flex items-center justify-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800">
-                      <IconIdBadge className="h-4 w-4" />
-                      QR activo
-                    </span>
-                  )}
-                  {perfil.perdida ? (
-                    <span
-                      className="inline-flex items-center rounded-full bg-red-100 px-2.5 py-1 text-[11px] font-semibold text-red-800"
-                      title={
-                        perfil.perdida_desde
-                          ? `Desde ${formatDateTime(perfil.perdida_desde)}`
-                          : undefined
-                      }
-                    >
-                      Perdida
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled={busyPerdida}
-                      onClick={handleTogglePerdida}
-                      className="inline-flex h-7 items-center justify-center rounded-full bg-red-600 px-2.5 text-[11px] font-semibold text-white hover:bg-red-700 disabled:opacity-60"
-                    >
-                      {busyPerdida ? "…" : "Perdida"}
-                    </button>
-                  )}
-                  {perfil.perdida ? (
-                    <button
-                      type="button"
-                      disabled={busyPerdida}
-                      onClick={handleTogglePerdida}
-                      className="inline-flex h-7 items-center justify-center rounded-full border border-stone-200 bg-white px-2.5 text-[11px] font-medium text-stone-700 hover:bg-stone-50 disabled:opacity-60"
-                    >
-                      {busyPerdida ? "…" : "Ya la encontré"}
-                    </button>
-                  ) : null}
-                  {perfil.fallecido ? (
-                    <span className="inline-flex items-center rounded-full bg-stone-200 px-2 py-0.5 text-[11px] font-semibold text-stone-700">
-                      Fallecido/a
-                    </span>
-                  ) : null}
-                </div>
+                ) : (
+                  <span className="inline-flex items-center justify-center gap-1 rounded-full bg-white px-2.5 py-1 text-[12px] font-semibold text-emerald-800 ring-1 ring-emerald-100">
+                    <IconIdBadge className="h-3.5 w-3.5" />
+                    QR activo
+                  </span>
+                )}
+                {perfil.perdida ? (
+                  <span
+                    className="inline-flex items-center rounded-full bg-red-100 px-2.5 py-1 text-[12px] font-semibold text-red-800"
+                    title={
+                      perfil.perdida_desde
+                        ? `Desde ${formatDateTime(perfil.perdida_desde)}`
+                        : undefined
+                    }
+                  >
+                    Perdida
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={busyPerdida}
+                    onClick={handleTogglePerdida}
+                    className="inline-flex h-7 items-center justify-center rounded-full bg-red-600 px-2.5 text-[12px] font-semibold text-white hover:bg-red-700 disabled:opacity-60"
+                  >
+                    {busyPerdida ? "…" : "Perdida"}
+                  </button>
+                )}
+                {perfil.perdida ? (
+                  <button
+                    type="button"
+                    disabled={busyPerdida}
+                    onClick={handleTogglePerdida}
+                    className="inline-flex h-7 items-center justify-center rounded-full border border-stone-200 bg-white px-2.5 text-[12px] font-medium text-stone-700 hover:bg-stone-50 disabled:opacity-60"
+                  >
+                    {busyPerdida ? "…" : "Ya la encontré"}
+                  </button>
+                ) : null}
+              </>
+            }
+            onEdit={() => setEditing(true)}
+            onFotoClick={() => fotoInputRef.current?.click()}
+            uploadingFoto={uploadingFoto}
+            atencion={
+              String(perfil.datos_adicionales || "").trim() ||
+              parseTemperamentos(perfil.temperamento).includes("Agresivo")
+                ? {
+                    title: "Atención:",
+                    text:
+                      String(perfil.datos_adicionales || "").trim() ||
+                      "Temperamento agresivo. Manejar con precaución.",
+                  }
+                : null
+            }
+            extraHeader={
+              <div className="rounded-xl bg-white/75 px-3.5 py-3 ring-1 ring-white/90">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-stone-500">
+                  Clínica de cabecera
+                </p>
+                {clinicaAsignada ? (
+                  <button
+                    type="button"
+                    onClick={() => setShowClinicaInfoModal(true)}
+                    className="mt-1.5 text-left text-sm font-semibold text-[#F26419] underline-offset-2 hover:underline"
+                  >
+                    {clinicaAsignada}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={openClinicaRefModal}
+                    className="mt-1.5 text-left text-sm text-stone-500 transition hover:text-[#F26419]"
+                  >
+                    Sin clínica de cabecera
+                  </button>
+                )}
               </div>
-
-              <div className="grid min-w-0 flex-1 gap-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(15rem,0.85fr)] lg:gap-6">
-                <section className="min-w-0">
-                  <div className="mb-3 flex items-center justify-between gap-2">
-                    <h3 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-stone-400">
-                      Datos de la mascota
-                    </h3>
-                    <button
-                      type="button"
-                      title="Editar"
-                      aria-label="Editar datos de la mascota"
-                      className="inline-flex size-8 items-center justify-center rounded-lg text-[#F26419] transition hover:bg-[#FFF1E8]"
-                      onClick={() => setEditing(true)}
-                    >
-                      <IconPencil className="h-4 w-4" />
-                    </button>
-                  </div>
-                  <div className="grid gap-x-5 gap-y-3 sm:grid-cols-2 xl:grid-cols-3">
-                    <ReadField label="Especie" value={perfil.especie} icon={<IconEspecie />} />
-                    <ReadField label="Raza" value={perfil.raza} icon={<IconRaza />} />
-                    <ReadField label="Color" value={perfil.color} icon={<IconColor />} />
-                    <ReadField label="Sexo" value={perfil.sexo} icon={<IconSexo />} />
-                    <ReadField
-                      label="Castrado"
-                      value={castradoValor}
-                      icon={<IconCastrado />}
-                    />
-                    <ReadField
-                      label="Edad"
-                      value={perfil.edad || perfil.fecha_nacimiento || null}
-                      icon={<IconEdad />}
-                    >
-                      {perfil.edad || perfil.fecha_nacimiento ? (
-                        <div className="flex flex-col gap-0.5">
-                          {perfil.edad ? (
-                            <span className="text-sm tabular-nums text-aguara-ink">
-                              {perfil.edad}
-                            </span>
-                          ) : null}
-                          {perfil.fecha_nacimiento ? (
-                            <span className="text-[11px] tabular-nums text-stone-500">
-                              {formatDate(perfil.fecha_nacimiento)}
-                            </span>
-                          ) : null}
-                        </div>
-                      ) : null}
-                    </ReadField>
-                    <ReadField
-                      label="Peso"
-                      value={
-                        perfil.peso != null && perfil.peso !== ""
-                          ? `${perfil.peso} kg`
-                          : null
-                      }
-                      icon={<IconPeso />}
-                    />
-                    <ReadField
-                      label="Temperamento"
-                      value={perfil.temperamento}
-                      icon={<IconTemperamento />}
-                    />
-                    <ReadField
-                      label="Enfermedad"
-                      value={perfil.enfermedad || null}
-                      icon={<IconEnfermedad />}
-                    />
-                    <ReadField
-                      label="Alergias"
-                      value={perfil.alergias || null}
-                      icon={<IconAlergias />}
-                    />
-                    <ReadField
-                      label="Medicación"
-                      value={perfil.medicacion || null}
-                      icon={<IconMedicacion />}
-                    />
-                    <ReadField
-                      label="Otros datos"
-                      value={perfil.datos_adicionales || null}
-                      icon={<IconNotas />}
-                    />
-                  </div>
-                </section>
-
-                <div className="space-y-4">
-                  <section className="rounded-xl border border-stone-200 bg-stone-50/80 p-3.5 sm:p-4">
-                    <h3 className="mb-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-stone-400">
-                      Identificadores
-                    </h3>
-                    <div className="space-y-2">
-                      <div className="rounded-lg bg-white px-3 py-2 ring-1 ring-stone-200/80">
-                        <ReadField
-                          label="ID de Sistema"
-                          value={perfil.nro_sistema}
-                          icon={<IconSistema />}
-                        />
-                      </div>
-                      <div className="rounded-lg bg-white px-3 py-2 ring-1 ring-stone-200/80">
-                        <ReadField
-                          label="Identificador QR"
-                          value={identificadorQr}
-                          icon={<IconId />}
-                        />
-                      </div>
-                      <div className="rounded-lg bg-white px-3 py-2 ring-1 ring-stone-200/80">
-                        <ReadField label="Chip" value={perfil.nro_chip} icon={<IconChip />} />
-                      </div>
-                    </div>
-                  </section>
-
-                  <section className="rounded-xl border border-stone-200 bg-white p-3.5 sm:p-4">
-                    <div className="mb-2 flex items-center justify-between gap-2">
-                      <h3 className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-stone-400">
-                        <IconClinica className="h-5 w-5 text-[#F26419]" />
-                        Clínica de cabecera
-                      </h3>
-                      <button
-                        type="button"
-                        title="Editar clínica"
-                        aria-label="Editar clínica de cabecera"
-                        className="inline-flex size-7 items-center justify-center rounded-lg text-[#F26419] transition hover:bg-[#FFF1E8]"
-                        onClick={openClinicaRefModal}
-                      >
-                        <IconPencil className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                    {clinicaAsignada ? (
-                      <div>
-                        <p className="text-sm font-semibold text-slate-900">
-                          Clínica: {clinicaAsignada}
-                        </p>
-                        {clinicaUbicacion ? (
-                          <p className="mt-1 text-xs leading-relaxed text-stone-500">
-                            {clinicaUbicacion}
-                          </p>
-                        ) : null}
-                      </div>
-                    ) : (
-                      <p className="text-sm text-stone-500">Sin clínica de cabecera</p>
-                    )}
-                  </section>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
+            }
+          />
+        </div>
+      )}
 
       {error ? (
         <p className="mb-4 text-sm text-red-700" role="alert">
@@ -1657,6 +1509,82 @@ export default function TutorMascotaPerfil({
           </div>
         </div>
       ) : null}
+
+      <PanelModal
+        open={showClinicaInfoModal}
+        title="Clínica de cabecera"
+        onClose={() => setShowClinicaInfoModal(false)}
+        footer={
+          <>
+            <button
+              type="button"
+              className={secondaryBtnClass}
+              onClick={() => setShowClinicaInfoModal(false)}
+            >
+              Cerrar
+            </button>
+            <button
+              type="button"
+              className={primaryBtnClass}
+              onClick={() => {
+                setShowClinicaInfoModal(false);
+                openClinicaRefModal();
+              }}
+            >
+              Cambiar clínica
+            </button>
+          </>
+        }
+      >
+        {clinicaAsignada ? (
+          <div className="space-y-3">
+            <div>
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-stone-400">
+                Nombre
+              </p>
+              <p className="mt-0.5 text-sm font-semibold text-aguara-ink">
+                {clinicaAsignada}
+              </p>
+            </div>
+            {clinicaDireccion ? (
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-stone-400">
+                  Dirección
+                </p>
+                <p className="mt-0.5 text-sm text-aguara-ink">{clinicaDireccion}</p>
+              </div>
+            ) : null}
+            {clinicaCiudad ? (
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-stone-400">
+                  Ciudad
+                </p>
+                <p className="mt-0.5 text-sm text-aguara-ink">{clinicaCiudad}</p>
+              </div>
+            ) : null}
+            {clinicaTelefono ? (
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-stone-400">
+                  Teléfono
+                </p>
+                <a
+                  href={`tel:${clinicaTelefono}`}
+                  className="mt-0.5 inline-block text-sm font-medium text-aguara-ink hover:text-[#F26419]"
+                >
+                  {clinicaTelefono}
+                </a>
+              </div>
+            ) : null}
+            {!clinicaDireccion && !clinicaCiudad && !clinicaTelefono ? (
+              <p className="text-sm text-stone-500">
+                No hay más datos de contacto cargados para esta clínica.
+              </p>
+            ) : null}
+          </div>
+        ) : (
+          <p className="text-sm text-stone-500">Sin clínica de cabecera</p>
+        )}
+      </PanelModal>
 
       {showClinicaRefModal ? (
         <div
@@ -2415,22 +2343,4 @@ function IconIdBadge({ className = "h-3.5 w-3.5" }) {
   );
 }
 
-function IconCamera({ className = "h-4 w-4" }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      className={className}
-      aria-hidden
-    >
-      <path
-        d="M4.5 8.5A2.5 2.5 0 0 1 7 6h1.2l1.1-1.6A1.5 1.5 0 0 1 10.5 4h3a1.5 1.5 0 0 1 1.2.6L15.8 6H17a2.5 2.5 0 0 1 2.5 2.5v8A2.5 2.5 0 0 1 17 19H7a2.5 2.5 0 0 1-2.5-2.5v-8Z"
-        strokeLinejoin="round"
-      />
-      <circle cx="12" cy="12.5" r="3.2" />
-    </svg>
-  );
-}
 

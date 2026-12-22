@@ -4,25 +4,24 @@ import { Reveal } from "@/components/landing/reveal";
 
 const steps = [
   {
-    src: "/landing/how-01-scan.png",
+    src: "/landing/how-step-01-centro.png",
     title: "Escaneá el QR",
-    body: "El collar abre el identificador en Aguará. Si está libre, aparece el formulario de registro.",
+    body: "Escaneás el identificador para acceder al registro en el sistema Aguará App.",
   },
   {
-    src: "/landing/how-02-tutor.png",
-    title: "Registrá al tutor",
-    body: "Cargás nombre, email y teléfono una sola vez. Si ya existe, lo buscás y lo reutilizás.",
+    src: "/landing/how-step-02-borde.png",
+    title: "Registro del tutor",
+    body: "Subís tus datos, para que te contacten cuando tu mascota se pierde o para sacar turnos en las clínicas adheridas.",
   },
   {
-    src: "/landing/how-03-link.png",
+    src: "/landing/how-step-03-centro.png",
     title: "Vinculá la mascota",
-    body: "Cada identificador guarda una mascota. Varias pueden quedar linkeadas al mismo tutor.",
+    body: "Cargá los datos de tu mascota con foto, edad, temperamento, enfermedades.",
   },
   {
-    src: "/landing/how-04-perfil.png",
+    src: "/landing/how-step-04-borde.png",
     title: "Perfil listo",
-    body: "Quien escanea ve la ficha de esa mascota y el contacto del tutor, sin listar las otras.",
-    imageClassName: "size-[92%] object-contain",
+    body: "Quien escanea el QR te va a poder enviar la ubicación y contactarte al instante. Además de ver los datos básicos más importantes de tu mascota.",
   },
 ] as const;
 
@@ -40,13 +39,13 @@ export function HowItWorks() {
           {steps.map((step, index) => (
             <Reveal key={step.title} delay={index * 90}>
               <article className="flex h-full flex-col items-center text-center">
-                <div className="grid size-[148px] place-items-center overflow-hidden rounded-full bg-aguara-cream sm:size-[168px]">
+                <div className="relative size-[148px] overflow-hidden rounded-full sm:size-[168px]">
                   <Image
                     src={step.src}
                     alt=""
                     width={400}
                     height={400}
-                    className={"imageClassName" in step ? step.imageClassName : "size-[78%] object-contain"}
+                    className="size-full object-contain"
                   />
                 </div>
                 <h3 className="mt-4 text-lg font-semibold tracking-tight text-aguara-ink">

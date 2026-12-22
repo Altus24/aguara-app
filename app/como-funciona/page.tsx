@@ -90,12 +90,12 @@ export default function ComoFuncionaPage() {
             ¿Ya tenés el QR o querés comprarlo?
           </h2>
           <p className="mt-3 max-w-2xl text-sm leading-6 text-stone-600">
-            Si el pasador ya está en el collar, registrá tutor y mascota gratis. Si todavía no lo
+            Si el pasador ya está en el collar, registrá tutor y mascota. Si todavía no lo
             tenés, compralo online con envío o retiro en comercios adheridos.
           </p>
           <div className="mt-6 flex flex-col gap-3 sm:flex-row">
             <Link href="/registro?rol=tutor" className={primaryButtonClass}>
-              Registrar mascota gratis
+              Registrar mascota
             </Link>
             <Link href="/blog" className={secondaryButtonClass}>
               Leer el blog

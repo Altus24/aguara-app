@@ -601,6 +601,10 @@ function ActivarChapitaForm({ chapitaId, onActivated }) {
                   onChange={handleTutorChange}
                   className={fieldClass}
                 />
+                <p className="mt-1 text-xs text-stone-500">
+                  El primer ingreso al portal es con este email y el mismo email como contraseña.
+                  Después te pedimos crear una propia.
+                </p>
               </div>
               <div>
                 <label htmlFor="telefono_contacto" className="block text-sm font-medium text-gray-700 mb-1">

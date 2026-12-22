@@ -56,7 +56,8 @@ export default function TutorLogin() {
         Iniciar sesión
       </h1>
       <p className="mt-2 text-center text-sm leading-6 text-stone-600">
-        Usá el email con el que registraste tus mascotas. Ingresá tu contraseña.
+        Usá el email con el que te registraron. En el primer ingreso, la contraseña es el mismo
+        email. Después te pedimos crear una propia.
       </p>
 
       <form
@@ -90,7 +91,7 @@ export default function TutorLogin() {
             className={fieldClass}
           />
           <p className="mt-1.5 text-xs text-stone-500">
-            Si todavía no creaste una contraseña nueva, el ingreso temporal sigue disponible.
+            Si todavía no creaste una contraseña, usá tu email también como contraseña.
           </p>
         </div>
 

@@ -203,13 +203,14 @@ export default function RegistrarClienteMascotaPanel({
           direccion: owner.direccion.trim() || null,
           dni: owner.dni.trim() || null,
         },
-        { tutorKnown: verif.coincidencia },
+        { tutorKnown: verif.coincidencia, busquedaHecha: true },
       );
 
       let paciente = null;
       if (mascotaModo === "crear") {
         paciente = await crearPaciente(clinicaId, {
           cliente_id: cliente.id,
+          cliente,
           nombre: petForm.nombre_mascota,
           especie: especieParaGuardar(petForm),
           raza: petForm.raza,
@@ -250,8 +251,8 @@ export default function RegistrarClienteMascotaPanel({
           <p className="text-sm font-semibold text-aguara-ink">Registrar cliente y mascota</p>
           <p className="mt-1 text-xs text-stone-600">
             Se crea el cliente de la clínica y el tutor Aguará. Pedile que complete calle, localidad y
-            Maps en su perfil. Después puede registrarse en Aguará con el mismo email para entrar
-            al portal.
+            Maps en su perfil. El primer ingreso al portal es con su email y el mismo email como
+            contraseña; después le pedimos crear una propia.
           </p>
         </div>
         {onCancel ? (

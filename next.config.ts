@@ -33,6 +33,18 @@ const nextConfig: NextConfig = {
           },
         ],
       },
+      {
+        source: "/mascota/:path*",
+        headers: [
+          { key: "Cache-Control", value: "no-store, must-revalidate" },
+        ],
+      },
+      {
+        source: "/q/:path*",
+        headers: [
+          { key: "Cache-Control", value: "no-store, must-revalidate" },
+        ],
+      },
     ];
   },
 };

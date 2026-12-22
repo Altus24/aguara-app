@@ -1604,8 +1604,6 @@ export function DetalleConsulta({
   const [pedidoCliente, setPedidoCliente] = useState(null);
   /** Cola de documentos a abrir tras finalizar: "receta" | "pedido:N" */
   const [docQueue, setDocQueue] = useState([]);
-  /** Docs a persistir automáticamente al abrir el modal (post-finalizar). */
-  const [autoSaveDocs, setAutoSaveDocs] = useState([]);
   const docGateRef = useRef(false);
   /** Evita doble upload por remount / Strict Mode: keys `${consultaId}:receta|pedido`. */
   const autoSaveLockRef = useRef(new Set());
@@ -1617,17 +1615,20 @@ export function DetalleConsulta({
     const list = Array.isArray(docs) ? docs.filter(Boolean) : docs ? [docs] : [];
     if (!list.length) return;
     setDocQueue((prev) => [...prev, ...list.filter((d) => !prev.includes(d))]);
-    setAutoSaveDocs((prev) => [...prev, ...list.filter((d) => !prev.includes(d))]);
   }
 
   function cerrarRecetaModal() {
     setRecetaOpen(false);
     setRecetaError("");
+    if (consulta?.id) autoSaveLockRef.current.delete(`${consulta.id}:receta`);
   }
 
   function cerrarPedidoModal() {
     setPedidoOpen(false);
     setPedidoError("");
+    if (consulta?.id) {
+      autoSaveLockRef.current.delete(`${consulta.id}:pedido:${pedidoActivoIdx}`);
+    }
     setPedidoActivoIdx(0);
   }
 
@@ -1687,10 +1688,6 @@ export function DetalleConsulta({
       ),
     );
     await new Promise((r) => setTimeout(r, 80));
-  }
-
-  function markAutoSaveDone(kind) {
-    setAutoSaveDocs((prev) => prev.filter((d) => d !== kind));
   }
 
   async function loadArchivosConsulta(pacienteId, consultaKey) {
@@ -1821,10 +1818,6 @@ export function DetalleConsulta({
     }
   }
 
-  async function guardarRecetaJpeg() {
-    await persistirRecetaJpeg();
-  }
-
   async function abrirPedidoEstudio(index = 0) {
     setPedidoError("");
     const items = pedidosDeConsulta();
@@ -1903,10 +1896,6 @@ export function DetalleConsulta({
     }
   }
 
-  async function guardarPedidoJpeg() {
-    await persistirPedidoJpeg();
-  }
-
   useEffect(() => {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1956,7 +1945,6 @@ export function DetalleConsulta({
       }
       if (!opened) {
         docGateRef.current = false;
-        markAutoSaveDone(next);
       }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1971,36 +1959,30 @@ export function DetalleConsulta({
   ]);
 
   useEffect(() => {
-    if (!recetaOpen || !consulta?.id || !autoSaveDocs.includes("receta")) return;
+    if (!recetaOpen || !consulta?.id) return;
+    const yaGuardada = (archivosConsulta || []).some(
+      (a) => String(a.tipo || "").toLowerCase() === "receta",
+    );
+    if (yaGuardada) return;
     const lockKey = `${consulta.id}:receta`;
     if (autoSaveLockRef.current.has(lockKey)) return;
     autoSaveLockRef.current.add(lockKey);
-    void (async () => {
-      try {
-        await persistirRecetaJpeg({ skipConfirm: true, closeOnSuccess: false });
-      } finally {
-        markAutoSaveDone("receta");
-      }
-    })();
+    void persistirRecetaJpeg({ skipConfirm: true, closeOnSuccess: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [recetaOpen, autoSaveDocs, consulta?.id]);
+  }, [recetaOpen, consulta?.id]);
 
   useEffect(() => {
     if (!pedidoOpen || !consulta?.id) return;
-    const autoKey = autoSaveDocs.find((d) => String(d).startsWith("pedido"));
-    if (!autoKey) return;
-    const lockKey = `${consulta.id}:${autoKey}`;
+    const yaGuardados = (archivosConsulta || []).filter((a) =>
+      ["pedido_estudio", "estudio"].includes(String(a.tipo || "").toLowerCase()),
+    ).length;
+    if (yaGuardados > pedidoActivoIdx) return;
+    const lockKey = `${consulta.id}:pedido:${pedidoActivoIdx}`;
     if (autoSaveLockRef.current.has(lockKey)) return;
     autoSaveLockRef.current.add(lockKey);
-    void (async () => {
-      try {
-        await persistirPedidoJpeg({ skipConfirm: true, closeOnSuccess: false });
-      } finally {
-        markAutoSaveDone(autoKey);
-      }
-    })();
+    void persistirPedidoJpeg({ skipConfirm: true, closeOnSuccess: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pedidoOpen, autoSaveDocs, consulta?.id, pedidoActivoIdx]);
+  }, [pedidoOpen, consulta?.id, pedidoActivoIdx]);
 
   if (loading) return <p className="text-sm text-stone-500">Cargando consulta…</p>;
   if (error) return <p className="text-sm text-red-700">{error}</p>;
@@ -2625,6 +2607,11 @@ export function DetalleConsulta({
               <div>
                 <p className="text-sm font-medium text-[#f37021]">Vista previa</p>
                 <h3 className="text-lg font-semibold text-slate-900">Receta</h3>
+                {recetaBusy === "guardar" ? (
+                  <p className="text-xs text-slate-500">Guardando receta en esta historia…</p>
+                ) : recetasGuardadas.length ? (
+                  <p className="text-xs text-emerald-700">Receta guardada en esta historia.</p>
+                ) : null}
               </div>
               <div className="flex flex-wrap gap-2">
                 <button
@@ -2643,20 +2630,24 @@ export function DetalleConsulta({
                 >
                   {recetaBusy === "descargar" ? "Descargando…" : "Descargar"}
                 </button>
-                <button
-                  type="button"
-                  className={panelPrimaryBtn}
-                  disabled={Boolean(recetaBusy)}
-                  onClick={guardarRecetaJpeg}
-                >
-                  {recetaBusy === "guardar" ? "Guardando…" : "Guardar receta JPEG"}
-                </button>
               </div>
             </div>
             {recetaError ? (
-              <p className="px-4 pt-3 text-sm text-red-700 sm:px-5" role="alert">
-                {recetaError}
-              </p>
+              <div className="flex flex-wrap items-center gap-2 px-4 pt-3 sm:px-5">
+                <p className="text-sm text-red-700" role="alert">
+                  {recetaError}
+                </p>
+                <button
+                  type="button"
+                  className={panelSecondaryBtn}
+                  disabled={Boolean(recetaBusy)}
+                  onClick={() =>
+                    persistirRecetaJpeg({ skipConfirm: true, closeOnSuccess: false })
+                  }
+                >
+                  Reintentar
+                </button>
+              </div>
             ) : null}
             <div className="overflow-x-auto bg-slate-100 p-4 sm:p-6">
               <div className="mx-auto w-fit shadow-md">
@@ -2695,6 +2686,15 @@ export function DetalleConsulta({
                   Pedido de estudio
                   {pedidosDeConsulta().length > 1 ? ` ${pedidoActivoIdx + 1}` : ""}
                 </h3>
+                {pedidoBusy === "guardar" ? (
+                  <p className="text-xs text-slate-500">
+                    Guardando pedido de estudio en esta historia…
+                  </p>
+                ) : pedidosGuardados.length > pedidoActivoIdx ? (
+                  <p className="text-xs text-emerald-700">
+                    Pedido de estudio guardado en esta historia.
+                  </p>
+                ) : null}
               </div>
               <div className="flex flex-wrap gap-2">
                 <button
@@ -2713,20 +2713,24 @@ export function DetalleConsulta({
                 >
                   {pedidoBusy === "descargar" ? "Descargando…" : "Descargar"}
                 </button>
-                <button
-                  type="button"
-                  className={panelPrimaryBtn}
-                  disabled={Boolean(pedidoBusy)}
-                  onClick={guardarPedidoJpeg}
-                >
-                  {pedidoBusy === "guardar" ? "Guardando…" : "Guardar pedido JPEG"}
-                </button>
               </div>
             </div>
             {pedidoError ? (
-              <p className="px-4 pt-3 text-sm text-red-700 sm:px-5" role="alert">
-                {pedidoError}
-              </p>
+              <div className="flex flex-wrap items-center gap-2 px-4 pt-3 sm:px-5">
+                <p className="text-sm text-red-700" role="alert">
+                  {pedidoError}
+                </p>
+                <button
+                  type="button"
+                  className={panelSecondaryBtn}
+                  disabled={Boolean(pedidoBusy)}
+                  onClick={() =>
+                    persistirPedidoJpeg({ skipConfirm: true, closeOnSuccess: false })
+                  }
+                >
+                  Reintentar
+                </button>
+              </div>
             ) : null}
             <div className="overflow-x-auto bg-slate-100 p-4 sm:p-6">
               <div className="mx-auto w-fit shadow-md">

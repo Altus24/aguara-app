@@ -668,11 +668,13 @@ export function NuevoClienteForm({ clinicaId, clinicaNombre, onCreated }) {
     try {
       const cliente = await crearCliente(clinicaId, form, {
         tutorKnown: verif.coincidencia,
+        busquedaHecha: true,
       });
       try {
         if (mascotaModo === "crear") {
           await crearPaciente(clinicaId, {
             cliente_id: cliente.id,
+            cliente,
             nombre: petForm.nombre_mascota,
             especie: especieParaGuardar(petForm),
             raza: petForm.raza,
@@ -721,8 +723,9 @@ export function NuevoClienteForm({ clinicaId, clinicaNombre, onCreated }) {
       <div className={`${cardClass} space-y-3`}>
         <h3 className="font-semibold text-aguara-ink">Cliente creado</h3>
         <p className="text-sm text-stone-600">
-          Recordá pedirle al tutor que complete su perfil Aguará (calle, localidad y Maps). En este
-          alta solo se guarda una dirección simple, si la cargaste.
+          El tutor entra al portal con su email y el mismo email como contraseña. En el primer
+          ingreso le pedimos crear una contraseña propia. Recordá pedirle que complete calle,
+          localidad y Maps. En este alta solo se guarda una dirección simple, si la cargaste.
         </p>
         <button
           type="button"
@@ -740,8 +743,9 @@ export function NuevoClienteForm({ clinicaId, clinicaNombre, onCreated }) {
       <h3 className="font-semibold text-aguara-ink">Nuevo cliente</h3>
       <p className="text-xs text-stone-500">
         Con email y teléfono también se crea/vincula el tutor Aguará y aparece en el buscador de
-        Tutores. Pedile que complete calle, barrio y Maps en su perfil Aguará (acá solo hay una
-        dirección simple).
+        Tutores. El primer ingreso al portal es con el email y el mismo email como contraseña;
+        después le pedimos crear una propia. Pedile que complete calle, barrio y Maps en su perfil
+        Aguará (acá solo hay una dirección simple).
       </p>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Nombre y apellido" id="cli-nom">

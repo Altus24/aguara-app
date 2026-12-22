@@ -15,23 +15,25 @@ export default function AuthUpgradeBanner({
   rol,
   onUpgradePassword,
   onGoogle,
+  required = false,
+  onSignOut,
 }) {
   const [dismissed, setDismissed] = useState(() => {
-    if (typeof window === "undefined") return false;
+    if (required || typeof window === "undefined") return false;
     try {
       return window.sessionStorage.getItem(`${DISMISS_KEY}_${rol}`) === "1";
     } catch {
       return false;
     }
   });
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(required);
   const [password, setPassword] = useState("");
   const [passwordConfirm, setPasswordConfirm] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
 
-  if (dismissed) return null;
+  if (dismissed && !required) return null;
 
   function dismiss() {
     try {
@@ -69,6 +71,94 @@ export default function AuthUpgradeBanner({
     }
   }
 
+  const form = (
+    <form
+      onSubmit={handleSave}
+      className={
+        required
+          ? "mt-5 space-y-3"
+          : "mt-3 space-y-3 rounded-lg border border-amber-200 bg-white p-3"
+      }
+    >
+      <div>
+        <label htmlFor={`upgrade-pass-${rol}`} className="mb-1 block text-sm font-medium text-slate-700">
+          Nueva contraseña
+        </label>
+        <PasswordInput
+          id={`upgrade-pass-${rol}`}
+          autoComplete="new-password"
+          required
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
+          className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+        />
+        <PasswordRulesHint password={password} email={email} />
+      </div>
+      <div>
+        <label htmlFor={`upgrade-pass2-${rol}`} className="mb-1 block text-sm font-medium text-slate-700">
+          Repetí la contraseña
+        </label>
+        <PasswordInput
+          id={`upgrade-pass2-${rol}`}
+          autoComplete="new-password"
+          required
+          value={passwordConfirm}
+          onChange={(event) => setPasswordConfirm(event.target.value)}
+          className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+        />
+      </div>
+      <GoogleAuthButton
+        disabled={busy}
+        onClick={async () => {
+          if (!(await confirmGuardar("vincular tu cuenta de Google"))) return;
+          await onGoogle();
+        }}
+        label="Vincular Google"
+      />
+      {error ? <p className="text-sm text-red-700">{error}</p> : null}
+      {message ? <p className="text-sm text-emerald-700">{message}</p> : null}
+      <button
+        type="submit"
+        disabled={busy}
+        className="rounded-lg bg-[#f37021] px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+      >
+        {busy ? "Guardando…" : "Guardar contraseña"}
+      </button>
+    </form>
+  );
+
+  if (required) {
+    return (
+      <section className="flex min-h-screen items-center justify-center bg-[#f8fafc] px-4 py-10">
+        <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <p className="text-sm font-medium text-[#f37021]">Primer ingreso</p>
+          <h1 className="mt-2 text-xl font-semibold tracking-tight text-slate-900">
+            Creá tu contraseña
+          </h1>
+          <p className="mt-2 text-sm leading-6 text-slate-600">
+            Ingresaste con tu email como contraseña temporal. Para seguir, elegí una contraseña
+            segura o vinculá Google.
+          </p>
+          {email ? (
+            <p className="mt-2 text-sm text-slate-500">
+              Cuenta: <span className="font-medium text-slate-700">{email}</span>
+            </p>
+          ) : null}
+          {form}
+          {onSignOut ? (
+            <button
+              type="button"
+              className="mt-4 text-sm text-slate-500 underline hover:text-slate-800"
+              onClick={onSignOut}
+            >
+              Cerrar sesión
+            </button>
+          ) : null}
+        </div>
+      </section>
+    );
+  }
+
   return (
     <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -97,54 +187,7 @@ export default function AuthUpgradeBanner({
         </div>
       </div>
 
-      {open ? (
-        <form onSubmit={handleSave} className="mt-3 space-y-3 rounded-lg border border-amber-200 bg-white p-3">
-          <div>
-            <label htmlFor={`upgrade-pass-${rol}`} className="mb-1 block text-sm font-medium text-slate-700">
-              Nueva contraseña
-            </label>
-            <PasswordInput
-              id={`upgrade-pass-${rol}`}
-              autoComplete="new-password"
-              required
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
-            />
-            <PasswordRulesHint password={password} email={email} />
-          </div>
-          <div>
-            <label htmlFor={`upgrade-pass2-${rol}`} className="mb-1 block text-sm font-medium text-slate-700">
-              Repetí la contraseña
-            </label>
-            <PasswordInput
-              id={`upgrade-pass2-${rol}`}
-              autoComplete="new-password"
-              required
-              value={passwordConfirm}
-              onChange={(event) => setPasswordConfirm(event.target.value)}
-              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
-            />
-          </div>
-          <GoogleAuthButton
-            disabled={busy}
-            onClick={async () => {
-              if (!(await confirmGuardar("vincular tu cuenta de Google"))) return;
-              await onGoogle();
-            }}
-            label="Vincular Google"
-          />
-          {error ? <p className="text-sm text-red-700">{error}</p> : null}
-          {message ? <p className="text-sm text-emerald-700">{message}</p> : null}
-          <button
-            type="submit"
-            disabled={busy}
-            className="rounded-lg bg-[#f37021] px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
-          >
-            {busy ? "Guardando…" : "Guardar contraseña"}
-          </button>
-        </form>
-      ) : null}
+      {open ? form : null}
     </div>
   );
 }

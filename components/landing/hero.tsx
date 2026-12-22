@@ -52,12 +52,7 @@ export function Hero() {
               >
                 Comprar identificador QR
               </Link>
-              <Link
-                href="/registro?rol=tutor"
-                className={`${secondaryButtonClass} landing-cta-secondary`}
-              >
-                Registrar mascota gratis
-              </Link>
+             
             </div>
           </Reveal>
         </div>

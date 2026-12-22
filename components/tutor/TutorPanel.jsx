@@ -369,6 +369,22 @@ export default function TutorPanel() {
     );
   }
 
+  if (needsAuthUpgrade) {
+    return (
+      <AuthUpgradeBanner
+        required
+        email={tutor.email}
+        rol="tutor"
+        onUpgradePassword={upgradePassword}
+        onGoogle={() => signInWithGoogle("/tutor")}
+        onSignOut={() => {
+          signOut();
+          router.replace("/login?rol=tutor");
+        }}
+      />
+    );
+  }
+
   const alertsBanner = (
     <div className="space-y-3">
       {notifEscaneo ? (
@@ -648,14 +664,6 @@ export default function TutorPanel() {
   const panelContent = (
     <div className="space-y-5">
       {!useMobileShell ? <PanelBackBar /> : null}
-      {needsAuthUpgrade ? (
-        <AuthUpgradeBanner
-          email={tutor.email}
-          rol="tutor"
-          onUpgradePassword={upgradePassword}
-          onGoogle={() => signInWithGoogle("/tutor")}
-        />
-      ) : null}
       {alertsBanner}
 
       {mountedTabs.has("dashboard") ? (

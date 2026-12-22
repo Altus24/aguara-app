@@ -1444,7 +1444,8 @@ export default function AdminDashboard() {
                     </label>
                   </div>
                   <p className="text-xs text-gray-500">
-                    La contraseña del portal tutor es el mismo email.
+                    El primer ingreso al portal es con el email y el mismo email como contraseña.
+                    Después se le pide crear una propia.
                   </p>
                   <div className="flex flex-wrap gap-2">
                     <button

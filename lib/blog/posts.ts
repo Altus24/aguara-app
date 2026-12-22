@@ -21,7 +21,7 @@ const posts: BlogPost[] = [
       "A diferencia de una placa solo con teléfono grabado, el QR se actualiza online: si cambiás de número, dirección o clínica, no hace falta cambiar el hardware.",
       "En Aguará, el flujo es simple: comprás el Identificador QR Pasador, lo colocás en el collar, escaneás y registrás tutor y mascota. Quien encuentre a tu mascota ve el contacto que vos definiste, sin exponer datos de otras mascotas del mismo tutor.",
       "También podés vincular varias mascotas al mismo perfil de tutor. Cada QR apunta a una sola mascota, así el rescate es claro y rápido.",
-      "Si todavía no tenés el identificador, podés comprarlo online con envío a domicilio o retiro en comercios adheridos. Si ya lo tenés, registrá mascota y tutor gratis desde la app.",
+      "Si todavía no tenés el identificador, podés comprarlo online con envío a domicilio o retiro en comercios adheridos. Si ya lo tenés, registrá mascota y tutor desde la app.",
     ],
   },
   {
