@@ -219,7 +219,8 @@ export function PanelModal({ open, title, onClose, children, footer, size = "md"
         aria-modal="true"
         aria-labelledby={title ? "panel-modal-title" : undefined}
         className={merge(
-          "relative z-10 w-full rounded-xl border border-slate-200 bg-white shadow-xl",
+          // flex + max-h: en pantallas bajas (celular apaisado) el cuerpo se achica y scrollea.
+          "relative z-10 flex max-h-[calc(100dvh-2rem)] w-full flex-col rounded-xl border border-slate-200 bg-white shadow-xl",
           widthClass,
         )}
       >

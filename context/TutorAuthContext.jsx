@@ -15,6 +15,7 @@ import {
   getAuthSession,
   mensajeCuentaExistenteOtroRol,
   mfaPendiente,
+  sesionVigente,
   sessionEmail,
   signInEmailPassword,
   signUpEmailPassword,
@@ -420,8 +421,8 @@ export function TutorAuthProvider({ children }) {
       const emailNorm = normalizeTutorEmail(tutor.email);
       validarPasswordNueva(password, passwordConfirm, emailNorm);
 
-      const session = await getAuthSession();
-      if (session?.user) {
+      const session = await sesionVigente(await getAuthSession(), emailNorm);
+      if (session) {
         await actualizarPasswordSesion(password);
       } else {
         const signed = await signUpEmailPassword(emailNorm, password, {

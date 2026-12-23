@@ -125,7 +125,7 @@ function NotifCloseButton({ onClick }) {
       aria-label="Cerrar"
       title="Cerrar"
       onClick={onClick}
-      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-lg leading-none text-amber-800/70 hover:bg-amber-100 hover:text-amber-950"
+      className="absolute -right-2 -top-1 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-lg leading-none text-amber-800/70 hover:bg-amber-100 hover:text-amber-950 sm:static"
     >
       ×
     </button>
@@ -433,9 +433,9 @@ export default function ClinicaPanel() {
   const alertsBanner =
     (pendientes > 0 || notifs.length > 0) && !alertDismissed ? (
       <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
-        <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="relative flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold text-amber-900">
+            <p className="pr-8 text-sm font-semibold text-amber-900 sm:pr-0">
               {pendientes || notifs.length} turno
               {(pendientes || notifs.length) === 1 ? "" : "s"} pendiente
               {(pendientes || notifs.length) === 1 ? "" : "s"} de tutores
@@ -779,6 +779,7 @@ export default function ClinicaPanel() {
             <NotifBellDropdown
               audience="clinica"
               audienceId={clinica.id}
+              triggerClassName="h-10 w-10"
               onNavigate={(n) => {
                 if (
                   n?.tipo === "cita_pendiente" ||

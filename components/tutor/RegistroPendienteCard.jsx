@@ -15,13 +15,14 @@ function textoPlazo(dias) {
 
 /**
  * Cierra el alta de un tutor que no aceptó los términos (ficha creada por una clínica):
- * pide los datos que faltan y la aceptación. Se usa en Perfil (dentro del plazo)
+ * pide los datos que faltan y la aceptación. Se usa en un modal de Perfil (dentro del plazo)
  * y como pantalla de bloqueo (plazo vencido).
  */
 export default function RegistroPendienteCard({
   tutorId,
   bloqueado = false,
   diasRestantes = 0,
+  enModal = false,
   onCompletado,
 }) {
   const [perfil, setPerfil] = useState(null);
@@ -104,10 +105,16 @@ export default function RegistroPendienteCard({
   return (
     <form
       onSubmit={handleSubmit}
-      className="mb-4 space-y-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 sm:p-5"
+      className={
+        enModal
+          ? "space-y-4"
+          : "mb-4 space-y-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 sm:p-5"
+      }
     >
       <div>
-        <h3 className="text-sm font-semibold text-amber-950">Completá tu registro</h3>
+        {enModal ? null : (
+          <h3 className="text-sm font-semibold text-amber-950">Completá tu registro</h3>
+        )}
         <p className="mt-1 text-sm text-amber-900/80">
           {bloqueado
             ? "Se venció el plazo. Para seguir usando el portal, completá tus datos y aceptá los Términos y la Política de Privacidad."

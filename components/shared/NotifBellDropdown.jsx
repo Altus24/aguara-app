@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { IconBell } from "@/components/panel/icons";
 import {
@@ -25,6 +25,7 @@ export default function NotifBellDropdown({
   pollMs = 30000,
   onNavigate,
   className = "",
+  triggerClassName = "h-9 w-9",
   align = "right",
 }) {
   const rootRef = useRef(null);
@@ -33,26 +34,24 @@ export default function NotifBellDropdown({
   const [unread, setUnread] = useState(0);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
-  /** 'left' | 'right' — se recalcula al abrir para no salirse del viewport */
-  const [panelAlign, setPanelAlign] = useState(align);
+  /** Posición del desplegable relativa a la campanita, siempre dentro de la pantalla. */
+  const [panelPos, setPanelPos] = useState(null);
 
-  useEffect(() => {
-    if (!open) {
-      setPanelAlign(align);
-      return;
+  useLayoutEffect(() => {
+    if (!open) return undefined;
+    function place() {
+      const el = rootRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const viewport = document.documentElement.clientWidth;
+      const width = Math.min(22 * 16, viewport - 24);
+      const preferred = align === "left" ? rect.left : rect.right - width;
+      const left = Math.min(Math.max(preferred, 12), viewport - 12 - width);
+      setPanelPos({ left: left - rect.left, width });
     }
-    const el = rootRef.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    const panelW = Math.min(22 * 16, window.innerWidth - 24);
-    const spaceRight = window.innerWidth - rect.left;
-    const spaceLeft = rect.right;
-    // Preferir el lado pedido si cabe; si no, el que tenga más espacio.
-    if (align === "left") {
-      setPanelAlign(spaceRight >= panelW || spaceRight >= spaceLeft ? "left" : "right");
-    } else {
-      setPanelAlign(spaceLeft >= panelW || spaceLeft >= spaceRight ? "right" : "left");
-    }
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
   }, [open, align]);
 
   const refresh = useCallback(async () => {
@@ -170,7 +169,7 @@ export default function NotifBellDropdown({
           setOpen((v) => !v);
           if (!open) void refresh();
         }}
-        className="relative inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:border-[#f37021]/40 hover:bg-[#fff4eb] hover:text-[#f37021] disabled:opacity-50"
+        className={`relative inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:border-[#f37021]/40 hover:bg-[#fff4eb] hover:text-[#f37021] disabled:opacity-50 ${triggerClassName}`}
       >
         <IconBell className="h-4.5 w-4.5 h-[18px] w-[18px]" />
         {badge ? (
@@ -180,12 +179,11 @@ export default function NotifBellDropdown({
         ) : null}
       </button>
 
-      {open ? (
+      {open && panelPos ? (
         <div
           role="menu"
-          className={`absolute top-[calc(100%+0.4rem)] z-[60] w-[min(22rem,calc(100vw-1.5rem))] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl ${
-            panelAlign === "left" ? "left-0" : "right-0"
-          }`}
+          style={panelPos}
+          className="absolute top-[calc(100%+0.4rem)] z-[60] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl"
         >
           <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-3 py-2.5">
             <p className="text-sm font-semibold text-slate-900">Notificaciones</p>

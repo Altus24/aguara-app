@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 import MfaSettingsPanel from "@/components/auth/MfaSettingsPanel";
@@ -8,6 +7,7 @@ import { ClinicaLogoMark } from "@/components/clinica/ui";
 import { ConsultaHcLecturaModal } from "@/components/hc/ConsultaHistorialUi";
 import RegistroPendienteCard from "@/components/tutor/RegistroPendienteCard";
 import { IconCalendarPlus, IconEdit, IconSettings } from "@/components/panel/icons";
+import { PanelModal } from "@/components/panel/ui";
 import FichaTutorVista, {
   FichaColumna,
   fichaBtnPrimario,
@@ -19,6 +19,7 @@ import ReadField from "@/components/shared/ReadField";
 import {
   Field,
   fieldClass,
+  IncompleteDot,
   isBlankValue,
   primaryBtnClass,
   secondaryBtnClass,
@@ -32,7 +33,6 @@ import {
   componerDireccion,
   emptyTutorPerfilForm,
   pedirPermisoNotificacionesMobile,
-  tutorPerfilBasicoCompleto,
   tutorTieneDireccion,
 } from "@/lib/chapitas/tutorPerfilPrefs";
 import {
@@ -74,11 +74,6 @@ function toggleInList(list, id) {
   return list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
 }
 
-function tutorPerfilCompleto(tutor) {
-  // Incluye dirección: el alta (clínica / landing) suele dejarla vacía.
-  return tutorPerfilBasicoCompleto(tutor);
-}
-
 function labelsFromOpts(ids, opts) {
   const set = new Set(Array.isArray(ids) ? ids : []);
   const labels = opts.filter((o) => set.has(o.id)).map((o) => o.label);
@@ -95,13 +90,11 @@ export default function PerfilSection({
 }) {
   const { refreshTutor } = useTutorAuth();
   const irA = usePanelNav()?.selectTab;
-  const topRef = useRef(null);
   /** Mascotas, historial y próximo turno de la ficha; null mientras carga. */
   const [resumen, setResumen] = useState(null);
   const [resumenError, setResumenError] = useState("");
   const [consultaAbierta, setConsultaAbierta] = useState(null);
   const [clinicas, setClinicas] = useState([]);
-  const [tieneChapita, setTieneChapita] = useState(true);
   const [solicitudes, setSolicitudes] = useState([]);
   const [compartir, setCompartir] = useState([]);
   const [accesosMascota, setAccesosMascota] = useState([]);
@@ -116,11 +109,9 @@ export default function PerfilSection({
   const [resolvingId, setResolvingId] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  const [editing, setEditing] = useState(() => !tutorPerfilCompleto(tutor));
-  /** Con el registro pendiente el editor no se abre solo: los faltantes se piden arriba. */
-  const [edicionPedida, setEdicionPedida] = useState(false);
-  /** Evita que un reload posterior al guardado vuelva a abrir el formulario. */
-  const preferViewAfterSaveRef = useRef(false);
+  const [editing, setEditing] = useState(false);
+  const [registroAbierto, setRegistroAbierto] = useState(false);
+  const savingRef = useRef(false);
   /** Mientras edita, no pisar el form local con un reload (HMR / re-fetch). */
   const editingRef = useRef(editing);
   editingRef.current = editing;
@@ -139,7 +130,6 @@ export default function PerfilSection({
 
   useEffect(() => {
     let cancelled = false;
-    preferViewAfterSaveRef.current = false;
     async function load() {
       try {
         const [profile, clinics, pets, sols, shares, accesos] = await Promise.all([
@@ -155,7 +145,6 @@ export default function PerfilSection({
         if (cancelled) return;
         setClinicas(clinics);
         setMascotas(pets.mascotas || []);
-        setTieneChapita(pets.mascotas.some((m) => m.chapita_id));
         setSolicitudes(sols);
         setCompartir(shares);
         setAccesosMascota(accesos);
@@ -176,15 +165,7 @@ export default function PerfilSection({
           return next;
         });
         // No pisar dirección/datos que el tutor está cargando en el formulario.
-        if (!editingRef.current) {
-          setForm(emptyTutorPerfilForm(profile));
-          const completo = tutorPerfilCompleto(profile);
-          if (preferViewAfterSaveRef.current || completo) {
-            setEditing(false);
-          } else {
-            setEditing(true);
-          }
-        }
+        if (!editingRef.current) setForm(emptyTutorPerfilForm(profile));
         refreshTutor({ ...tutor, ...profile });
       } catch (err) {
         if (!cancelled) {
@@ -235,6 +216,20 @@ export default function PerfilSection({
     };
   }, [isActive, tutor.id, tutor.email]);
 
+  usePanelNestedView(isActive && editing, () => {
+    cancelEdit();
+    return true;
+  });
+
+  function cerrarRegistro() {
+    setRegistroAbierto(false);
+  }
+
+  usePanelNestedView(isActive && registroAbierto, () => {
+    cerrarRegistro();
+    return true;
+  });
+
   usePanelNestedView(isActive && Boolean(consultaAbierta), () => {
     if (!consultaAbierta) return false;
     setConsultaAbierta(null);
@@ -242,11 +237,11 @@ export default function PerfilSection({
   });
 
   function editar() {
+    setForm(emptyTutorPerfilForm(tutor));
     setError("");
     setMessage("");
+    setNotifFeedback({ type: "", text: "" });
     setEditing(true);
-    setEdicionPedida(true);
-    topRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   function descargarConsulta(c) {
@@ -259,6 +254,8 @@ export default function PerfilSection({
   }
 
   function cancelEdit() {
+    // Con la confirmación abierta (o guardando), Escape no debe descartar el formulario.
+    if (savingRef.current) return;
     setForm(emptyTutorPerfilForm(tutor));
     setError("");
     setMessage("");
@@ -267,20 +264,21 @@ export default function PerfilSection({
 
   async function handleSubmit(event) {
     event.preventDefault();
-    if (!(await confirmGuardar("el perfil del tutor"))) return;
-    setSaving(true);
-    setError("");
-    setMessage("");
+    savingRef.current = true;
     try {
+      if (!(await confirmGuardar("el perfil del tutor"))) return;
+      setSaving(true);
+      setError("");
+      setMessage("");
       const updated = await actualizarTutor(tutor.id, form);
       setForm(emptyTutorPerfilForm(updated));
-      preferViewAfterSaveRef.current = true;
       refreshTutor({ ...tutor, ...updated, email: tutor.email });
       setMessage("Perfil actualizado.");
       setEditing(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo guardar.");
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   }
@@ -344,6 +342,20 @@ export default function PerfilSection({
     }
   }
 
+  const faltantes = [
+    !String(tutor.nombre_completo || "").trim() && "nombre",
+    !String(tutor.telefono || "").trim() && "teléfono",
+    !tutorTieneDireccion(tutor) && "dirección",
+  ].filter(Boolean);
+  const datosIncompletos = faltantes.length > 0;
+  const etiquetaEditar = datosIncompletos ? "Editar perfil (hay datos incompletos)" : "Editar perfil";
+  const puntoPendiente = (
+    <IncompleteDot
+      show={datosIncompletos}
+      className="absolute -right-1 -top-1 !h-2.5 !w-2.5 ring-2 ring-white"
+    />
+  );
+
   const direccionCompleta = componerDireccion(tutor) || tutor.direccion;
   const preferida = clinicas.find((c) => c.id === tutor.clinica_preferida_id);
   const mascotasFicha = (resumen?.mascotas || []).map((m) => ({
@@ -353,21 +365,338 @@ export default function PerfilSection({
   }));
 
   return (
-    <div ref={topRef} className="scroll-mt-20">
-      {registroPendiente ? (
+    <div>
+      <PanelModal
+        open={isActive && registroPendiente && registroAbierto}
+        title="Completá tu registro"
+        size="lg"
+        onClose={cerrarRegistro}
+      >
         <RegistroPendienteCard
           tutorId={tutor.id}
           diasRestantes={diasRestantes}
+          enModal
           onCompletado={(updated) => {
             setForm(emptyTutorPerfilForm(updated));
-            preferViewAfterSaveRef.current = true;
             refreshTutor({ ...tutor, ...updated, email: tutor.email });
-            setEditing(false);
+            setRegistroAbierto(false);
             setMessage("Registro completo. ¡Gracias!");
             onRegistroCompletado?.();
           }}
         />
-      ) : null}
+      </PanelModal>
+
+      <PanelModal
+        open={isActive && editing}
+        title="Editar perfil"
+        size="lg"
+        onClose={cancelEdit}
+      >
+        <form onSubmit={handleSubmit} className="config-v3 space-y-5">
+          <p className="text-sm text-stone-500">Modificá los datos y guardá los cambios.</p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field
+              label="Nombre y apellido"
+              id="tu-nombre"
+              incomplete={isBlankValue(form.nombre_completo)}
+            >
+              <input
+                id="tu-nombre"
+                required
+                className={withIncompleteFieldClass(
+                  fieldClass,
+                  isBlankValue(form.nombre_completo),
+                )}
+                value={form.nombre_completo}
+                onChange={(e) => setForm((f) => ({ ...f, nombre_completo: e.target.value }))}
+              />
+            </Field>
+            <Field label="Email" id="tu-email">
+              <input
+                id="tu-email"
+                disabled
+                className={`${fieldClass} bg-stone-50 text-stone-500`}
+                value={tutor.email}
+              />
+            </Field>
+            <Field label="Teléfono" id="tu-tel" incomplete={isBlankValue(form.telefono)}>
+              <input
+                id="tu-tel"
+                required
+                className={withIncompleteFieldClass(fieldClass, isBlankValue(form.telefono))}
+                value={form.telefono}
+                onChange={(e) => setForm((f) => ({ ...f, telefono: e.target.value }))}
+              />
+            </Field>
+            <Field label="Teléfono secundario" id="tu-tel2">
+              <input
+                id="tu-tel2"
+                className={fieldClass}
+                value={form.telefono_secundario}
+                onChange={(e) => setForm((f) => ({ ...f, telefono_secundario: e.target.value }))}
+              />
+            </Field>
+            <Field label="DNI" id="tu-dni">
+              <input
+                id="tu-dni"
+                inputMode="numeric"
+                autoComplete="off"
+                className={fieldClass}
+                value={form.dni}
+                onChange={(e) => setForm((f) => ({ ...f, dni: e.target.value }))}
+              />
+            </Field>
+          </div>
+
+          <div className="space-y-3 border-t border-stone-100 pt-4">
+            <h3 className="text-sm font-semibold text-aguara-ink">Dirección</h3>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field
+                label="Calle"
+                id="tu-calle"
+                incomplete={!componerDireccion(form) && isBlankValue(form.calle)}
+              >
+                <input
+                  id="tu-calle"
+                  className={withIncompleteFieldClass(
+                    fieldClass,
+                    !componerDireccion(form) && isBlankValue(form.calle),
+                  )}
+                  value={form.calle}
+                  onChange={(e) => setForm((f) => ({ ...f, calle: e.target.value }))}
+                  placeholder="Ej. Av. San Martín"
+                />
+              </Field>
+              <Field label="Numeración" id="tu-num">
+                <input
+                  id="tu-num"
+                  className={fieldClass}
+                  value={form.numeracion}
+                  onChange={(e) => setForm((f) => ({ ...f, numeracion: e.target.value }))}
+                  placeholder="Ej. 1234"
+                />
+              </Field>
+              <Field label="Casa o edificio" id="tu-vivienda">
+                <select
+                  id="tu-vivienda"
+                  className={fieldClass}
+                  value={form.tipo_vivienda}
+                  onChange={(e) => setForm((f) => ({ ...f, tipo_vivienda: e.target.value }))}
+                >
+                  <option value="">Seleccionar…</option>
+                  <option value="casa">Casa</option>
+                  <option value="edificio">Edificio</option>
+                </select>
+              </Field>
+              <Field label="Piso / departamento" id="tu-piso">
+                <input
+                  id="tu-piso"
+                  className={fieldClass}
+                  value={form.piso_depto}
+                  onChange={(e) => setForm((f) => ({ ...f, piso_depto: e.target.value }))}
+                  placeholder={form.tipo_vivienda === "edificio" ? "Ej. 3° B" : "Opcional"}
+                />
+              </Field>
+              <Field
+                label="Localidad"
+                id="tu-localidad"
+                incomplete={!componerDireccion(form) && isBlankValue(form.localidad)}
+              >
+                <input
+                  id="tu-localidad"
+                  className={withIncompleteFieldClass(
+                    fieldClass,
+                    !componerDireccion(form) && isBlankValue(form.localidad),
+                  )}
+                  value={form.localidad}
+                  onChange={(e) => setForm((f) => ({ ...f, localidad: e.target.value }))}
+                  placeholder="Ej. Godoy Cruz"
+                />
+              </Field>
+              <Field
+                label="Provincia"
+                id="tu-provincia"
+                incomplete={!componerDireccion(form) && isBlankValue(form.provincia)}
+              >
+                <input
+                  id="tu-provincia"
+                  className={withIncompleteFieldClass(
+                    fieldClass,
+                    !componerDireccion(form) && isBlankValue(form.provincia),
+                  )}
+                  value={form.provincia}
+                  onChange={(e) => setForm((f) => ({ ...f, provincia: e.target.value }))}
+                  placeholder="Ej. Mendoza"
+                />
+              </Field>
+              <Field label="Link de ubicación (Google Maps)" id="tu-maps" className="sm:col-span-2">
+                <input
+                  id="tu-maps"
+                  type="url"
+                  className={fieldClass}
+                  value={form.maps_url}
+                  onChange={(e) => setForm((f) => ({ ...f, maps_url: e.target.value }))}
+                  placeholder="https://maps.google.com/… (pegar enlace de Maps)"
+                />
+              </Field>
+            </div>
+          </div>
+
+          <div className="space-y-3 border-t border-stone-100 pt-4">
+            <h3 className="text-sm font-semibold text-aguara-ink">Notificaciones</h3>
+            <div className="space-y-2">
+              <label className="flex items-start gap-3 rounded-xl border border-stone-200 bg-stone-50/60 p-3 text-sm text-aguara-ink">
+                <input
+                  type="checkbox"
+                  className="mt-0.5"
+                  checked={
+                    notifPendingChecked !== null
+                      ? notifPendingChecked
+                      : Boolean(form.notif_push_mobile)
+                  }
+                  disabled={enablingNotif}
+                  onChange={(e) => handleToggleNotifMobile(e.target.checked)}
+                />
+                <span>
+                  <span className="font-medium">Activar notificaciones push</span>
+                  <span className="mt-0.5 block text-stone-500">
+                    Avisos con sonido aunque la app esté cerrada (turnos, escaneos, recordatorios).
+                    En iPhone hace falta instalar Aguará en Inicio.
+                    {enablingNotif ? " Activando…" : ""}
+                  </span>
+                </span>
+              </label>
+              {enablingNotif ? (
+                <p className="text-xs text-stone-500">
+                  Si el navegador pide permiso, aceptalo. Si no aparece nada, recargá la página.
+                </p>
+              ) : null}
+              {notifFeedback.text ? (
+                <p
+                  className={
+                    notifFeedback.type === "error"
+                      ? "text-sm text-red-700"
+                      : "text-sm text-emerald-700"
+                  }
+                  role={notifFeedback.type === "error" ? "alert" : "status"}
+                >
+                  {notifFeedback.text}
+                </p>
+              ) : null}
+            </div>
+          </div>
+
+          <div className="space-y-3 border-t border-stone-100 pt-4">
+            <h3 className="text-sm font-semibold text-aguara-ink">Recordatorios</h3>
+            <p className="text-sm text-stone-500">
+              Elegí cuánto antes avisarte y por qué canales (podés marcar varios).
+            </p>
+            <fieldset>
+              <legend className="mb-2 text-sm font-medium text-aguara-ink">Anticipación</legend>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {ANTICIPACION_OPTS.map((opt) => (
+                  <label
+                    key={opt.id}
+                    className="flex items-center gap-2 rounded-lg border border-stone-200 px-3 py-2 text-sm text-aguara-ink"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={form.recordatorio_anticipacion.includes(opt.id)}
+                      onChange={() =>
+                        setForm((f) => ({
+                          ...f,
+                          recordatorio_anticipacion: toggleInList(
+                            f.recordatorio_anticipacion,
+                            opt.id,
+                          ),
+                        }))
+                      }
+                    />
+                    {opt.label}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend className="mb-2 text-sm font-medium text-aguara-ink">Canales</legend>
+              <div className="grid gap-2 sm:grid-cols-1">
+                {CANAL_OPTS.map((opt) => (
+                  <label
+                    key={opt.id}
+                    className="flex items-center gap-2 rounded-lg border border-stone-200 px-3 py-2 text-sm text-aguara-ink"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={form.recordatorio_canales.includes(opt.id)}
+                      onChange={() =>
+                        setForm((f) => ({
+                          ...f,
+                          recordatorio_canales: toggleInList(f.recordatorio_canales, opt.id),
+                        }))
+                      }
+                    />
+                    {opt.label}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          </div>
+
+          <div className="border-t border-stone-100 pt-4">
+            <Field label="Sucursal de preferencia" id="tu-suc">
+              <select
+                id="tu-suc"
+                className={fieldClass}
+                value={form.clinica_preferida_id}
+                onChange={(e) => setForm((f) => ({ ...f, clinica_preferida_id: e.target.value }))}
+              >
+                <option value="">Sin preferencia</option>
+                {clinicas.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nombre}
+                    {c.ciudad ? ` · ${c.ciudad}` : ""}
+                  </option>
+                ))}
+              </select>
+              {(() => {
+                const preferida = clinicas.find((c) => c.id === form.clinica_preferida_id);
+                if (!preferida) return null;
+                return (
+                  <div className="mt-2 flex items-center gap-3 rounded-xl border border-stone-200 bg-stone-50/80 px-3 py-2">
+                    <ClinicaLogoMark
+                      logoUrl={preferida.logo_url}
+                      nombre={preferida.nombre}
+                      size={40}
+                    />
+                    <div className="min-w-0 text-sm">
+                      <p className="font-medium text-aguara-ink">{preferida.nombre}</p>
+                      {preferida.ciudad ? (
+                        <p className="text-stone-500">{preferida.ciudad}</p>
+                      ) : null}
+                    </div>
+                  </div>
+                );
+              })()}
+            </Field>
+          </div>
+
+          {error ? <p className="text-sm text-red-700">{error}</p> : null}
+          {message ? <p className="text-sm text-emerald-700">{message}</p> : null}
+          <div className="flex flex-wrap gap-2">
+            <button type="submit" disabled={saving} className={primaryBtnClass}>
+              {saving ? "Guardando…" : "Guardar perfil"}
+            </button>
+            <button
+              type="button"
+              className={secondaryBtnClass}
+              onClick={cancelEdit}
+              disabled={saving}
+            >
+              Cancelar
+            </button>
+          </div>
+        </form>
+      </PanelModal>
 
       <FichaTutorVista
         nombre={tutor.nombre_completo}
@@ -377,336 +706,17 @@ export default function PerfilSection({
         telefonoSecundario={tutor.telefono_secundario}
         dni={tutor.dni}
         direccion={direccionCompleta}
-        editor={
-          editing && (!registroPendiente || edicionPedida) ? (
-            <form onSubmit={handleSubmit} className="config-v3 space-y-5 p-4 sm:p-5">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <h3 className="font-semibold text-aguara-ink">Editar perfil</h3>
-                  <p className="mt-1 text-sm text-stone-500">Modificá los datos y guardá los cambios.</p>
-                </div>
-                {tutorPerfilCompleto(tutor) ? (
-                  <button
-                    type="button"
-                    className={secondaryBtnClass}
-                    onClick={cancelEdit}
-                    disabled={saving}
-                  >
-                    Cancelar
-                  </button>
-                ) : null}
-              </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Field
-                  label="Nombre y apellido"
-                  id="tu-nombre"
-                  incomplete={isBlankValue(form.nombre_completo)}
-                >
-                  <input
-                    id="tu-nombre"
-                    required
-                    className={withIncompleteFieldClass(
-                      fieldClass,
-                      isBlankValue(form.nombre_completo),
-                    )}
-                    value={form.nombre_completo}
-                    onChange={(e) => setForm((f) => ({ ...f, nombre_completo: e.target.value }))}
-                  />
-                </Field>
-                <Field label="Email" id="tu-email">
-                  <input
-                    id="tu-email"
-                    disabled
-                    className={`${fieldClass} bg-stone-50 text-stone-500`}
-                    value={tutor.email}
-                  />
-                </Field>
-                <Field label="Teléfono" id="tu-tel" incomplete={isBlankValue(form.telefono)}>
-                  <input
-                    id="tu-tel"
-                    required
-                    className={withIncompleteFieldClass(fieldClass, isBlankValue(form.telefono))}
-                    value={form.telefono}
-                    onChange={(e) => setForm((f) => ({ ...f, telefono: e.target.value }))}
-                  />
-                </Field>
-                <Field label="Teléfono secundario" id="tu-tel2">
-                  <input
-                    id="tu-tel2"
-                    className={fieldClass}
-                    value={form.telefono_secundario}
-                    onChange={(e) => setForm((f) => ({ ...f, telefono_secundario: e.target.value }))}
-                  />
-                </Field>
-                <Field label="DNI" id="tu-dni">
-                  <input
-                    id="tu-dni"
-                    inputMode="numeric"
-                    autoComplete="off"
-                    className={fieldClass}
-                    value={form.dni}
-                    onChange={(e) => setForm((f) => ({ ...f, dni: e.target.value }))}
-                  />
-                </Field>
-              </div>
-
-              <div className="space-y-3 border-t border-stone-100 pt-4">
-                <h3 className="text-sm font-semibold text-aguara-ink">Dirección</h3>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <Field
-                    label="Calle"
-                    id="tu-calle"
-                    incomplete={!componerDireccion(form) && isBlankValue(form.calle)}
-                  >
-                    <input
-                      id="tu-calle"
-                      className={withIncompleteFieldClass(
-                        fieldClass,
-                        !componerDireccion(form) && isBlankValue(form.calle),
-                      )}
-                      value={form.calle}
-                      onChange={(e) => setForm((f) => ({ ...f, calle: e.target.value }))}
-                      placeholder="Ej. Av. San Martín"
-                    />
-                  </Field>
-                  <Field label="Numeración" id="tu-num">
-                    <input
-                      id="tu-num"
-                      className={fieldClass}
-                      value={form.numeracion}
-                      onChange={(e) => setForm((f) => ({ ...f, numeracion: e.target.value }))}
-                      placeholder="Ej. 1234"
-                    />
-                  </Field>
-                  <Field label="Casa o edificio" id="tu-vivienda">
-                    <select
-                      id="tu-vivienda"
-                      className={fieldClass}
-                      value={form.tipo_vivienda}
-                      onChange={(e) => setForm((f) => ({ ...f, tipo_vivienda: e.target.value }))}
-                    >
-                      <option value="">Seleccionar…</option>
-                      <option value="casa">Casa</option>
-                      <option value="edificio">Edificio</option>
-                    </select>
-                  </Field>
-                  <Field label="Piso / departamento" id="tu-piso">
-                    <input
-                      id="tu-piso"
-                      className={fieldClass}
-                      value={form.piso_depto}
-                      onChange={(e) => setForm((f) => ({ ...f, piso_depto: e.target.value }))}
-                      placeholder={form.tipo_vivienda === "edificio" ? "Ej. 3° B" : "Opcional"}
-                    />
-                  </Field>
-                  <Field
-                    label="Localidad"
-                    id="tu-localidad"
-                    incomplete={!componerDireccion(form) && isBlankValue(form.localidad)}
-                  >
-                    <input
-                      id="tu-localidad"
-                      className={withIncompleteFieldClass(
-                        fieldClass,
-                        !componerDireccion(form) && isBlankValue(form.localidad),
-                      )}
-                      value={form.localidad}
-                      onChange={(e) => setForm((f) => ({ ...f, localidad: e.target.value }))}
-                      placeholder="Ej. Godoy Cruz"
-                    />
-                  </Field>
-                  <Field
-                    label="Provincia"
-                    id="tu-provincia"
-                    incomplete={!componerDireccion(form) && isBlankValue(form.provincia)}
-                  >
-                    <input
-                      id="tu-provincia"
-                      className={withIncompleteFieldClass(
-                        fieldClass,
-                        !componerDireccion(form) && isBlankValue(form.provincia),
-                      )}
-                      value={form.provincia}
-                      onChange={(e) => setForm((f) => ({ ...f, provincia: e.target.value }))}
-                      placeholder="Ej. Mendoza"
-                    />
-                  </Field>
-                  <Field label="Link de ubicación (Google Maps)" id="tu-maps" className="sm:col-span-2">
-                    <input
-                      id="tu-maps"
-                      type="url"
-                      className={fieldClass}
-                      value={form.maps_url}
-                      onChange={(e) => setForm((f) => ({ ...f, maps_url: e.target.value }))}
-                      placeholder="https://maps.google.com/… (pegar enlace de Maps)"
-                    />
-                  </Field>
-                </div>
-              </div>
-
-              <div className="space-y-3 border-t border-stone-100 pt-4">
-                <h3 className="text-sm font-semibold text-aguara-ink">Notificaciones</h3>
-                <div className="space-y-2">
-                  <label className="flex items-start gap-3 rounded-xl border border-stone-200 bg-stone-50/60 p-3 text-sm text-aguara-ink">
-                    <input
-                      type="checkbox"
-                      className="mt-0.5"
-                      checked={
-                        notifPendingChecked !== null
-                          ? notifPendingChecked
-                          : Boolean(form.notif_push_mobile)
-                      }
-                      disabled={enablingNotif}
-                      onChange={(e) => handleToggleNotifMobile(e.target.checked)}
-                    />
-                    <span>
-                      <span className="font-medium">Activar notificaciones push</span>
-                      <span className="mt-0.5 block text-stone-500">
-                        Avisos con sonido aunque la app esté cerrada (turnos, escaneos, recordatorios).
-                        En iPhone hace falta instalar Aguará en Inicio.
-                        {enablingNotif ? " Activando…" : ""}
-                      </span>
-                    </span>
-                  </label>
-                  {enablingNotif ? (
-                    <p className="text-xs text-stone-500">
-                      Si el navegador pide permiso, aceptalo. Si no aparece nada, recargá la página.
-                    </p>
-                  ) : null}
-                  {notifFeedback.text ? (
-                    <p
-                      className={
-                        notifFeedback.type === "error"
-                          ? "text-sm text-red-700"
-                          : "text-sm text-emerald-700"
-                      }
-                      role={notifFeedback.type === "error" ? "alert" : "status"}
-                    >
-                      {notifFeedback.text}
-                    </p>
-                  ) : null}
-                </div>
-              </div>
-
-              <div className="space-y-3 border-t border-stone-100 pt-4">
-                <h3 className="text-sm font-semibold text-aguara-ink">Recordatorios</h3>
-                <p className="text-sm text-stone-500">
-                  Elegí cuánto antes avisarte y por qué canales (podés marcar varios).
-                </p>
-                <fieldset>
-                  <legend className="mb-2 text-sm font-medium text-aguara-ink">Anticipación</legend>
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    {ANTICIPACION_OPTS.map((opt) => (
-                      <label
-                        key={opt.id}
-                        className="flex items-center gap-2 rounded-lg border border-stone-200 px-3 py-2 text-sm text-aguara-ink"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={form.recordatorio_anticipacion.includes(opt.id)}
-                          onChange={() =>
-                            setForm((f) => ({
-                              ...f,
-                              recordatorio_anticipacion: toggleInList(
-                                f.recordatorio_anticipacion,
-                                opt.id,
-                              ),
-                            }))
-                          }
-                        />
-                        {opt.label}
-                      </label>
-                    ))}
-                  </div>
-                </fieldset>
-                <fieldset>
-                  <legend className="mb-2 text-sm font-medium text-aguara-ink">Canales</legend>
-                  <div className="grid gap-2 sm:grid-cols-1">
-                    {CANAL_OPTS.map((opt) => (
-                      <label
-                        key={opt.id}
-                        className="flex items-center gap-2 rounded-lg border border-stone-200 px-3 py-2 text-sm text-aguara-ink"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={form.recordatorio_canales.includes(opt.id)}
-                          onChange={() =>
-                            setForm((f) => ({
-                              ...f,
-                              recordatorio_canales: toggleInList(f.recordatorio_canales, opt.id),
-                            }))
-                          }
-                        />
-                        {opt.label}
-                      </label>
-                    ))}
-                  </div>
-                </fieldset>
-              </div>
-
-              <div className="border-t border-stone-100 pt-4">
-                <Field label="Sucursal de preferencia" id="tu-suc">
-                  <select
-                    id="tu-suc"
-                    className={fieldClass}
-                    value={form.clinica_preferida_id}
-                    onChange={(e) => setForm((f) => ({ ...f, clinica_preferida_id: e.target.value }))}
-                  >
-                    <option value="">Sin preferencia</option>
-                    {clinicas.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.nombre}
-                        {c.ciudad ? ` · ${c.ciudad}` : ""}
-                      </option>
-                    ))}
-                  </select>
-                  {(() => {
-                    const preferida = clinicas.find((c) => c.id === form.clinica_preferida_id);
-                    if (!preferida) return null;
-                    return (
-                      <div className="mt-2 flex items-center gap-3 rounded-xl border border-stone-200 bg-stone-50/80 px-3 py-2">
-                        <ClinicaLogoMark
-                          logoUrl={preferida.logo_url}
-                          nombre={preferida.nombre}
-                          size={40}
-                        />
-                        <div className="min-w-0 text-sm">
-                          <p className="font-medium text-aguara-ink">{preferida.nombre}</p>
-                          {preferida.ciudad ? (
-                            <p className="text-stone-500">{preferida.ciudad}</p>
-                          ) : null}
-                        </div>
-                      </div>
-                    );
-                  })()}
-                </Field>
-              </div>
-
-              {error ? <p className="text-sm text-red-700">{error}</p> : null}
-              {message ? <p className="text-sm text-emerald-700">{message}</p> : null}
-              <div className="flex flex-wrap gap-2">
-                <button type="submit" disabled={saving} className={primaryBtnClass}>
-                  {saving ? "Guardando…" : "Guardar perfil"}
-                </button>
-                {tutorPerfilCompleto(tutor) ? (
-                  <button
-                    type="button"
-                    className={secondaryBtnClass}
-                    onClick={cancelEdit}
-                    disabled={saving}
-                  >
-                    Cancelar
-                  </button>
-                ) : null}
-              </div>
-            </form>
-          ) : null
-        }
         acciones={
           <>
-            <button type="button" className={fichaBtnSecundario} onClick={editar}>
+            <button
+              type="button"
+              className={`${fichaBtnSecundario} relative`}
+              onClick={editar}
+              aria-label={etiquetaEditar}
+            >
               <IconEdit className="h-3.5 w-3.5" />
               Editar perfil
+              {puntoPendiente}
             </button>
             {irA ? (
               <button
@@ -722,12 +732,26 @@ export default function PerfilSection({
         }
         avisos={
           <>
-            {!tutorTieneDireccion(tutor) && !registroPendiente ? (
+            {registroPendiente ? (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+                <div className="min-w-0 flex-1 basis-64">
+                  <p className="font-semibold">Completá tu registro</p>
+                  <p className="mt-1 text-amber-900/80">
+                    Falta que aceptes los Términos y la Política de Privacidad
+                    {datosIncompletos ? ` y completes: ${faltantes.join(", ")}` : ""}.{" "}
+                    {diasRestantes === 1 ? "Te queda 1 día" : `Te quedan ${diasRestantes} días`} antes
+                    de que se bloquee el portal.
+                  </p>
+                </div>
+                <button type="button" className={primaryBtnClass} onClick={() => setRegistroAbierto(true)}>
+                  Completar registro
+                </button>
+              </div>
+            ) : datosIncompletos ? (
               <div className="rounded-xl border border-orange-200 bg-orange-50 px-4 py-3 text-sm text-orange-950">
-                <p className="font-semibold">Falta tu dirección</p>
+                <p className="font-semibold">Tenés datos incompletos</p>
                 <p className="mt-1 text-orange-900/80">
-                  Completá calle, localidad y, si podés, un link de Maps. Sirve para turnos a domicilio y
-                  para ubicar a tu mascota si se pierde.
+                  Falta completar: {faltantes.join(", ")}. Usá el ícono de editar para cargarlos.
                 </p>
               </div>
             ) : null}
@@ -1009,19 +1033,6 @@ export default function PerfilSection({
                 })}
               </div>
             ) : null}
-
-            {!tieneChapita ? (
-              <div className="rounded-2xl border border-aguara-orange/30 bg-aguara-cream/50 p-5">
-                <p className="text-sm font-semibold text-aguara-ink">Conseguí tu identificador QR Aguará</p>
-                <p className="mt-1 text-sm text-stone-600">
-                  Todavía no tenés un QR registrado. Con el identificador tu mascota queda identificada si se
-                  pierde y vinculás su ficha a tu cuenta en segundos.
-                </p>
-                <Link href="/" className={`${primaryBtnClass} mt-4`}>
-                  Activar / comprar identificador
-                </Link>
-              </div>
-            ) : null}
           </>
         }
         cargando={!resumen}
@@ -1045,12 +1056,13 @@ export default function PerfilSection({
             accion={
               <button
                 type="button"
-                className="grid h-7 w-7 place-items-center rounded-md text-orange-700 transition hover:bg-white"
-                aria-label="Editar perfil"
-                title="Editar perfil"
+                className="relative grid h-7 w-7 place-items-center rounded-md text-orange-700 transition hover:bg-white"
+                aria-label={etiquetaEditar}
+                title={etiquetaEditar}
                 onClick={editar}
               >
                 <IconEdit className="h-3.5 w-3.5" />
+                {puntoPendiente}
               </button>
             }
           >

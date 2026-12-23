@@ -73,7 +73,7 @@ function NotifCloseButton({ onClick }) {
       aria-label="Cerrar"
       title="Cerrar"
       onClick={onClick}
-      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-lg leading-none text-amber-800/70 hover:bg-amber-100 hover:text-amber-950"
+      className="absolute -right-2 -top-1 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-lg leading-none text-amber-800/70 hover:bg-amber-100 hover:text-amber-950 sm:static"
     >
       ×
     </button>
@@ -441,7 +441,7 @@ export default function TutorPanel() {
     <div className="space-y-3">
       {registroPendiente && tab !== "perfil" ? (
         <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
-          <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="relative flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div className="min-w-0 flex-1">
               <p className="text-sm font-semibold text-amber-950">Completá tu registro</p>
               <p className="mt-1 text-sm text-amber-900/80">
@@ -465,9 +465,9 @@ export default function TutorPanel() {
 
       {notifEscaneo ? (
         <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3">
-          <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="relative flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-semibold text-emerald-950">{notifEscaneo.titulo}</p>
+              <p className="pr-8 text-sm font-semibold text-emerald-950 sm:pr-0">{notifEscaneo.titulo}</p>
               <p className="mt-1 text-sm text-emerald-900/80">{notifEscaneo.mensaje}</p>
               <p className="mt-2 text-xs font-medium text-emerald-800/70">
                 Este aviso permanece abierto hasta que lo cierres.
@@ -537,9 +537,9 @@ export default function TutorPanel() {
 
       {notifCita ? (
         <div className="rounded-xl border border-sky-200 bg-sky-50 px-4 py-3">
-          <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="relative flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-semibold text-sky-950">{notifCita.titulo}</p>
+              <p className="pr-8 text-sm font-semibold text-sky-950 sm:pr-0">{notifCita.titulo}</p>
               <p className="mt-1 text-sm text-sky-900/80">{notifCita.mensaje}</p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -576,9 +576,9 @@ export default function TutorPanel() {
 
       {pendientesPerfil > 0 && !perfilAlertDismissed ? (
         <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
-          <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="relative flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-semibold text-amber-950">
+              <p className="pr-8 text-sm font-semibold text-amber-950 sm:pr-0">
                 {pendientesPerfil} solicitud{pendientesPerfil === 1 ? "" : "es"} pendiente
                 {pendientesPerfil === 1 ? "" : "s"}
               </p>
@@ -616,9 +616,9 @@ export default function TutorPanel() {
       !dirAlertDismissed &&
       tab !== "perfil" ? (
         <div className="rounded-xl border border-orange-200 bg-orange-50 px-4 py-3">
-          <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="relative flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-semibold text-orange-950">Completá tu dirección</p>
+              <p className="pr-8 text-sm font-semibold text-orange-950 sm:pr-0">Completá tu dirección</p>
               <p className="mt-1 text-sm text-orange-900/80">
               Completá tu dirección para poder agendar turnos en clinicas.
               </p>
@@ -857,6 +857,7 @@ export default function TutorPanel() {
           <NotifBellDropdown
             audience="tutor"
             audienceId={tutor.id}
+            triggerClassName="h-10 w-10"
             onNavigate={(n) => {
               if (
                 n?.tipo === "cita_confirmada" ||

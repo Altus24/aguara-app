@@ -10,6 +10,7 @@ import PasswordInput from "@/components/shared/PasswordInput";
 import { panelField, panelPrimaryBtn } from "@/components/panel/ui";
 import {
   actualizarPasswordSesion,
+  sesionVigente,
   sessionEmail,
   vincularClinicaAuth,
   vincularTutorAuth,
@@ -46,7 +47,7 @@ export default function RestablecerPasswordForm() {
       }
       // getSession directo: getAuthSession no expone la sesión de recuperación.
       const { data } = await supabase.auth.getSession();
-      const session = data.session;
+      const session = await sesionVigente(data.session);
       if (session?.user) {
         const { data: isAdmin, error: adminError } = await supabase.rpc("check_is_superadmin");
         if (adminError) throw adminError;
