@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import MfaSettingsPanel from "@/components/auth/MfaSettingsPanel";
 import { ClinicaLogoMark } from "@/components/clinica/ui";
 import { ConsultaHcLecturaModal } from "@/components/hc/ConsultaHistorialUi";
+import RegistroPendienteCard from "@/components/tutor/RegistroPendienteCard";
 import { IconCalendarPlus, IconEdit, IconSettings } from "@/components/panel/icons";
 import FichaTutorVista, {
   FichaColumna,
@@ -84,7 +85,14 @@ function labelsFromOpts(ids, opts) {
   return labels.length ? labels.join(" · ") : "—";
 }
 
-export default function PerfilSection({ tutor, onSolicitudesChange, isActive = true }) {
+export default function PerfilSection({
+  tutor,
+  onSolicitudesChange,
+  isActive = true,
+  registroPendiente = false,
+  diasRestantes = 0,
+  onRegistroCompletado,
+}) {
   const { refreshTutor } = useTutorAuth();
   const irA = usePanelNav()?.selectTab;
   const topRef = useRef(null);
@@ -109,6 +117,8 @@ export default function PerfilSection({ tutor, onSolicitudesChange, isActive = t
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [editing, setEditing] = useState(() => !tutorPerfilCompleto(tutor));
+  /** Con el registro pendiente el editor no se abre solo: los faltantes se piden arriba. */
+  const [edicionPedida, setEdicionPedida] = useState(false);
   /** Evita que un reload posterior al guardado vuelva a abrir el formulario. */
   const preferViewAfterSaveRef = useRef(false);
   /** Mientras edita, no pisar el form local con un reload (HMR / re-fetch). */
@@ -235,6 +245,7 @@ export default function PerfilSection({ tutor, onSolicitudesChange, isActive = t
     setError("");
     setMessage("");
     setEditing(true);
+    setEdicionPedida(true);
     topRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
@@ -343,6 +354,21 @@ export default function PerfilSection({ tutor, onSolicitudesChange, isActive = t
 
   return (
     <div ref={topRef} className="scroll-mt-20">
+      {registroPendiente ? (
+        <RegistroPendienteCard
+          tutorId={tutor.id}
+          diasRestantes={diasRestantes}
+          onCompletado={(updated) => {
+            setForm(emptyTutorPerfilForm(updated));
+            preferViewAfterSaveRef.current = true;
+            refreshTutor({ ...tutor, ...updated, email: tutor.email });
+            setEditing(false);
+            setMessage("Registro completo. ¡Gracias!");
+            onRegistroCompletado?.();
+          }}
+        />
+      ) : null}
+
       <FichaTutorVista
         nombre={tutor.nombre_completo}
         cuentaAguara
@@ -352,7 +378,7 @@ export default function PerfilSection({ tutor, onSolicitudesChange, isActive = t
         dni={tutor.dni}
         direccion={direccionCompleta}
         editor={
-          editing ? (
+          editing && (!registroPendiente || edicionPedida) ? (
             <form onSubmit={handleSubmit} className="config-v3 space-y-5 p-4 sm:p-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
@@ -696,7 +722,7 @@ export default function PerfilSection({ tutor, onSolicitudesChange, isActive = t
         }
         avisos={
           <>
-            {!tutorTieneDireccion(tutor) ? (
+            {!tutorTieneDireccion(tutor) && !registroPendiente ? (
               <div className="rounded-xl border border-orange-200 bg-orange-50 px-4 py-3 text-sm text-orange-950">
                 <p className="font-semibold">Falta tu dirección</p>
                 <p className="mt-1 text-orange-900/80">

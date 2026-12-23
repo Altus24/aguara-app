@@ -22,10 +22,12 @@ import {
 } from "@/components/shared/PanelNavContext";
 import NotifBellDropdown from "@/components/shared/NotifBellDropdown";
 import EscaneoMapa from "@/components/tutor/EscaneoMapa";
+import RegistroPendienteCard from "@/components/tutor/RegistroPendienteCard";
 import AuthUpgradeBanner from "@/components/auth/AuthUpgradeBanner";
 import DashboardSection from "@/components/tutor/DashboardSection";
 import { useBindPanelView, usePanelView } from "@/context/PanelViewContext";
 import { useTutorAuth } from "@/context/TutorAuthContext";
+import { obtenerAceptacionLegal } from "@/lib/chapitas/aceptacionLegal";
 import { panelShellClassName } from "@/lib/chapitas/panelViewPrefs";
 import { tutorTieneDireccion } from "@/lib/chapitas/tutorPerfilPrefs";
 import { usePanelShellMode } from "@/lib/chapitas/usePanelShellMode";
@@ -144,6 +146,10 @@ export default function TutorPanel() {
   const [escaneoDismissedId, setEscaneoDismissedId] = useState(null);
   const [perfilAlertDismissed, setPerfilAlertDismissed] = useState(false);
   const [dirAlertDismissed, setDirAlertDismissed] = useState(false);
+  /** Aceptación de términos del tutor `id` (las altas de clínica no la tienen). */
+  const [registro, setRegistro] = useState(null);
+  const registroListo = Boolean(tutor?.id) && registro?.id === tutor.id;
+  const registroPendiente = registroListo && Boolean(registro.pendiente);
   const [agendaPrefill, setAgendaPrefill] = useState(null);
   const [mascotaPerfilId, setMascotaPerfilId] = useState(null);
   const [nestedResetTick, setNestedResetTick] = useState(0);
@@ -286,6 +292,22 @@ export default function TutorPanel() {
     };
   }, [notifEscaneo?.escaneo_id]);
 
+  // Al cambiar de pestaña se revisa otra vez: el plazo puede vencer con el panel abierto.
+  useEffect(() => {
+    const id = tutor?.id;
+    if (!id) return undefined;
+    let cancelled = false;
+    (async () => {
+      const estado = await obtenerAceptacionLegal(id).catch(() => null);
+      if (cancelled) return;
+      // Si la consulta falla se conserva lo último que se sabía.
+      setRegistro((prev) => (!estado && prev?.id === id ? prev : { ...estado, id }));
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [tutor?.id, tab]);
+
   async function loadAlerts() {
     if (!tutor?.id) return;
     try {
@@ -361,13 +383,13 @@ export default function TutorPanel() {
     }
   }
 
-  if (authLoading || !isAuthenticated || !tutor) {
-    return (
-      <section className="flex min-h-[60vh] items-center justify-center bg-[#f8fafc] px-4 text-sm text-slate-500">
-        Cargando panel v3…
-      </section>
-    );
-  }
+  const cargando = (
+    <section className="flex min-h-[60vh] items-center justify-center bg-[#f8fafc] px-4 text-sm text-slate-500">
+      Cargando panel v3…
+    </section>
+  );
+
+  if (authLoading || !isAuthenticated || !tutor) return cargando;
 
   if (needsAuthUpgrade) {
     return (
@@ -385,8 +407,62 @@ export default function TutorPanel() {
     );
   }
 
+  if (!registroListo) return cargando;
+
+  // Plazo vencido: no se muestra nada del portal hasta completar el registro.
+  if (registro.bloqueado) {
+    return (
+      <div className="clinica-v3 tutor-v3 min-h-screen bg-[#f8fafc] px-4 py-10 text-slate-900">
+        <div className="mx-auto max-w-xl">
+          <RegistroPendienteCard
+            tutorId={tutor.id}
+            bloqueado
+            onCompletado={(updated) => {
+              refreshTutor({ ...tutor, ...updated, email: tutor.email });
+              setRegistro({ id: tutor.id, pendiente: false });
+            }}
+          />
+          <button
+            type="button"
+            className="text-sm text-slate-500 hover:text-slate-800"
+            onClick={() => {
+              signOut();
+              router.replace("/login?rol=tutor");
+            }}
+          >
+            Cerrar sesión
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   const alertsBanner = (
     <div className="space-y-3">
+      {registroPendiente && tab !== "perfil" ? (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold text-amber-950">Completá tu registro</p>
+              <p className="mt-1 text-sm text-amber-900/80">
+                Falta que aceptes los Términos y la Política de Privacidad.{" "}
+                {registro.diasRestantes === 1
+                  ? "Te queda 1 día"
+                  : `Te quedan ${registro.diasRestantes} días`}{" "}
+                antes de que se bloquee el portal.
+              </p>
+            </div>
+            <button
+              type="button"
+              className="rounded-lg bg-[#f37021] px-4 py-2 text-sm font-medium text-white hover:bg-[#d85a12]"
+              onClick={() => selectTab("perfil")}
+            >
+              Completar registro
+            </button>
+          </div>
+        </div>
+      ) : null}
+
       {notifEscaneo ? (
         <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3">
           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -535,7 +611,10 @@ export default function TutorPanel() {
         </div>
       ) : null}
 
-      {!tutorTieneDireccion(tutor) && !dirAlertDismissed && tab !== "perfil" ? (
+      {!registroPendiente &&
+      !tutorTieneDireccion(tutor) &&
+      !dirAlertDismissed &&
+      tab !== "perfil" ? (
         <div className="rounded-xl border border-orange-200 bg-orange-50 px-4 py-3">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0 flex-1">
@@ -723,6 +802,9 @@ export default function TutorPanel() {
             tutor={tutor}
             onSolicitudesChange={loadAlerts}
             isActive={tab === "perfil"}
+            registroPendiente={registroPendiente}
+            diasRestantes={registro.diasRestantes}
+            onRegistroCompletado={() => setRegistro({ id: tutor.id, pendiente: false })}
           />
         </div>
       ) : null}

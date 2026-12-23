@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { AvisoAltaTutorClinica } from "@/components/clinica/AvisoRegistroTutor";
 import CitaForm from "@/components/clinica/CitaForm";
 import { FichaCliente } from "@/components/clinica/ClientesSection";
 import ClienteSearchField from "@/components/clinica/ClienteSearchField";
@@ -990,6 +991,7 @@ export function NuevoPacienteForm({
             <p className="text-xs text-stone-500">
               Con email y teléfono también queda como tutor Aguará.
             </p>
+            <AvisoAltaTutorClinica />
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Nombre y apellido *" id="np-dueno">
                 <input

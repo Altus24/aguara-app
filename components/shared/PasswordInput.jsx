@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 
 import { IconEye, IconEyeOff } from "@/components/panel/icons";
 
@@ -15,6 +15,9 @@ export default function PasswordInput({
   ...rest
 }) {
   const [visible, setVisible] = useState(false);
+
+  // Al salir de la pantalla (Next la oculta, no la desmonta) vuelve a quedar oculta.
+  useLayoutEffect(() => () => setVisible(false), []);
 
   return (
     <div className="relative">

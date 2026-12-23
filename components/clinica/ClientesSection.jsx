@@ -2,6 +2,10 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import {
+  AvisoAltaTutorClinica,
+  AvisoTutorSinAceptar,
+} from "@/components/clinica/AvisoRegistroTutor";
 import CargosSinPrecio from "@/components/clinica/CargosSinPrecio";
 import CitaForm from "@/components/clinica/CitaForm";
 import { ConsultaForm, DetalleConsulta, detalleEliminarHistoria } from "@/components/clinica/HistoriasSection";
@@ -79,6 +83,7 @@ import {
   proponerOActualizarDatosTutor,
   solicitarCompartirPerfilTutor,
 } from "@/lib/chapitas/clinicaOps";
+import { obtenerAceptacionLegal } from "@/lib/chapitas/aceptacionLegal";
 import { calcularSaldo, obtenerCargosCliente } from "@/lib/chapitas/clinicaSaldo";
 import { listarServiciosActivos } from "@/lib/chapitas/clinicas";
 import { loadCached } from "@/lib/chapitas/clinicaCatalogCache";
@@ -726,6 +731,7 @@ export function NuevoClienteForm({ clinicaId, clinicaNombre, onCreated }) {
           ingreso le pedimos crear una contraseña propia. Recordá pedirle que complete calle,
           localidad y Maps. En este alta solo se guarda una dirección simple, si la cargaste.
         </p>
+        <AvisoAltaTutorClinica />
         <button
           type="button"
           className={primaryBtnClass}
@@ -746,6 +752,7 @@ export function NuevoClienteForm({ clinicaId, clinicaNombre, onCreated }) {
         después le pedimos crear una propia. Pedile que complete calle, barrio y Maps en su perfil
         Aguará (acá solo hay una dirección simple).
       </p>
+      <AvisoAltaTutorClinica />
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Nombre y apellido" id="cli-nom">
           <input
@@ -1531,6 +1538,8 @@ export function FichaCliente({
   readOnly = false,
 }) {
   const [cliente, setCliente] = useState(null);
+  /** Aceptación de términos del tutor Aguará de esta ficha. */
+  const [registroTutor, setRegistroTutor] = useState(null);
   const [mascotas, setMascotas] = useState([]);
   const [pagos, setPagos] = useState([]);
   const [cuenta, setCuenta] = useState(null);
@@ -1609,6 +1618,9 @@ export function FichaCliente({
     if (withCatalogos) tasks.push(loadCatalogos());
     const [c, m, p, sols, citasRango] = await Promise.all(tasks);
     setCliente(c);
+    void obtenerAceptacionLegal(c.tutor_id).then((estado) =>
+      setRegistroTutor(estado ? { ...estado, id: c.tutor_id } : null),
+    );
     setMascotas(m);
     setPagos(p);
     setPendientes((sols || []).filter((s) => s.cliente_id === clienteId));
@@ -1947,6 +1959,13 @@ export function FichaCliente({
         }
         avisos={
           <>
+            {registroTutor?.pendiente && registroTutor.id === cliente.tutor_id ? (
+              <AvisoTutorSinAceptar
+                email={cliente.email}
+                bloqueado={registroTutor.bloqueado}
+                diasRestantes={registroTutor.diasRestantes}
+              />
+            ) : null}
             {(pendientes.length > 0 || error || message) && (
               <div className="space-y-1.5">
                 {pendientes.length > 0 ? (

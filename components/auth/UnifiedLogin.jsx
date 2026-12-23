@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 
 import AuthShell from "@/components/auth/AuthShell";
 import GoogleAuthButton from "@/components/auth/GoogleAuthButton";
@@ -46,6 +46,7 @@ export default function UnifiedLogin() {
   const mfaParam = searchParams.get("mfa") === "1";
   const registered = searchParams.get("registered") === "1";
   const passwordUpdated = searchParams.get("password") === "ok";
+  const emailConfirmed = searchParams.get("confirmado") === "1";
   const initialRol =
     String(searchParams.get("rol") || "").toLowerCase() === "clinica" ? "clinica" : "tutor";
 
@@ -60,6 +61,16 @@ export default function UnifiedLogin() {
   useEffect(() => {
     setRol(initialRol);
   }, [initialRol]);
+
+  // Con cacheComponents, Next oculta la página al navegar en vez de desmontarla:
+  // sin esto, las credenciales siguen cargadas al volver.
+  useLayoutEffect(() => {
+    return () => {
+      setEmail("");
+      setPassword("");
+      setError("");
+    };
+  }, []);
 
   const tutorDest = useMemo(() => {
     const from = safeInternalPath(fromParam, "/tutor");
@@ -96,6 +107,8 @@ export default function UnifiedLogin() {
 
   function changeRol(next) {
     setRol(next);
+    setEmail("");
+    setPassword("");
     setError("");
     const qs = new URLSearchParams();
     qs.set("rol", next);
@@ -211,6 +224,12 @@ export default function UnifiedLogin() {
             {registered ? (
               <p className="mt-3 rounded-lg border border-emerald-100 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
                 Revisá tu email para confirmar la cuenta y después iniciá sesión.
+              </p>
+            ) : null}
+
+            {emailConfirmed ? (
+              <p className="mt-3 rounded-lg border border-emerald-100 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+                Email confirmado. Ingresá con tu email y la contraseña nueva.
               </p>
             ) : null}
 

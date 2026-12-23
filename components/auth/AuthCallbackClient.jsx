@@ -24,8 +24,8 @@ export default function AuthCallbackClient() {
     let cancelled = false;
 
     async function run() {
+      const code = searchParams.get("code");
       try {
-        const code = searchParams.get("code");
         if (code) {
           const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
           if (exchangeError && !/already|verifier/i.test(exchangeError.message || "")) {
@@ -36,16 +36,28 @@ export default function AuthCallbackClient() {
         }
 
         const session = await getAuthSession();
-        if (!session?.user) {
-          throw new Error("No se pudo completar el ingreso. Probá de nuevo.");
-        }
-
         const intent = readOAuthIntent();
         const rol =
-          String(searchParams.get("rol") || intent.rol || session.user.user_metadata?.aguara_rol || "")
+          String(searchParams.get("rol") || intent.rol || session?.user?.user_metadata?.aguara_rol || "")
             .toLowerCase() === "clinica"
             ? "clinica"
             : "tutor";
+
+        if (!session?.user) {
+          const hash = new URLSearchParams(window.location.hash.slice(1));
+          if (searchParams.get("error_code") || hash.get("error_code")) {
+            throw new Error(
+              "El enlace venció o ya fue usado. Probá ingresar directamente con tu contraseña nueva.",
+            );
+          }
+          // Los enlaces de email traen ?rol= (Google vuelve sin él). Con ?code= el email ya quedó
+          // confirmado, pero la sesión solo se abre en el navegador donde se pidió la contraseña.
+          if (code && searchParams.get("rol")) {
+            if (!cancelled) router.replace(`/login?rol=${rol}&confirmado=1`);
+            return;
+          }
+          throw new Error("No se pudo completar el ingreso. Probá de nuevo.");
+        }
         const next = safeInternalPath(
           searchParams.get("next") || intent.from,
           rol === "clinica" ? "/clinica" : "/tutor",

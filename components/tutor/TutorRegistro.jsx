@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 function safeInternalPath(value, fallback) {
   const raw = String(value || "").trim();
@@ -64,6 +64,25 @@ export default function TutorRegistro({ embedded = false, redirectTo = null, goo
   const [needsEmailConfirm, setNeedsEmailConfirm] = useState(false);
   const [aceptaTerminos, setAceptaTerminos] = useState(false);
   const [aceptaPrivacidad, setAceptaPrivacidad] = useState(false);
+  const registradoRef = useRef(false);
+
+  // Next oculta la página al navegar en vez de desmontarla: las contraseñas se
+  // vacían siempre; el resto del formulario, solo si el registro ya se envió.
+  useLayoutEffect(() => {
+    return () => {
+      setTutorForm((prev) => ({ ...prev, password: "", passwordConfirm: "" }));
+      if (!registradoRef.current) return;
+      registradoRef.current = false;
+      setTutorForm(emptyTutor);
+      setPetForm(EMPTY_PET_FORM);
+      setFoto(null);
+      setPreview(null);
+      previewRef.current = null;
+      setAceptaTerminos(false);
+      setAceptaPrivacidad(false);
+      setNeedsEmailConfirm(false);
+    };
+  }, []);
 
   useEffect(() => {
     if (!authLoading && isAuthenticated) {
@@ -166,6 +185,8 @@ export default function TutorRegistro({ embedded = false, redirectTo = null, goo
     }
 
     setSubmitting(true);
+    // Se marca antes: la sesión puede redirigir antes de que termine register().
+    registradoRef.current = true;
     try {
       const result = await register({
         tutor: tutorForm,
@@ -186,6 +207,7 @@ export default function TutorRegistro({ embedded = false, redirectTo = null, goo
           : "/tutor?tab=perfil",
       );
     } catch (err) {
+      registradoRef.current = false;
       setError(err instanceof Error ? err.message : "No se pudo registrar.");
     } finally {
       setSubmitting(false);

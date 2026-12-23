@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import { AvisoAltaTutorClinica } from "@/components/clinica/AvisoRegistroTutor";
 import useClinicaCabeceraOptions from "@/components/clinica/useClinicaCabeceraOptions";
 import {
   Field,
@@ -265,6 +266,8 @@ export default function RegistrarClienteMascotaPanel({
           </button>
         ) : null}
       </div>
+
+      <AvisoAltaTutorClinica />
 
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Nombre y apellido *" id={`${fotoInputId}-dueno`}>

@@ -577,7 +577,7 @@ export default function AdminDashboard() {
   async function handleDeleteTutor(tutor) {
     if (
       !(await confirmEliminar(
-        `el tutor “${tutor.nombre_completo}” (también se borran sus clientes en clínicas, mascotas Aguará y datos del portal)`,
+        `el tutor “${tutor.nombre_completo}” (también se borran sus clientes en clínicas, mascotas Aguará, datos del portal y su cuenta de acceso)`,
       ))
     ) {
       return;
@@ -585,7 +585,7 @@ export default function AdminDashboard() {
     setMessage('');
     setSuccessMessage('');
     try {
-      await eliminarTutor(tutor.id, { email: tutor.email });
+      const { aviso } = await eliminarTutor(tutor.id, { email: tutor.email });
       setTutores((prev) => prev.filter((item) => item.id !== tutor.id));
       if (editingTutorId === tutor.id) {
         setShowTutorForm(false);
@@ -594,6 +594,7 @@ export default function AdminDashboard() {
       setSuccessMessage(
         `Tutor “${tutor.nombre_completo}” eliminado también de las clínicas.`,
       );
+      if (aviso) setMessage(aviso);
     } catch (err) {
       setMessage(err instanceof Error ? err.message : 'No se pudo eliminar el tutor.');
     }
