@@ -45,6 +45,7 @@ export default function UnifiedLogin() {
   const fromParam = searchParams.get("from");
   const mfaParam = searchParams.get("mfa") === "1";
   const registered = searchParams.get("registered") === "1";
+  const passwordUpdated = searchParams.get("password") === "ok";
   const initialRol =
     String(searchParams.get("rol") || "").toLowerCase() === "clinica" ? "clinica" : "tutor";
 
@@ -210,6 +211,12 @@ export default function UnifiedLogin() {
             {registered ? (
               <p className="mt-3 rounded-lg border border-emerald-100 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
                 Revisá tu email para confirmar la cuenta y después iniciá sesión.
+              </p>
+            ) : null}
+
+            {passwordUpdated ? (
+              <p className="mt-3 rounded-lg border border-emerald-100 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+                Contraseña actualizada. Ingresá con la nueva.
               </p>
             ) : null}
 

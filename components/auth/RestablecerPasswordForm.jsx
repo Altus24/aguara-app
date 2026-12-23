@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import AuthShell from "@/components/auth/AuthShell";
@@ -10,20 +10,22 @@ import PasswordInput from "@/components/shared/PasswordInput";
 import { panelField, panelPrimaryBtn } from "@/components/panel/ui";
 import {
   actualizarPasswordSesion,
-  getAuthSession,
   sessionEmail,
   vincularClinicaAuth,
   vincularTutorAuth,
 } from "@/lib/chapitas/authAguara";
 import { validarPasswordNueva } from "@/lib/chapitas/authPassword";
+import { cerrarRecuperacion } from "@/lib/chapitas/recoverySession";
 import { confirmGuardar } from "@/lib/confirmAction";
 import { supabase } from "@/lib/chapitas/supabaseClient";
 
 export default function RestablecerPasswordForm() {
-  const router = useRouter();
   const searchParams = useSearchParams();
+  const [metadataRol, setMetadataRol] = useState("");
   const rol =
-    String(searchParams.get("rol") || "").toLowerCase() === "clinica" ? "clinica" : "tutor";
+    String(searchParams.get("rol") || metadataRol).toLowerCase() === "clinica"
+      ? "clinica"
+      : "tutor";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [passwordConfirm, setPasswordConfirm] = useState("");
@@ -38,9 +40,12 @@ export default function RestablecerPasswordForm() {
       if (code) {
         await supabase.auth.exchangeCodeForSession(code);
       }
-      const session = await getAuthSession();
+      // getSession directo: getAuthSession no expone la sesión de recuperación.
+      const { data } = await supabase.auth.getSession();
+      const session = data.session;
       if (!cancelled) {
         setEmail(sessionEmail(session));
+        setMetadataRol(session?.user?.user_metadata?.aguara_rol || "");
         setReady(true);
         if (!session?.user) {
           setError("El enlace venció o no es válido. Pedí uno nuevo.");
@@ -73,7 +78,9 @@ export default function RestablecerPasswordForm() {
       await actualizarPasswordSesion(password);
       if (rol === "clinica") await vincularClinicaAuth().catch(() => null);
       else await vincularTutorAuth().catch(() => null);
-      router.replace(`/login?rol=${rol}`);
+      await cerrarRecuperacion(supabase);
+      // Recarga completa para que los paneles no conserven la sesión en memoria.
+      window.location.replace(`/login?rol=${rol}&password=ok`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo guardar la contraseña.");
     } finally {

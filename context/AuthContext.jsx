@@ -1,6 +1,7 @@
 'use client';
 
 import { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import { cerrarRecuperacion, recuperacionPendiente } from '@/lib/chapitas/recoverySession';
 import { supabase } from '@/lib/chapitas/supabaseClient';
 
 const AuthContext = createContext(null);
@@ -67,6 +68,7 @@ export function ChapitasAuthProvider({ children }) {
   }, [refreshAdminStatus]);
 
   const signIn = async (email, password) => {
+    if (recuperacionPendiente()) await cerrarRecuperacion(supabase);
     const { data, error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) throw error;
 

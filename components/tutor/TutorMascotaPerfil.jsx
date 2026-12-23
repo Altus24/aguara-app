@@ -16,6 +16,7 @@ import {
   listarConsultasPerfilMascota,
   marcarMascotaPerdida,
 } from "@/lib/chapitas/mascotaPerfil";
+import { quitarMedicacionRepetida } from "@/lib/chapitas/medicacionTexto";
 import {
   chapitaDisponibleParaActivar,
   eliminarMascotaTutor,
@@ -672,6 +673,7 @@ export default function TutorMascotaPerfil({
 
   if (!perfil) return null;
 
+  const observaciones = quitarMedicacionRepetida(perfil.datos_adicionales, perfil.medicacion);
   const clinicaCabecera = perfil.clinica_cabecera || null;
   const clinicaAsignada =
     clinicaCabecera?.nombre || perfil.clinica_ref_nombre || null;
@@ -1146,13 +1148,11 @@ export default function TutorMascotaPerfil({
             onFotoClick={() => fotoInputRef.current?.click()}
             uploadingFoto={uploadingFoto}
             atencion={
-              String(perfil.datos_adicionales || "").trim() ||
+              observaciones ||
               parseTemperamentos(perfil.temperamento).includes("Agresivo")
                 ? {
                     title: "Atención:",
-                    text:
-                      String(perfil.datos_adicionales || "").trim() ||
-                      "Temperamento agresivo. Manejar con precaución.",
+                    text: observaciones || "Temperamento agresivo. Manejar con precaución.",
                   }
                 : null
             }

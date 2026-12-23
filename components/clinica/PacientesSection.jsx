@@ -1915,10 +1915,8 @@ export function FichaPaciente({
             uploadingFoto={uploadingFoto}
             canChangeFoto={!readOnly}
             atencion={{
-              title: "Atención en consulta:",
-              text:
-                String(paciente.notas_internas || "").trim() ||
-                String(paciente.notas || "").trim(),
+              title: "Notas internas:",
+              text: String(paciente.notas_internas || "").trim(),
               emptyLabel: readOnly ? "" : "Tocá para cargar notas internas…",
               onClick: readOnly ? null : openNotasInternasModal,
             }}

@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { parseTemperamentos } from "@/components/mascotas/MascotaRegistroFields";
 import { IconPencil } from "@/components/shared/petProfileIcons";
+import { quitarMedicacionRepetida } from "@/lib/chapitas/medicacionTexto";
 import { parseAppDate } from "@/lib/dateFormat";
 
 function pad2(n) {
@@ -181,6 +182,7 @@ export default function MascotaPerfilCabecera({
     : nacLabel
       ? `Nac: ${nacLabel}`
       : null;
+  const colorTexto = String(color || "").trim();
   const identidad = [especie, raza, sexo, pesoPill(peso)].filter(
     (v) => v != null && String(v).trim(),
   );
@@ -253,6 +255,9 @@ export default function MascotaPerfilCabecera({
                 </Pill>
               ) : null}
               {edadPill ? <Pill className="bg-[#d7e6f4] text-[#2b5d86]">{edadPill}</Pill> : null}
+              {colorTexto ? (
+                <Pill className="bg-[#e9e0f3] text-[#5f4387]">Color: {colorTexto}</Pill>
+              ) : null}
               {fallecido ? (
                 <Pill className="bg-stone-200 text-stone-700">Fallecido/a</Pill>
               ) : null}
@@ -274,8 +279,7 @@ export default function MascotaPerfilCabecera({
           <p className="mt-3 text-[10px] font-semibold uppercase tracking-[0.1em] text-stone-400">
             Información médica y de salud
           </p>
-          <div className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-4">
-            <ClinicalCell label="Color" value={color} />
+          <div className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-3">
             <ClinicalCell label="Enfermedades" value={enfermedad} />
             <ClinicalCell label="Alergias" value={alergias} />
             <ClinicalCell label="Medicación" value={medicacion} />
@@ -283,7 +287,7 @@ export default function MascotaPerfilCabecera({
           <div className="mt-4">
             <ClinicalCell
               label="Otros datos / observaciones de interés"
-              value={otrosDatos}
+              value={quitarMedicacionRepetida(otrosDatos, medicacion)}
             />
           </div>
 
