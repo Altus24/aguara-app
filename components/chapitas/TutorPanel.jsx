@@ -331,11 +331,7 @@ export default function TutorPanel() {
       {tab === "recordatorios" ? <RecordatoriosSection tutor={tutor} /> : null}
       {tab === "permisos" ? <PermisosSection tutor={tutor} /> : null}
       {tab === "perfil" ? (
-        <PerfilSection
-          tutor={tutor}
-          onSolicitudesChange={loadAlerts}
-          compactHeader={useMobileShell}
-        />
+        <PerfilSection tutor={tutor} onSolicitudesChange={loadAlerts} />
       ) : null}
     </>
   );

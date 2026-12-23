@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 
+import { registrarAceptacionLegal } from "@/lib/chapitas/aceptacionLegal";
 import { buscarCoincidenciaTutorAlta } from "@/lib/chapitas/clinicaOps";
 import { crearMascotaSinChapita } from "@/lib/chapitas/mascotasTutor";
 import { supabase } from "@/lib/chapitas/supabaseClient";
@@ -29,6 +30,7 @@ import {
   readTutorSession,
   writeTutorSession,
 } from "@/lib/chapitas/tutorSession";
+import { MENSAJE_ACEPTACION_REQUERIDA, TERMS_VERSION } from "@/lib/legal";
 
 const TutorAuthContext = createContext(null);
 
@@ -264,7 +266,15 @@ export function TutorAuthProvider({ children }) {
   );
 
   const register = useCallback(
-    async ({ tutor: tutorFields, mascota, foto, google = false, passwordConfirm } = {}) => {
+    async ({
+      tutor: tutorFields,
+      mascota,
+      foto,
+      google = false,
+      passwordConfirm,
+      aceptaLegal = false,
+    } = {}) => {
+      if (!aceptaLegal) throw new Error(MENSAJE_ACEPTACION_REQUERIDA);
       const session = await getAuthSession();
       const googleEmail = google ? sessionEmail(session) : "";
       const emailNorm = normalizeTutorEmail(tutorFields?.email || googleEmail);
@@ -365,8 +375,11 @@ export function TutorAuthProvider({ children }) {
           telefonoSecundario: telefonoSecundario || null,
           direccion: direccion || null,
           dni: dni || null,
+          termsVersion: TERMS_VERSION,
         });
       }
+      // Cubre las fichas que ya existían (cargadas por una clínica o una activación).
+      await registrarAceptacionLegal(row.id);
 
       if (mascota && !claiming) {
         try {

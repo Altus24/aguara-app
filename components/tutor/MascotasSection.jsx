@@ -55,12 +55,6 @@ export default function MascotasSection({
   const [clinicas, setClinicas] = useState([]);
   const [deletingId, setDeletingId] = useState("");
 
-  useEffect(() => {
-    if (!initialPerfilId) return;
-    setPerfilId(initialPerfilId);
-    onInitialPerfilConsumed?.();
-  }, [initialPerfilId, onInitialPerfilConsumed]);
-
   usePanelNestedView(
     Boolean(mode || perfilId),
     () => {
@@ -82,6 +76,13 @@ export default function MascotasSection({
     setPerfilId(null);
     setMode(null);
   }, [listResetTick]);
+
+  // Va después del reset: al entrar con foco ("Ver ficha"), la ficha pedida gana.
+  useEffect(() => {
+    if (!initialPerfilId) return;
+    setPerfilId(initialPerfilId);
+    onInitialPerfilConsumed?.();
+  }, [initialPerfilId, onInitialPerfilConsumed]);
 
   const digitales = mascotas.filter((m) => m.sin_chapita);
 

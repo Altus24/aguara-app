@@ -24,6 +24,7 @@ import {
 } from "@/lib/chapitas/mascotasTutor";
 import BackButton, { IconArrowLeft } from "@/components/shared/BackButton";
 import EscaneosMascotaSection from "@/components/tutor/EscaneosMascotaSection";
+import VisibilidadQrSection from "@/components/tutor/VisibilidadQrSection";
 import { IconDownload, IconEdit, IconPlus, IconTrash } from "@/components/panel/icons";
 import DescargarHistorialHcModal from "@/components/hc/DescargarHistorialHcModal";
 import { PanelModal } from "@/components/panel/ui";
@@ -1192,6 +1193,8 @@ export default function TutorMascotaPerfil({
       {fotoMsg ? <p className="mb-4 text-sm text-emerald-700">{fotoMsg}</p> : null}
       {perdidaMsg ? <p className="mb-4 text-sm text-emerald-700">{perdidaMsg}</p> : null}
       {linkMsg ? <p className="mb-4 text-sm text-emerald-700">{linkMsg}</p> : null}
+
+      {esTitular ? <VisibilidadQrSection key={chapitaId} mascotaId={chapitaId} /> : null}
 
       <section className={`${cardClass} mb-5 !p-4 sm:!p-4`}>
         <div className="flex flex-wrap items-center justify-between gap-2">

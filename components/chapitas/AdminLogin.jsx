@@ -16,6 +16,7 @@ function AdminLogin() {
   const [submitting, setSubmitting] = useState(false);
 
   const redirectTo = searchParams.get('from') || '/admin';
+  const passwordActualizada = searchParams.get('password') === 'ok';
 
   useEffect(() => {
     if (!authLoading && user && isAdmin) {
@@ -53,6 +54,12 @@ function AdminLogin() {
         Ingresá para generar identificadores QR y gestionar mascotas.
       </p>
 
+      {passwordActualizada && (
+        <p className="mb-4 rounded-lg border border-emerald-100 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+          Contraseña actualizada. Ingresá con la nueva.
+        </p>
+      )}
+
       <form onSubmit={handleSubmit} className="space-y-4 rounded-lg bg-white p-6 shadow-md">
         <div>
           <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-1">
@@ -87,6 +94,11 @@ function AdminLogin() {
         >
           {submitting ? 'Ingresando...' : 'Ingresar'}
         </button>
+        <p className="text-center text-sm">
+          <Link href="/admin/recuperar" className="text-blue-600 underline">
+            ¿Olvidaste tu contraseña?
+          </Link>
+        </p>
       </form>
 
       <p className="mt-6 text-center">

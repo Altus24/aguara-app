@@ -22,10 +22,14 @@ import { supabase } from "@/lib/chapitas/supabaseClient";
 export default function RestablecerPasswordForm() {
   const searchParams = useSearchParams();
   const [metadataRol, setMetadataRol] = useState("");
+  const [cuentaAdmin, setCuentaAdmin] = useState(null);
   const rol =
     String(searchParams.get("rol") || metadataRol).toLowerCase() === "clinica"
       ? "clinica"
       : "tutor";
+  // Con sesión decide la base; sin sesión (enlace vencido) solo queda el ?rol=.
+  const esAdmin = cuentaAdmin ?? searchParams.get("rol") === "admin";
+  const recuperarHref = esAdmin ? "/admin/recuperar" : `/recuperar?rol=${rol}`;
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [passwordConfirm, setPasswordConfirm] = useState("");
@@ -43,6 +47,11 @@ export default function RestablecerPasswordForm() {
       // getSession directo: getAuthSession no expone la sesión de recuperación.
       const { data } = await supabase.auth.getSession();
       const session = data.session;
+      if (session?.user) {
+        const { data: isAdmin, error: adminError } = await supabase.rpc("check_is_superadmin");
+        if (adminError) throw adminError;
+        if (!cancelled) setCuentaAdmin(isAdmin === true);
+      }
       if (!cancelled) {
         setEmail(sessionEmail(session));
         setMetadataRol(session?.user?.user_metadata?.aguara_rol || "");
@@ -76,11 +85,14 @@ export default function RestablecerPasswordForm() {
     setSubmitting(true);
     try {
       await actualizarPasswordSesion(password);
-      if (rol === "clinica") await vincularClinicaAuth().catch(() => null);
-      else await vincularTutorAuth().catch(() => null);
+      // El superadmin no es tutor ni clínica: no se vincula ninguna ficha.
+      if (!esAdmin) {
+        if (rol === "clinica") await vincularClinicaAuth().catch(() => null);
+        else await vincularTutorAuth().catch(() => null);
+      }
       await cerrarRecuperacion(supabase);
       // Recarga completa para que los paneles no conserven la sesión en memoria.
-      window.location.replace(`/login?rol=${rol}&password=ok`);
+      window.location.replace(esAdmin ? "/admin/login?password=ok" : `/login?rol=${rol}&password=ok`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo guardar la contraseña.");
     } finally {
@@ -88,8 +100,7 @@ export default function RestablecerPasswordForm() {
     }
   }
 
-  return (
-    <AuthShell rol={rol} onRolChange={() => {}}>
+  const tarjeta = (
       <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
         <h2 className="text-lg font-semibold tracking-tight text-slate-900">Nueva contraseña</h2>
         <p className="mt-1 text-sm leading-6 text-slate-500">
@@ -139,13 +150,23 @@ export default function RestablecerPasswordForm() {
               {submitting ? "Guardando…" : "Guardar contraseña"}
             </button>
             <p className="text-center text-sm">
-              <Link href={`/recuperar?rol=${rol}`} className="text-[#f37021] underline">
+              <Link href={recuperarHref} className="text-[#f37021] underline">
                 Pedir un enlace nuevo
               </Link>
             </p>
           </form>
         )}
       </div>
+  );
+
+  // El shell trae las pestañas Tutores/Clínicas, que no aplican al superadmin.
+  if (esAdmin) {
+    return <section className="mx-auto w-full max-w-md px-4 py-10 sm:py-12">{tarjeta}</section>;
+  }
+
+  return (
+    <AuthShell rol={rol} onRolChange={() => {}}>
+      {tarjeta}
     </AuthShell>
   );
 }

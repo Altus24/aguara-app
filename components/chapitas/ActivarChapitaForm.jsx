@@ -2,6 +2,9 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import AceptacionLegal from '@/components/auth/AceptacionLegal';
+import { registrarAceptacionLegal } from '@/lib/chapitas/aceptacionLegal';
+import { MENSAJE_ACEPTACION_REQUERIDA, TERMS_VERSION } from '@/lib/legal';
 import MascotaRegistroFields, {
   EMPTY_PET_FORM,
   especieParaGuardar,
@@ -56,6 +59,8 @@ function ActivarChapitaForm({ chapitaId, onActivated }) {
   const [lookingUp, setLookingUp] = useState(false);
   const [error, setError] = useState('');
   const [clinicas, setClinicas] = useState([]);
+  const [aceptaTerminos, setAceptaTerminos] = useState(false);
+  const [aceptaPrivacidad, setAceptaPrivacidad] = useState(false);
 
   useEffect(() => {
     return () => {
@@ -237,6 +242,10 @@ function ActivarChapitaForm({ chapitaId, onActivated }) {
   const handleSubmit = async (event) => {
     event.preventDefault();
     if (submittingRef.current) return;
+    if (!aceptaTerminos || !aceptaPrivacidad) {
+      setError(MENSAJE_ACEPTACION_REQUERIDA);
+      return;
+    }
     if (!(await confirmGuardar('la activación del identificador'))) return;
     setError('');
     if (!validatePet()) return;
@@ -295,9 +304,11 @@ function ActivarChapitaForm({ chapitaId, onActivated }) {
             telefono: tutorForm.telefono_contacto,
             telefonoSecundario: tutorForm.telefono_secundario,
             direccion: tutorForm.direccion,
+            termsVersion: TERMS_VERSION,
           });
         }
       }
+      await registrarAceptacionLegal(tutor.id);
 
       let qrSvg;
       try {
@@ -693,6 +704,14 @@ function ActivarChapitaForm({ chapitaId, onActivated }) {
             fieldClass={fieldClass}
             fotoInputId="activar-foto"
             clinicas={clinicas}
+          />
+
+          <AceptacionLegal
+            idPrefix="activar"
+            terminos={aceptaTerminos}
+            privacidad={aceptaPrivacidad}
+            onTerminosChange={setAceptaTerminos}
+            onPrivacidadChange={setAceptaPrivacidad}
           />
 
           {error ? (

@@ -19,6 +19,7 @@ import {
   isBlankValue,
   withIncompleteFieldClass,
 } from "@/components/clinica/ui";
+import AceptacionLegal from "@/components/auth/AceptacionLegal";
 import PasswordRulesHint from "@/components/auth/PasswordRulesHint";
 import PasswordInput from "@/components/shared/PasswordInput";
 import { useTutorAuth } from "@/context/TutorAuthContext";
@@ -26,6 +27,7 @@ import { getAuthSession, sessionEmail } from "@/lib/chapitas/authAguara";
 import { validarPasswordNueva } from "@/lib/chapitas/authPassword";
 import { listarClinicas } from "@/lib/chapitas/tutorPortal";
 import { confirmGuardar } from "@/lib/confirmAction";
+import { MENSAJE_ACEPTACION_REQUERIDA } from "@/lib/legal";
 import {
   MASCOTA_PHOTO_TYPES,
   prepareMascotaPhotoFile,
@@ -60,6 +62,8 @@ export default function TutorRegistro({ embedded = false, redirectTo = null, goo
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [needsEmailConfirm, setNeedsEmailConfirm] = useState(false);
+  const [aceptaTerminos, setAceptaTerminos] = useState(false);
+  const [aceptaPrivacidad, setAceptaPrivacidad] = useState(false);
 
   useEffect(() => {
     if (!authLoading && isAuthenticated) {
@@ -148,6 +152,10 @@ export default function TutorRegistro({ embedded = false, redirectTo = null, goo
         return;
       }
     }
+    if (!aceptaTerminos || !aceptaPrivacidad) {
+      setError(MENSAJE_ACEPTACION_REQUERIDA);
+      return;
+    }
 
     if (
       !(await confirmGuardar(
@@ -165,6 +173,7 @@ export default function TutorRegistro({ embedded = false, redirectTo = null, goo
         foto,
         google,
         passwordConfirm: tutorForm.passwordConfirm,
+        aceptaLegal: aceptaTerminos && aceptaPrivacidad,
       });
       if (result?.needsEmailConfirm) {
         setNeedsEmailConfirm(true);
@@ -369,6 +378,16 @@ export default function TutorRegistro({ embedded = false, redirectTo = null, goo
             fotoInputId="reg-tutor-foto"
             showTitle={false}
             clinicas={clinicas}
+          />
+        </div>
+
+        <div className="border-t border-stone-100 pt-6">
+          <AceptacionLegal
+            idPrefix="reg-tutor"
+            terminos={aceptaTerminos}
+            privacidad={aceptaPrivacidad}
+            onTerminosChange={setAceptaTerminos}
+            onPrivacidadChange={setAceptaPrivacidad}
           />
         </div>
 

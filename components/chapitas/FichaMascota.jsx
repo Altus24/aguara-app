@@ -23,6 +23,7 @@ import {
   getChapitaLookupIds,
   extractChapitaIdFromRoute,
 } from '@/lib/chapitas/supabaseClient';
+import { aplicarVisibilidadPublica, obtenerFichaPublica } from '@/lib/chapitas/visibilidadPublica';
 import ActivarChapitaForm from './ActivarChapitaForm';
 
 function etiquetaCastrado(mascota) {
@@ -230,11 +231,8 @@ function FichaMascota() {
       setFetchError(false);
 
       const lookupIds = getChapitaLookupIds(chapitaId);
-      const { data: mascotaRows, error } = await supabase
-        .from('mascotas')
-        .select('*')
-        .in('id', lookupIds);
-      const data = mascotaRows?.[0] ?? null;
+      // Trae solo lo que el tutor dejó público.
+      const { data, error } = await obtenerFichaPublica(lookupIds);
 
       if (error) {
         setFetchError(true);
@@ -498,7 +496,10 @@ function FichaMascota() {
           Este identificador (ID: <strong>{chapitaId}</strong>) aún no fue activado. Completá el
           formulario con los datos del tutor y del animal.
         </p>
-        <ActivarChapitaForm chapitaId={chapitaId} onActivated={setMascota} />
+        <ActivarChapitaForm
+          chapitaId={chapitaId}
+          onActivated={(row) => setMascota(aplicarVisibilidadPublica(row))}
+        />
         <p className="mt-6 text-center">
           <Link href="/" className="text-aguara-orange underline hover:text-aguara-orange-deep">
             Volver al inicio
@@ -693,41 +694,47 @@ function FichaMascota() {
                 {gpsLoading ? 'Mejorando precisión…' : 'Mejorar precisión'}
               </button>
 
-              <button
-                type="button"
-                onClick={handleShareGps}
-                disabled={gpsLoading}
-                className="flex w-full items-center justify-center gap-2.5 rounded-lg bg-stone-100 px-5 py-3.5 text-base font-semibold text-aguara-ink transition hover:bg-stone-200 disabled:opacity-60"
-              >
-                <WhatsAppIcon />
-                {gpsLoading ? 'Preparando WhatsApp…' : 'Enviar ubicación por WhatsApp'}
-              </button>
+              {whatsappPhone ? (
+                <button
+                  type="button"
+                  onClick={handleShareGps}
+                  disabled={gpsLoading}
+                  className="flex w-full items-center justify-center gap-2.5 rounded-lg bg-stone-100 px-5 py-3.5 text-base font-semibold text-aguara-ink transition hover:bg-stone-200 disabled:opacity-60"
+                >
+                  <WhatsAppIcon />
+                  {gpsLoading ? 'Preparando WhatsApp…' : 'Enviar ubicación por WhatsApp'}
+                </button>
+              ) : null}
             </div>
           </div>
         </article>
 
-        <section className="mt-5 space-y-3 rounded-3xl bg-white/80 p-5 shadow-sm ring-1 ring-stone-100 sm:p-6">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-stone-400">
-            Datos del tutor
-          </h2>
-          <p className="text-base font-medium text-aguara-ink">{mascota.nombre_dueno}</p>
-          {mascota.telefono_secundario ? (
-            <p className="text-sm text-stone-600">
-              Contacto secundario:{' '}
-              <a href={`tel:${mascota.telefono_secundario}`} className="font-medium text-aguara-orange">
-                {mascota.telefono_secundario}
-              </a>
-            </p>
-          ) : null}
-          {mascota.email_tutor ? (
-            <p className="text-sm text-stone-600">
-              Email:{' '}
-              <a href={`mailto:${mascota.email_tutor}`} className="font-medium text-aguara-orange">
-                {mascota.email_tutor}
-              </a>
-            </p>
-          ) : null}
-        </section>
+        {mascota.nombre_dueno || mascota.telefono_secundario || mascota.email_tutor ? (
+          <section className="mt-5 space-y-3 rounded-3xl bg-white/80 p-5 shadow-sm ring-1 ring-stone-100 sm:p-6">
+            <h2 className="text-sm font-semibold uppercase tracking-wide text-stone-400">
+              Datos del tutor
+            </h2>
+            {mascota.nombre_dueno ? (
+              <p className="text-base font-medium text-aguara-ink">{mascota.nombre_dueno}</p>
+            ) : null}
+            {mascota.telefono_secundario ? (
+              <p className="text-sm text-stone-600">
+                Contacto secundario:{' '}
+                <a href={`tel:${mascota.telefono_secundario}`} className="font-medium text-aguara-orange">
+                  {mascota.telefono_secundario}
+                </a>
+              </p>
+            ) : null}
+            {mascota.email_tutor ? (
+              <p className="text-sm text-stone-600">
+                Email:{' '}
+                <a href={`mailto:${mascota.email_tutor}`} className="font-medium text-aguara-orange">
+                  {mascota.email_tutor}
+                </a>
+              </p>
+            ) : null}
+          </section>
+        ) : null}
 
         {clinicaNombre ? (
           <section className="mt-3 space-y-2 rounded-3xl bg-white/80 p-5 shadow-sm ring-1 ring-stone-100 sm:p-6">

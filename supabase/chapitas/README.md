@@ -59,6 +59,9 @@ Solo re-ejecutá algo si falta una migración puntual. Orden original:
 92. `92_auth_tutor_clinica.sql` ← `auth_user_id` en tutores/clínicas + RPC para vincular Auth (Google, contraseña, reset, 2FA)
 93. `93_tutor_eliminar_mascota.sql` ← el tutor puede eliminar sus mascotas (también con identificador físico)
 94. `94_revocar_permiso_conserva_hc.sql` ← al quitar permiso de HC, reactiva la ficha en la clínica (conserva HC locales; el tutor conserva las suyas)
+95. `95_clinica_cargos.sql` ← saldo pendiente del cliente: al finalizar un turno se genera un cargo con el precio del servicio; cuenta desde el día en que se ejecuta (requiere `11`)
+96. `96_aceptacion_legal.sql` ← `terms_version` / `accepted_at` en `tutores` + historial `tutor_aceptaciones_legales`; ejecutar **antes** de publicar las casillas de registro (requiere `09`)
+97. `97_visibilidad_ficha_publica.sql` ← `mascotas.visibilidad_publica`: el tutor elige qué datos muestra la ficha del QR (email y datos médicos ocultos por defecto) + RPC `ficha_publica_mascota` (requiere `09`, `31` y `66`)
 
 Configuración de Google, redirects y plantillas: `AUTH_SETUP.md`.
 

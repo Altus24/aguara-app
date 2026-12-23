@@ -661,6 +661,10 @@ export default function TutorPanel() {
     </div>
   );
 
+  // El foco (ficha / formulario) se entrega cuando la URL ya cambió de pestaña: si no,
+  // el guard del "atrás" empuja la URL anterior y el panel vuelve a esa pestaña.
+  const urlTab = searchParams.get("tab");
+
   const panelContent = (
     <div className="space-y-5">
       {!useMobileShell ? <PanelBackBar /> : null}
@@ -683,7 +687,7 @@ export default function TutorPanel() {
           {sectionCard(
             <MascotasSection
               tutor={tutor}
-              initialPerfilId={mascotaPerfilId}
+              initialPerfilId={urlTab === "mascotas" ? mascotaPerfilId : null}
               onInitialPerfilConsumed={() => setMascotaPerfilId(null)}
               listResetTick={tab === "mascotas" ? nestedResetTick : 0}
             />,
@@ -695,7 +699,7 @@ export default function TutorPanel() {
         <div hidden={tab !== "agenda"}>
           <AgendaSection
             tutor={tutor}
-            prefill={agendaPrefill}
+            prefill={urlTab === "agenda" ? agendaPrefill : null}
             onPrefillConsumed={() => setAgendaPrefill(null)}
           />
         </div>
@@ -715,13 +719,11 @@ export default function TutorPanel() {
 
       {mountedTabs.has("perfil") ? (
         <div hidden={tab !== "perfil"}>
-          {sectionCard(
-            <PerfilSection
-              tutor={tutor}
-              onSolicitudesChange={loadAlerts}
-              compactHeader={useMobileShell}
-            />,
-          )}
+          <PerfilSection
+            tutor={tutor}
+            onSolicitudesChange={loadAlerts}
+            isActive={tab === "perfil"}
+          />
         </div>
       ) : null}
     </div>

@@ -82,6 +82,11 @@ export function LandingFooter() {
         <div className="mx-auto flex max-w-6xl flex-col items-center gap-1 px-6 py-6 text-center text-sm text-stone-500">
           <p>© 2026 Aguará App</p>
           <p>
+            <Link href="/terminos" className="hover:text-aguara-ink">
+              Términos y Política de Privacidad
+            </Link>
+          </p>
+          <p>
             Diseñado y Desarrollado por{" "}
             <a
               href="https://aldana-ingrassia.dev/"

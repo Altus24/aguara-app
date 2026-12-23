@@ -45,15 +45,4 @@ git push origin main
 vercel --prod
 
 
-superadmin@test.com
-123456
 
-veterinariaadomicilio@gmail.com
-veterinariaadomicilio@gmail.com
-
-huellitas@gmail.com
-huellitas@gmail.com
-
-
-Tutor = identidad Aguará (cuenta global): chapitas, portal, turnos en cualquier clínica, compartir perfil.
-Cliente = ficha local de esa clínica (agenda, pacientes, pagos). Puede existir sin ser usuario Aguará.

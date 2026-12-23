@@ -1,7 +1,11 @@
 'use client';
 
 import { createContext, useContext, useEffect, useState, useCallback } from 'react';
-import { cerrarRecuperacion, recuperacionPendiente } from '@/lib/chapitas/recoverySession';
+import {
+  cerrarRecuperacion,
+  enPaginaRestablecer,
+  recuperacionPendiente,
+} from '@/lib/chapitas/recoverySession';
 import { supabase } from '@/lib/chapitas/supabaseClient';
 
 const AuthContext = createContext(null);
@@ -12,7 +16,8 @@ export function ChapitasAuthProvider({ children }) {
   const [authLoading, setAuthLoading] = useState(true);
 
   const refreshAdminStatus = useCallback(async (currentSession) => {
-    if (!currentSession?.user) {
+    // La sesión del enlace de recuperación no cuenta como ingreso.
+    if (!currentSession?.user || enPaginaRestablecer() || recuperacionPendiente()) {
       setIsAdmin(false);
       return;
     }
