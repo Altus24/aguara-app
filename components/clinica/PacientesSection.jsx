@@ -1,5 +1,7 @@
 "use client";
 
+import OptionCombobox from "@/components/ui/OptionCombobox";
+
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { AvisoAltaTutorClinica } from "@/components/clinica/AvisoRegistroTutor";
@@ -517,7 +519,7 @@ export default function PacientesSection({
               <label htmlFor="v3-filtro-especie" className="shrink-0 text-sm text-slate-500">
                 Especie
               </label>
-              <select
+              <OptionCombobox
                 id="v3-filtro-especie"
                 className={`${panelField} max-w-[12rem]`}
                 value={especieFiltro}
@@ -529,13 +531,13 @@ export default function PacientesSection({
                     {e}
                   </option>
                 ))}
-              </select>
+              </OptionCombobox>
             </div>
             <div className="flex items-center gap-2">
               <label htmlFor="v3-page-size-mascotas" className="shrink-0 text-sm text-slate-500">
                 Por página
               </label>
-              <select
+              <OptionCombobox
                 id="v3-page-size-mascotas"
                 className={`${panelField} w-[4.5rem]`}
                 value={pageSize}
@@ -546,7 +548,7 @@ export default function PacientesSection({
                     {n}
                   </option>
                 ))}
-              </select>
+              </OptionCombobox>
             </div>
           </div>
         </div>
@@ -1685,9 +1687,10 @@ export function FichaPaciente({
                 />
               </Field>
               <Field label="Especie" id="edit-pac-especie">
-                <select
+                <OptionCombobox
                   id="edit-pac-especie"
                   className={fieldClass}
+                  placeholder="Buscar especie…"
                   value={especieSelectValue(editForm.especie)}
                   onChange={(e) => {
                     const next = e.target.value;
@@ -1708,7 +1711,7 @@ export function FichaPaciente({
                   !ESPECIES_MASCOTA.includes(especieSelectValue(editForm.especie)) ? (
                     <option value={editForm.especie}>{editForm.especie}</option>
                   ) : null}
-                </select>
+                </OptionCombobox>
                 {esEspecieAve(editForm.especie) ? (
                   <input
                     className={`${fieldClass} mt-2`}
@@ -1739,7 +1742,7 @@ export function FichaPaciente({
                 />
               </Field>
               <Field label="Sexo" id="edit-pac-sexo">
-                <select
+                <OptionCombobox
                   id="edit-pac-sexo"
                   className={fieldClass}
                   value={editForm.sexo}
@@ -1751,10 +1754,10 @@ export function FichaPaciente({
                       {s}
                     </option>
                   ))}
-                </select>
+                </OptionCombobox>
               </Field>
               <Field label="Castrado/a" id="edit-pac-castrado">
-                <select
+                <OptionCombobox
                   id="edit-pac-castrado"
                   className={fieldClass}
                   value={editForm.castrado}
@@ -1763,7 +1766,7 @@ export function FichaPaciente({
                   <option value="si">Sí</option>
                   <option value="no">No</option>
                   <option value="ns">No sé</option>
-                </select>
+                </OptionCombobox>
               </Field>
               <TemperamentoCheckboxes
                 idPrefix="edit-pac-temp"
@@ -2898,7 +2901,7 @@ export function FichaPaciente({
                       }
                     }}
                   >
-                    <select
+                    <OptionCombobox
                       className={fieldClass}
                       value={recordatorioForm.tipo}
                       onChange={(e) =>
@@ -2909,7 +2912,7 @@ export function FichaPaciente({
                       <option value="control">Control</option>
                       <option value="vacuna">Vacuna</option>
                       <option value="otro">Otro</option>
-                    </select>
+                    </OptionCombobox>
                     <input
                       required
                       placeholder="Título"
@@ -3048,7 +3051,7 @@ export function FichaPaciente({
                       }
                     }}
                   >
-                    <select
+                    <OptionCombobox
                       className={fieldClass}
                       value={archivoForm.tipo}
                       onChange={(e) =>
@@ -3059,7 +3062,7 @@ export function FichaPaciente({
                       <option value="foto">Foto</option>
                       <option value="lab">Laboratorio</option>
                       <option value="otro">Otro</option>
-                    </select>
+                    </OptionCombobox>
                     <label className="block text-xs text-stone-500">
                       Archivos del ordenador
                       <input

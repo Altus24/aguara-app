@@ -1,5 +1,7 @@
 "use client";
 
+import OptionCombobox from "@/components/ui/OptionCombobox";
+
 import { useEffect, useRef, useState } from "react";
 
 import { AvisoAltaTutorClinica } from "@/components/clinica/AvisoRegistroTutor";
@@ -407,7 +409,7 @@ export default function RegistrarClienteMascotaPanel({
               </p>
             ) : null}
             <Field label="O mascota ya cargada en esta clínica" id={`${fotoInputId}-pac`}>
-              <select
+              <OptionCombobox
                 id={`${fotoInputId}-pac`}
                 className={fieldClass}
                 value={pacienteExistenteId}
@@ -429,7 +431,7 @@ export default function RegistrarClienteMascotaPanel({
                       : ""}
                   </option>
                 ))}
-              </select>
+              </OptionCombobox>
             </Field>
           </div>
         )}

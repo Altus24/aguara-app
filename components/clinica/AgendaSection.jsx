@@ -1,5 +1,7 @@
 "use client";
 
+import OptionCombobox from "@/components/ui/OptionCombobox";
+
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import CitaForm from "@/components/clinica/CitaForm";
@@ -1639,7 +1641,7 @@ export default function AgendaSection({
                     )}
                     {readOnly ? null : (
                       <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center">
-                        <select
+                        <OptionCombobox
                           className="h-10 w-full rounded-lg border border-stone-300 bg-white px-3 text-sm text-stone-800"
                           value={consultaAsignarId}
                           onChange={(e) => setConsultaAsignarId(e.target.value)}
@@ -1651,7 +1653,7 @@ export default function AgendaSection({
                               {etiquetaConsultaParaTurno(consulta)}
                             </option>
                           ))}
-                        </select>
+                        </OptionCombobox>
                         <button
                           type="button"
                           className={btnSecondaryClass}
@@ -1682,7 +1684,7 @@ export default function AgendaSection({
                 <p className="text-sm font-medium text-amber-950">
                   Turno según disponibilidad: asigná el veterinario
                 </p>
-                <select
+                <OptionCombobox
                   className="mt-2 h-10 w-full max-w-sm rounded-lg border border-stone-300 bg-white px-3 text-sm text-stone-800"
                   value={vetAsignarId}
                   onChange={(e) => setVetAsignarId(e.target.value)}
@@ -1699,7 +1701,7 @@ export default function AgendaSection({
                       {v.especialidad ? ` · ${v.especialidad}` : ""}
                     </option>
                   ))}
-                </select>
+                </OptionCombobox>
                 {!loadingVetsAsignables && vetsAsignables.length === 0 ? (
                   <p className="mt-2 text-xs text-amber-800">
                     No hay veterinarios compatibles con este servicio y horario. Revisá

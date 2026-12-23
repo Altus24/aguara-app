@@ -1,5 +1,7 @@
 "use client";
 
+import OptionCombobox from "@/components/ui/OptionCombobox";
+
 import { useEffect, useRef, useState } from "react";
 
 import MfaSettingsPanel from "@/components/auth/MfaSettingsPanel";
@@ -35,13 +37,12 @@ import {
   pedirPermisoNotificacionesMobile,
   tutorTieneDireccion,
 } from "@/lib/chapitas/tutorPerfilPrefs";
+import { descargarConsultaHcPdf } from "@/lib/chapitas/hcHistorialPdf";
 import {
   aceptarAccesoMascotaTutor,
   aceptarCambioPerfilTutor,
   aceptarCompartirPerfilTutor,
   actualizarTutor,
-  buildConsultaText,
-  downloadTextFile,
   historialClinicoTutor,
   listarCitasTutor,
   listarClinicas,
@@ -244,13 +245,22 @@ export default function PerfilSection({
     setEditing(true);
   }
 
-  function descargarConsulta(c) {
-    const nombre = c.mascota_nombre || c.clinica_pacientes?.nombre || "mascota";
-    const slug = nombre.trim().toLowerCase().replace(/\s+/g, "-").slice(0, 40);
-    downloadTextFile(
-      `consulta-${slug}-${String(c.fecha || "").slice(0, 10)}.txt`,
-      buildConsultaText(c),
-    );
+  async function descargarConsulta(c) {
+    const nombre = c.mascota_nombre || c.clinica_pacientes?.nombre || "Mascota";
+    setError("");
+    try {
+      await descargarConsultaHcPdf({
+        consulta: c,
+        mascotaNombre: nombre,
+        tutorNombre: tutor?.nombre_completo || tutor?.nombre || "",
+      });
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "No se pudo generar el PDF de la historia clínica.",
+      );
+    }
   }
 
   function cancelEdit() {
@@ -477,7 +487,7 @@ export default function PerfilSection({
                 />
               </Field>
               <Field label="Casa o edificio" id="tu-vivienda">
-                <select
+                <OptionCombobox
                   id="tu-vivienda"
                   className={fieldClass}
                   value={form.tipo_vivienda}
@@ -486,7 +496,7 @@ export default function PerfilSection({
                   <option value="">Seleccionar…</option>
                   <option value="casa">Casa</option>
                   <option value="edificio">Edificio</option>
-                </select>
+                </OptionCombobox>
               </Field>
               <Field label="Piso / departamento" id="tu-piso">
                 <input
@@ -644,7 +654,7 @@ export default function PerfilSection({
 
           <div className="border-t border-stone-100 pt-4">
             <Field label="Sucursal de preferencia" id="tu-suc">
-              <select
+              <OptionCombobox
                 id="tu-suc"
                 className={fieldClass}
                 value={form.clinica_preferida_id}
@@ -657,7 +667,7 @@ export default function PerfilSection({
                     {c.ciudad ? ` · ${c.ciudad}` : ""}
                   </option>
                 ))}
-              </select>
+              </OptionCombobox>
               {(() => {
                 const preferida = clinicas.find((c) => c.id === form.clinica_preferida_id);
                 if (!preferida) return null;
@@ -700,7 +710,6 @@ export default function PerfilSection({
 
       <FichaTutorVista
         nombre={tutor.nombre_completo}
-        cuentaAguara
         email={tutor.email}
         telefono={tutor.telefono}
         telefonoSecundario={tutor.telefono_secundario}
@@ -878,7 +887,7 @@ export default function PerfilSection({
                       <label className="mb-1 block text-sm font-medium text-amber-950" htmlFor={`share-pet-${sol.id}`}>
                         Mascota a compartir
                       </label>
-                      <select
+                      <OptionCombobox
                         id={`share-pet-${sol.id}`}
                         className={fieldClass}
                         value={mascotaElegida[sol.id] || sol.mascota_id || ""}
@@ -897,7 +906,7 @@ export default function PerfilSection({
                               {m.especie ? ` · ${m.especie}` : ""}
                             </option>
                           ))}
-                      </select>
+                      </OptionCombobox>
                       {sol.mascota_id ? (
                         <p className="mt-1 text-xs text-amber-800">
                           La clínica pidió esta mascota por su identificador; no se puede cambiar.
@@ -1048,6 +1057,7 @@ export default function PerfilSection({
         onVerVisita={setConsultaAbierta}
         tituloProxima="Próximo turno"
         proximaFecha={resumen?.proximoTurno || null}
+        ordenTutor
         terceraColumna={
           <FichaColumna
             tono="naranja"

@@ -1,5 +1,7 @@
 "use client";
 
+import OptionCombobox from "@/components/ui/OptionCombobox";
+
 import { useCallback, useEffect, useState } from "react";
 
 import {
@@ -388,7 +390,7 @@ export default function AdminEcommerceSection() {
               </label>
               <label className="text-xs text-gray-600">
                 Ícono
-                <select
+                <OptionCombobox
                   className={`${fieldClass} mt-1`}
                   value={p.icon || "qr"}
                   onChange={(e) => updatePago(index, "icon", e.target.value)}
@@ -396,7 +398,7 @@ export default function AdminEcommerceSection() {
                   <option value="qr">QR</option>
                   <option value="bank">Banco</option>
                   <option value="cuotas">Cuotas</option>
-                </select>
+                </OptionCombobox>
               </label>
               <label className="text-xs text-gray-600 sm:col-span-4">
                 Descripción

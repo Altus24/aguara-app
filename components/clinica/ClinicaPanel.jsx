@@ -430,8 +430,9 @@ export default function ClinicaPanel() {
     );
   }
 
+  // En Turnos ya aparece el bloque "por confirmar" con Confirmar/Ver.
   const alertsBanner =
-    (pendientes > 0 || notifs.length > 0) && !alertDismissed ? (
+    tab !== "citas" && (pendientes > 0 || notifs.length > 0) && !alertDismissed ? (
       <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
         <div className="relative flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0 flex-1">

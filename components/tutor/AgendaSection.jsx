@@ -1,5 +1,7 @@
 "use client";
 
+import OptionCombobox from "@/components/ui/OptionCombobox";
+
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { ClinicaLogoMark } from "@/components/clinica/ui";
@@ -97,6 +99,38 @@ function petFromCita(cita, petsByPacienteId) {
   };
 }
 
+function mascotaDeCita(cita, mascotas) {
+  if (!cita || !Array.isArray(mascotas) || mascotas.length === 0) return null;
+
+  if (cita.paciente_id) {
+    const byClinico = mascotas.find(
+      (m) => m.paciente_clinico_id && String(m.paciente_clinico_id) === String(cita.paciente_id),
+    );
+    if (byClinico) return byClinico;
+  }
+
+  const chapitaId =
+    cita.clinica_pacientes?.mascota_chapita_id ||
+    cita.clinica_pacientes?.chapita_codigo ||
+    null;
+  if (chapitaId) {
+    const byChapita = mascotas.find((m) => String(m.chapita_id) === String(chapitaId));
+    if (byChapita) return byChapita;
+  }
+
+  const nombre = String(cita.clinica_pacientes?.nombre || "")
+    .trim()
+    .toLowerCase();
+  if (nombre) {
+    const byNombre = mascotas.filter(
+      (m) => String(m.nombre || "").trim().toLowerCase() === nombre,
+    );
+    if (byNombre.length === 1) return byNombre[0];
+  }
+
+  return mascotas.length === 1 ? mascotas[0] : null;
+}
+
 function clinicaFromCita(cita, clinicasById) {
   const joined = cita.clinicas || {};
   const listed = cita.clinica_id ? clinicasById.get(cita.clinica_id) : null;
@@ -148,7 +182,7 @@ function EstadoTurnoBadge({ estado, label }) {
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${tone}`}
+      className={`inline-flex w-fit max-w-full self-start items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${tone}`}
     >
       {confirmed ? (
         <span className="inline-flex size-4 items-center justify-center rounded-full bg-emerald-500 text-white">
@@ -355,8 +389,7 @@ export default function AgendaSection({ tutor, prefill = null, onPrefillConsumed
   const [accionId, setAccionId] = useState("");
   const [detalleCita, setDetalleCita] = useState(null);
 
-  usePanelNestedView(Boolean(showForm), () => {
-    if (!showForm) return false;
+  function cerrarFormulario() {
     setShowForm(false);
     setEditing(null);
     setPrefMascotaId(null);
@@ -364,6 +397,11 @@ export default function AgendaSection({ tutor, prefill = null, onPrefillConsumed
     setPrefServicioId(null);
     setPrefFecha(null);
     setPrefHora(null);
+  }
+
+  usePanelNestedView(Boolean(showForm), () => {
+    if (!showForm) return false;
+    cerrarFormulario();
     return true;
   });
 
@@ -408,12 +446,9 @@ export default function AgendaSection({ tutor, prefill = null, onPrefillConsumed
   }
 
   function openModificar(cita) {
+    setShowForm(false);
     setEditing(cita);
-    setShowForm(true);
     setDetalleCita(null);
-    requestAnimationFrame(() => {
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    });
   }
 
   async function reload() {
@@ -505,29 +540,15 @@ export default function AgendaSection({ tutor, prefill = null, onPrefillConsumed
           tutor={tutor}
           mascotas={mascotas}
           clinicas={clinicas}
-          initial={editing}
+          initial={null}
           preferMascotaId={prefMascotaId}
           preferClinicaId={prefClinicaId}
           preferServicioId={prefServicioId}
           preferFecha={prefFecha}
           preferHora={prefHora}
-          onCancel={() => {
-            setShowForm(false);
-            setEditing(null);
-            setPrefMascotaId(null);
-            setPrefClinicaId(null);
-            setPrefServicioId(null);
-            setPrefFecha(null);
-            setPrefHora(null);
-          }}
+          onCancel={cerrarFormulario}
           onSaved={async () => {
-            setShowForm(false);
-            setEditing(null);
-            setPrefMascotaId(null);
-            setPrefClinicaId(null);
-            setPrefServicioId(null);
-            setPrefFecha(null);
-            setPrefHora(null);
+            cerrarFormulario();
             void reload();
           }}
         />
@@ -694,6 +715,28 @@ export default function AgendaSection({ tutor, prefill = null, onPrefillConsumed
           </div>
         </PanelModal>
       ) : null}
+
+      {editing?.id ? (
+        <PanelModal
+          open
+          onClose={cerrarFormulario}
+          title="Reprogramar turno"
+          size="lg"
+        >
+          <CitaForm
+            tutor={tutor}
+            mascotas={mascotas}
+            clinicas={clinicas}
+            initial={editing}
+            embedded
+            onCancel={cerrarFormulario}
+            onSaved={async () => {
+              cerrarFormulario();
+              void reload();
+            }}
+          />
+        </PanelModal>
+      ) : null}
     </div>
   );
 }
@@ -723,17 +766,21 @@ function CitaForm({
   preferHora,
   onCancel,
   onSaved,
+  embedded = false,
 }) {
   const defaultClinica =
     preferClinicaId ||
     tutor.clinica_preferida_id ||
     clinicas[0]?.id ||
     "";
+  const mascotaInicial = initial?.id ? mascotaDeCita(initial, mascotas) : null;
   const [form, setForm] = useState({
     clinica_id: initial?.clinica_id || defaultClinica,
-    veterinario_id: initial?.veterinario_id || "",
+    veterinario_id: initial?.id
+      ? initial.veterinario_id || VET_SEGUN_DISPONIBILIDAD
+      : "",
     servicio_id: initial?.servicio_id || preferServicioId || "",
-    paciente_key: "",
+    paciente_key: mascotaInicial?.key || "",
     fecha: toDateInput(initial?.inicio) || preferFecha || "",
     hora: toTimeLabel(initial?.inicio) || preferHora || "",
     motivo: initial?.motivo || "",
@@ -742,6 +789,9 @@ function CitaForm({
   const [vets, setVets] = useState([]);
   const [loadingVets, setLoadingVets] = useState(false);
   const [servicios, setServicios] = useState([]);
+  const [loadingServicios, setLoadingServicios] = useState(
+    Boolean(initial?.clinica_id || defaultClinica),
+  );
   /** null = sin vet / cargando; [] = vet sin mapa; [...] = servicios del vet. */
   const [serviciosVet, setServiciosVet] = useState(null);
   const [slots, setSlots] = useState([]);
@@ -948,18 +998,14 @@ function CitaForm({
     !initial?.id && Boolean(form.clinica_id) && Boolean(mascotaSeleccionada?.chapita_id);
 
   useEffect(() => {
-    if (initial?.paciente_id) {
-      const m = mascotas.find((x) => x.paciente_clinico_id === initial.paciente_id);
+    if (initial?.id) {
+      const m = mascotaDeCita(initial, mascotas);
       if (m) {
         setForm((f) => ({
           ...f,
           paciente_key: m.key,
-          clinica_id:
-            initial?.clinica_id ||
-            preferClinicaId ||
-            m.clinica_cabecera_id ||
-            f.clinica_id ||
-            defaultClinica,
+          clinica_id: initial?.clinica_id || f.clinica_id || defaultClinica,
+          servicio_id: f.servicio_id || initial?.servicio_id || "",
         }));
       }
     } else if (preferMascotaId) {
@@ -1104,13 +1150,17 @@ function CitaForm({
     async function loadServicios() {
       if (!form.clinica_id) {
         setServicios([]);
+        setLoadingServicios(false);
         return;
       }
+      setLoadingServicios(true);
       try {
         const rows = await listarServiciosActivos(form.clinica_id);
         if (!cancelled) setServicios(rows);
       } catch {
         if (!cancelled) setServicios([]);
+      } finally {
+        if (!cancelled) setLoadingServicios(false);
       }
     }
     loadServicios();
@@ -1121,8 +1171,9 @@ function CitaForm({
 
   useEffect(() => {
     if (!form.servicio_id) return;
+    if (loadingServicios || !servicios.length) return;
+    if (!form.veterinario_id || loadingVets) return;
     if (
-      form.veterinario_id &&
       form.veterinario_id !== VET_SEGUN_DISPONIBILIDAD &&
       serviciosVet == null
     ) {
@@ -1132,7 +1183,15 @@ function CitaForm({
       return;
     }
     setForm((f) => ({ ...f, servicio_id: "", hora: "" }));
-  }, [form.servicio_id, form.veterinario_id, serviciosDisponibles, serviciosVet]);
+  }, [
+    form.servicio_id,
+    form.veterinario_id,
+    serviciosDisponibles,
+    serviciosVet,
+    servicios.length,
+    loadingServicios,
+    loadingVets,
+  ]);
 
   useEffect(() => {
     let cancelled = false;
@@ -1162,6 +1221,11 @@ function CitaForm({
       if (!form.clinica_id || !form.veterinario_id || !form.fecha) {
         setSlots([]);
         setDisponibilidadMsg("");
+        return;
+      }
+      if (servicios.length > 0 && !form.servicio_id) {
+        setSlots([]);
+        setDisponibilidadMsg("Elegí el tipo de consulta para ver horarios.");
         return;
       }
       setLoadingSlots(true);
@@ -1239,10 +1303,14 @@ function CitaForm({
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [form.clinica_id, form.veterinario_id, form.servicio_id, form.fecha, initial?.id]);
+  }, [form.clinica_id, form.veterinario_id, form.servicio_id, form.fecha, initial?.id, servicios.length]);
 
   async function handleSubmit(event) {
     event.preventDefault();
+    if (serviciosDisponibles.length > 0 && !form.servicio_id) {
+      setError("Elegí el tipo de consulta.");
+      return;
+    }
     if (!form.hora || !slots.length) {
       setError(
         disponibilidadMsg ||
@@ -1305,10 +1373,13 @@ function CitaForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className={`${cardClass} space-y-3`}>
-      <h3 className="font-semibold text-aguara-ink">
-        {initial?.id ? "Reprogramar turno" : "Sacar turno"}
-      </h3>
+    <form
+      onSubmit={handleSubmit}
+      className={embedded ? "space-y-3" : `${cardClass} space-y-3`}
+    >
+      {embedded ? null : (
+        <h3 className="font-semibold text-aguara-ink">Sacar turno</h3>
+      )}
       <p className="text-sm text-stone-500">
         Podés elegir un veterinario o “Según disponibilidad”. La clínica deberá confirmar el turno.
       </p>
@@ -1340,7 +1411,7 @@ function CitaForm({
                 <label htmlFor="t-cita-esp" className="sr-only">
                   Servicio
                 </label>
-                <select
+                <OptionCombobox
                   id="t-cita-esp"
                   className={fieldClass}
                   value={filtroEspecialidad}
@@ -1352,12 +1423,12 @@ function CitaForm({
                       {esp}
                     </option>
                   ))}
-                </select>
+                </OptionCombobox>
               </div>
               {geoMsg ? <p className="text-xs text-stone-500">{geoMsg}</p> : null}
             </div>
           ) : null}
-          <select
+          <OptionCombobox
             id="t-cita-cli"
             required
             className={fieldClass}
@@ -1387,7 +1458,7 @@ function CitaForm({
                 </option>
               );
             })}
-          </select>
+          </OptionCombobox>
           {clinicaSeleccionada ? (
             <div className="mt-2 flex items-start gap-3 rounded-xl border border-stone-200 bg-stone-50/80 px-3 py-2 text-sm text-stone-700">
               <ClinicaLogoMark
@@ -1422,16 +1493,20 @@ function CitaForm({
           ) : null}
         </Field>
         <Field label="Veterinario" id="t-cita-vet">
-          <select
+          <OptionCombobox
             id="t-cita-vet"
             required
             className={fieldClass}
-            value={form.veterinario_id}
+            value={
+              form.veterinario_id === VET_SEGUN_DISPONIBILIDAD ||
+              vets.some((v) => String(v.id) === String(form.veterinario_id))
+                ? form.veterinario_id
+                : ""
+            }
             onChange={(e) =>
               setForm((f) => ({
                 ...f,
                 veterinario_id: e.target.value,
-                servicio_id: "",
                 hora: "",
               }))
             }
@@ -1455,30 +1530,44 @@ function CitaForm({
                 {v.especialidad ? ` · ${v.especialidad}` : ""}
               </option>
             ))}
-          </select>
+          </OptionCombobox>
         </Field>
         {form.clinica_id ? (
           <Field label="Tipo de consulta" id="t-cita-srv">
-            <select
+            <OptionCombobox
               id="t-cita-srv"
               className={fieldClass}
-              value={form.servicio_id}
+              value={
+                serviciosDisponibles.some((s) => String(s.id) === String(form.servicio_id))
+                  ? form.servicio_id
+                  : ""
+              }
               onChange={(e) =>
                 setForm((f) => ({ ...f, servicio_id: e.target.value, hora: "" }))
               }
-              disabled={!form.clinica_id || serviciosDisponibles.length === 0}
-              required={requiereOrdenMedica}
+              disabled={
+                !form.clinica_id ||
+                loadingServicios ||
+                serviciosDisponibles.length === 0
+              }
+              required={serviciosDisponibles.length > 0}
+              placeholder={
+                loadingServicios
+                  ? "Cargando…"
+                  : serviciosDisponibles.length
+                    ? "Seleccionar…"
+                    : "Sin servicios disponibles"
+              }
             >
-              <option value="">
-                {serviciosDisponibles.length ? "Cualquiera" : "Sin servicios disponibles"}
-              </option>
               {serviciosDisponibles.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.nombre}
                 </option>
               ))}
-            </select>
-            {!servicios.length ? (
+            </OptionCombobox>
+            {loadingServicios ? (
+              <p className="mt-1 text-xs text-stone-500">Cargando servicios…</p>
+            ) : !servicios.length ? (
               <p className="mt-1 text-xs text-amber-700">
                 Esta clínica no tiene servicios activos cargados.
               </p>
@@ -1499,11 +1588,12 @@ function CitaForm({
           </Field>
         ) : null}
         <Field label="Mascota" id="t-cita-masc">
-          <select
+          <OptionCombobox
             id="t-cita-masc"
             required
             className={fieldClass}
             value={form.paciente_key}
+            disabled={Boolean(initial?.id)}
             onChange={(e) => {
               const key = e.target.value;
               const m = mascotas.find((x) => x.key === key);
@@ -1524,7 +1614,7 @@ function CitaForm({
                 {m.nombre}
               </option>
             ))}
-          </select>
+          </OptionCombobox>
         </Field>
         <Field label="Fecha" id="t-cita-fecha">
           <input
@@ -1538,7 +1628,7 @@ function CitaForm({
           />
         </Field>
         <Field label="Horario disponible" id="t-cita-hora" className="sm:col-span-2">
-          <select
+          <OptionCombobox
             id="t-cita-hora"
             required
             className={fieldClass}
@@ -1553,7 +1643,9 @@ function CitaForm({
                   ? "Elegí un veterinario"
                   : !form.fecha
                     ? "Elegí una fecha"
-                    : slots.length
+                    : servicios.length > 0 && !form.servicio_id
+                      ? "Elegí el tipo de consulta"
+                      : slots.length
                       ? "Seleccionar…"
                       : segunDisponibilidad
                         ? "Sin horarios libres ese día"
@@ -1564,20 +1656,17 @@ function CitaForm({
                 {slot}
               </option>
             ))}
-          </select>
+          </OptionCombobox>
           {disponibilidadMsg ? (
             <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
               {disponibilidadMsg}
             </p>
           ) : null}
-          {segunDisponibilidad && form.fecha && !disponibilidadMsg ? (
+          {segunDisponibilidad && form.fecha && form.servicio_id && !disponibilidadMsg ? (
             <p className="mt-1 text-xs text-stone-500">
-              Se muestran horarios libres
-              {form.servicio_id
-                ? " de veterinarios que atienden ese tipo de consulta"
-                : " de cualquier veterinario"}
-              . Si hay un solo profesional libre, se asigna solo; si hay varios, la clínica elige
-              al confirmar.
+              Se muestran horarios libres de veterinarios que atienden ese tipo de consulta. Si hay
+              un solo profesional libre, se asigna solo; si hay varios, la clínica elige al
+              confirmar.
             </p>
           ) : null}
         </Field>

@@ -1,5 +1,7 @@
 "use client";
 
+import OptionCombobox from "@/components/ui/OptionCombobox";
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import {
@@ -927,7 +929,7 @@ export default function InventarioSection({ clinicaId, readOnly = false }) {
           {form.modo === "existente" ? (
             <label className="block space-y-1.5">
               <span className="text-xs font-medium text-slate-600">Producto cargado</span>
-              <select
+              <OptionCombobox
                 required
                 className={panelField}
                 value={form.productoId}
@@ -939,7 +941,7 @@ export default function InventarioSection({ clinicaId, readOnly = false }) {
                     {p.nombre} · stock actual {Number(p.stock) || 0} {p.unidad || "u"}
                   </option>
                 ))}
-              </select>
+              </OptionCombobox>
             </label>
           ) : (
             <label className="block space-y-1.5">
@@ -956,7 +958,7 @@ export default function InventarioSection({ clinicaId, readOnly = false }) {
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="block space-y-1.5">
               <span className="text-xs font-medium text-slate-600">Categoría</span>
-              <select
+              <OptionCombobox
                 className={panelField}
                 value={form.categoria_id}
                 onChange={(e) => setForm((f) => ({ ...f, categoria_id: e.target.value }))}
@@ -967,7 +969,7 @@ export default function InventarioSection({ clinicaId, readOnly = false }) {
                     {c.nombre}
                   </option>
                 ))}
-              </select>
+              </OptionCombobox>
               {categorias.length === 0 ? (
                 <span className="text-[11px] text-red-600">
                   No hay categorías cargadas. Ejecutá
@@ -984,7 +986,7 @@ export default function InventarioSection({ clinicaId, readOnly = false }) {
             </label>
             <label className="block space-y-1.5">
               <span className="text-xs font-medium text-slate-600">Proveedor</span>
-              <select
+              <OptionCombobox
                 className={panelField}
                 value={form.proveedor_id}
                 onChange={(e) => setForm((f) => ({ ...f, proveedor_id: e.target.value }))}
@@ -995,7 +997,7 @@ export default function InventarioSection({ clinicaId, readOnly = false }) {
                     {p.nombre}
                   </option>
                 ))}
-              </select>
+              </OptionCombobox>
               {proveedores.length === 0 ? (
                 <span className="text-[11px] text-slate-400">
                   Cargá proveedores en la pestaña Proveedores para asignarlos acá.

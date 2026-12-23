@@ -1,5 +1,7 @@
 "use client";
 
+import OptionCombobox from "@/components/ui/OptionCombobox";
+
 import { useEffect, useMemo, useState } from "react";
 
 import RecetaDocumento from "@/components/clinica/RecetaDocumento";
@@ -210,7 +212,7 @@ export default function RecetaConfigPanel({ clinica, onSaved }) {
           </Field>
 
           <Field label="Tamaño del logo" id="receta-logo-size">
-            <select
+            <OptionCombobox
               id="receta-logo-size"
               className={fieldClass}
               value={form.logo_tamano}
@@ -222,7 +224,7 @@ export default function RecetaConfigPanel({ clinica, onSaved }) {
                   {opt.label} ({opt.value}px)
                 </option>
               ))}
-            </select>
+            </OptionCombobox>
           </Field>
 
           <label className="flex items-center gap-2 text-sm text-stone-700">

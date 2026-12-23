@@ -1,5 +1,7 @@
 "use client";
 
+import OptionCombobox from "@/components/ui/OptionCombobox";
+
 import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
 
@@ -284,10 +286,10 @@ export default function MascotasSection({
         title="Mis mascotas"
         subtitle="Creá el perfil sin identificador y vinculalo después con el código del QR"
         action={
-          <div className="flex shrink-0 flex-row flex-wrap gap-2">
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap">
             <button
               type="button"
-              className={primaryBtnClass}
+              className={`${primaryBtnClass} w-full sm:w-auto`}
               onClick={() => {
                 resetForms();
                 setMode("crear");
@@ -297,7 +299,7 @@ export default function MascotasSection({
             </button>
             <button
               type="button"
-              className={secondaryBtnClass}
+              className={`${secondaryBtnClass} w-full sm:w-auto`}
               onClick={() => {
                 resetForms();
                 setMode("vincular");
@@ -412,7 +414,7 @@ export default function MascotasSection({
                 <span className="mb-1 block font-medium text-stone-700">
                   Mascota sin identificador
                 </span>
-                <select
+                <OptionCombobox
                   required
                   className={fieldClass}
                   value={mascotaDigitalId}
@@ -424,7 +426,7 @@ export default function MascotasSection({
                       {m.nombre} · {m.especie}
                     </option>
                   ))}
-                </select>
+                </OptionCombobox>
               </label>
               <label className="block text-sm">
                 <span className="mb-1 block font-medium text-stone-700">

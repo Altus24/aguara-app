@@ -1,5 +1,7 @@
 "use client";
 
+import OptionCombobox from "@/components/ui/OptionCombobox";
+
 import { useEffect, useState } from 'react';
 import { confirmGuardar } from '@/lib/confirmAction';
 import {
@@ -305,10 +307,11 @@ function AdminEditMascotaModal({ mascota, onClose, onSaved }) {
                 <label htmlFor="edit_especie" className="block text-sm font-medium text-gray-700 mb-1">
                   Especie *
                 </label>
-                <select
+                <OptionCombobox
                   id="edit_especie"
                   name="especie"
                   value={especieSelectValue(form.especie)}
+                  placeholder="Buscar especie…"
                   onChange={handleChange}
                   className={fieldClass}
                 >
@@ -317,7 +320,7 @@ function AdminEditMascotaModal({ mascota, onClose, onSaved }) {
                       {especie}
                     </option>
                   ))}
-                </select>
+                </OptionCombobox>
                 {esEspecieAve(form.especie) ? (
                   <input
                     id="edit_especie_detalle"
@@ -349,7 +352,7 @@ function AdminEditMascotaModal({ mascota, onClose, onSaved }) {
                 <label htmlFor="edit_sexo" className="block text-sm font-medium text-gray-700 mb-1">
                   Sexo *
                 </label>
-                <select
+                <OptionCombobox
                   id="edit_sexo"
                   name="sexo"
                   value={form.sexo}
@@ -361,13 +364,13 @@ function AdminEditMascotaModal({ mascota, onClose, onSaved }) {
                       {sexo}
                     </option>
                   ))}
-                </select>
+                </OptionCombobox>
               </div>
               <div>
                 <label htmlFor="edit_castrado" className="block text-sm font-medium text-gray-700 mb-1">
                   Castrado *
                 </label>
-                <select
+                <OptionCombobox
                   id="edit_castrado"
                   name="castrado"
                   value={form.castrado}
@@ -377,7 +380,7 @@ function AdminEditMascotaModal({ mascota, onClose, onSaved }) {
                   <option value="si">Sí</option>
                   <option value="no">No</option>
                   <option value="ns">No lo sé</option>
-                </select>
+                </OptionCombobox>
               </div>
             </div>
             <TemperamentoCheckboxes

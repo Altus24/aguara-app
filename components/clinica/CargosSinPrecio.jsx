@@ -1,5 +1,7 @@
 "use client";
 
+import OptionCombobox from "@/components/ui/OptionCombobox";
+
 import { useState } from "react";
 
 import { fieldClass, formatDate, primaryBtnClass } from "@/components/clinica/ui";
@@ -57,7 +59,7 @@ function CargoPendiente({ clinicaId, cargo, servicios, readOnly, onGuardado }) {
       </p>
       {readOnly ? null : (
         <form className="mt-1.5 flex flex-wrap items-center gap-2" onSubmit={onSubmit}>
-          <select
+          <OptionCombobox
             required
             aria-label="Servicio del turno"
             className={`${fieldClass} min-w-0 flex-1 basis-48`}
@@ -75,7 +77,7 @@ function CargoPendiente({ clinicaId, cargo, servicios, readOnly, onGuardado }) {
                 {s.nombre} — {sinValor(s.precio) ? "sin precio" : money(s.precio)}
               </option>
             ))}
-          </select>
+          </OptionCombobox>
           {faltaPrecio ? (
             <input
               required

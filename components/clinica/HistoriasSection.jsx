@@ -1,5 +1,7 @@
 "use client";
 
+import OptionCombobox from "@/components/ui/OptionCombobox";
+
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
@@ -1056,7 +1058,7 @@ export function ConsultaForm({
         </div>
         <div className="space-y-2">
           <Field label="Mascota" id="hc-pac">
-            <select
+            <OptionCombobox
               id="hc-pac"
               required={!showNuevaMascota && !showNuevoCliente}
               disabled={
@@ -1082,7 +1084,7 @@ export function ConsultaForm({
                   {etiquetaMascota(p)}
                 </option>
               ))}
-            </select>
+            </OptionCombobox>
           </Field>
           {!initial?.id && !lockPaciente ? (
             <button
@@ -1100,7 +1102,7 @@ export function ConsultaForm({
           ) : null}
         </div>
         <Field label="Veterinario" id="hc-vet">
-          <select
+          <OptionCombobox
             id="hc-vet"
             className={fieldClass}
             value={form.veterinario_id}
@@ -1114,7 +1116,7 @@ export function ConsultaForm({
                 {!v.firma_digital ? " (sin firma)" : ""}
               </option>
             ))}
-          </select>
+          </OptionCombobox>
           {!initial?.cerrada &&
           form.veterinario_id &&
           !(vets || []).find((v) => v.id === form.veterinario_id)?.firma_digital ? (
@@ -2357,7 +2359,7 @@ export function DetalleConsulta({
                     }
                   }}
                 >
-                  <select
+                  <OptionCombobox
                     className={fieldClass}
                     value={archivoForm.tipo}
                     onChange={(e) =>
@@ -2369,7 +2371,7 @@ export function DetalleConsulta({
                     <option value="lab">Laboratorio</option>
                     <option value="receta">Receta</option>
                     <option value="otro">Otro</option>
-                  </select>
+                  </OptionCombobox>
                   <label className="block text-xs text-slate-500">
                     Archivos del ordenador
                     <input
@@ -2492,7 +2494,7 @@ export function DetalleConsulta({
         ) : propia ? (
           <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <Field label="Veterinario que firma" id="hc-firma-vet">
-              <select
+              <OptionCombobox
                 id="hc-firma-vet"
                 className={fieldClass}
                 value={firmaVetId}
@@ -2505,7 +2507,7 @@ export function DetalleConsulta({
                     {v.matricula ? ` · Mat. ${v.matricula}` : ""}
                   </option>
                 ))}
-              </select>
+              </OptionCombobox>
             </Field>
             {firmaVetId ? (
               (() => {

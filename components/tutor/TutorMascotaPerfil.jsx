@@ -1,5 +1,8 @@
 "use client";
 
+import DateCombobox from "@/components/ui/DateCombobox";
+import OptionCombobox from "@/components/ui/OptionCombobox";
+
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -29,15 +32,14 @@ import { IconDownload, IconEdit, IconPlus, IconTrash } from "@/components/panel/
 import DescargarHistorialHcModal from "@/components/hc/DescargarHistorialHcModal";
 import { PanelModal } from "@/components/panel/ui";
 import { IconMedicacionRec } from "@/components/tutor/recordatorioIcons";
+import { descargarConsultaHcPdf } from "@/lib/chapitas/hcHistorialPdf";
 import {
   actualizarDesparasitacionTutor,
   actualizarTratamientoTutor,
   actualizarVacunaTutor,
-  buildConsultaText,
   crearDesparasitacionTutor,
   crearTratamientoTutor,
   crearVacunaTutor,
-  downloadTextFile,
   eliminarTratamientoTutor,
   listarClinicas,
 } from "@/lib/chapitas/tutorPortal";
@@ -89,6 +91,7 @@ import {
 } from "@/components/hc/ConsultaHistorialUi";
 import { ConsultaHistorialTable } from "@/components/hc/ConsultaHistorialTable";
 import { formatIdentificadorPublico } from "@/lib/chapitas/chapitaId";
+import { etiquetaClinicaNombreLocalidad } from "@/lib/chapitas/ubicacionesAr";
 import MascotaPerfilCabecera from "@/components/mascotas/MascotaPerfilCabecera";
 import {
   Field,
@@ -846,9 +849,10 @@ export default function TutorMascotaPerfil({
                 </label>
                 <label className="block text-sm">
                   <span className="mb-1 block font-medium text-stone-700">Especie</span>
-                  <select
+                  <OptionCombobox
                     required
                     value={especieSelectValue(especie)}
+                    placeholder="Buscar especie…"
                     onChange={(e) => {
                       const next = e.target.value;
                       setEspecie(next);
@@ -865,7 +869,7 @@ export default function TutorMascotaPerfil({
                     {especie && !ESPECIES_MASCOTA.includes(especieSelectValue(especie)) ? (
                       <option value={especie}>{especie}</option>
                     ) : null}
-                  </select>
+                  </OptionCombobox>
                   {esEspecieAve(especie) ? (
                     <input
                       className={`${fieldClass} mt-2`}
@@ -898,9 +902,10 @@ export default function TutorMascotaPerfil({
                 </label>
                 <label className="block text-sm">
                   <span className="mb-1 block font-medium text-stone-700">Sexo</span>
-                  <select
+                  <OptionCombobox
                     required
                     value={sexo}
+                    placeholder="Buscar sexo…"
                     onChange={(e) => setSexo(e.target.value)}
                     className={fieldClass}
                   >
@@ -910,7 +915,7 @@ export default function TutorMascotaPerfil({
                         {item}
                       </option>
                     ))}
-                  </select>
+                  </OptionCombobox>
                 </label>
                 <label className="block text-sm">
                   <span className="mb-1 block font-medium text-stone-700">Nº de chip</span>
@@ -922,11 +927,12 @@ export default function TutorMascotaPerfil({
                 </label>
                 <label className="block text-sm">
                   <span className="mb-1 block font-medium text-stone-700">Fecha de nacimiento</span>
-                  <input
-                    type="date"
+                  <DateCombobox
                     value={fechaNacimiento}
                     onChange={(e) => setFechaNacimiento(e.target.value)}
                     className={fieldClass}
+                    disableFuture
+                    placeholder="Elegí una fecha"
                   />
                 </label>
                 <label className="block text-sm">
@@ -942,9 +948,10 @@ export default function TutorMascotaPerfil({
                 </label>
                 <label className="block text-sm">
                   <span className="mb-1 block font-medium text-stone-700">Castrado/a</span>
-                  <select
+                  <OptionCombobox
                     required
                     value={castrado}
+                    placeholder="Buscar…"
                     onChange={(e) => setCastrado(e.target.value)}
                     className={fieldClass}
                   >
@@ -952,7 +959,7 @@ export default function TutorMascotaPerfil({
                     <option value="si">Sí</option>
                     <option value="no">No</option>
                     <option value="ns">No lo sé</option>
-                  </select>
+                  </OptionCombobox>
                 </label>
                 <TemperamentoCheckboxes
                   idPrefix="tutor-edit-temperamento"
@@ -1017,7 +1024,7 @@ export default function TutorMascotaPerfil({
                     Clínica de cabecera{" "}
                     <span className="font-normal text-stone-500">(opcional)</span>
                   </span>
-                  <select
+                  <OptionCombobox
                     value={
                       clinicaCabeceraId
                         ? clinicaCabeceraId
@@ -1032,11 +1039,10 @@ export default function TutorMascotaPerfil({
                     <option value={CLINICA_AGREGAR_VALUE}>Agregar clínica</option>
                     {clinicas.map((c) => (
                       <option key={c.id} value={c.id}>
-                        {c.nombre}
-                        {c.ciudad ? ` · ${c.ciudad}` : ""}
+                        {etiquetaClinicaNombreLocalidad(c)}
                       </option>
                     ))}
-                  </select>
+                  </OptionCombobox>
                 </label>
                 {clinicaRefNombre.trim() && !clinicaCabeceraId ? (
                   <div className="sm:col-span-2 rounded-xl border border-stone-200 bg-stone-50/80 px-3 py-2 text-sm text-stone-700">
@@ -1384,28 +1390,32 @@ export default function TutorMascotaPerfil({
                   }
                   hideMascota
                   onOpen={setConsultaAbierta}
-                  onDownload={(c) => {
+                  onDownload={async (c) => {
                     const nombre =
                       perfil?.nombre ||
                       c.mascota_nombre ||
                       c.clinica_pacientes?.nombre ||
-                      "mascota";
-                    const slug = String(nombre)
-                      .trim()
-                      .toLowerCase()
-                      .replace(/\s+/g, "-")
-                      .replace(/[^a-z0-9áéíóúñ_-]/gi, "")
-                      .slice(0, 40);
-                    downloadTextFile(
-                      `consulta-${slug || "mascota"}-${String(c.fecha || "").slice(0, 10)}.txt`,
-                      buildConsultaText({
-                        ...c,
-                        clinica_pacientes: {
-                          ...(c.clinica_pacientes || {}),
-                          nombre,
+                      "Mascota";
+                    setConsultasError("");
+                    try {
+                      await descargarConsultaHcPdf({
+                        consulta: {
+                          ...c,
+                          clinica_pacientes: {
+                            ...(c.clinica_pacientes || {}),
+                            nombre,
+                          },
                         },
-                      }),
-                    );
+                        mascotaNombre: nombre,
+                        tutorNombre: tutor?.nombre_completo || tutor?.nombre || "",
+                      });
+                    } catch (err) {
+                      setConsultasError(
+                        err instanceof Error
+                          ? err.message
+                          : "No se pudo generar el PDF de la historia clínica.",
+                      );
+                    }
                   }}
                 />
               )}
@@ -1609,7 +1619,7 @@ export default function TutorMascotaPerfil({
             </p>
             <label className="block text-sm">
               <span className="mb-1 block text-stone-600">Clínica</span>
-              <select
+              <OptionCombobox
                 autoFocus
                 value={draftCabeceraSelect}
                 onChange={(e) => handleDraftCabeceraSelectChange(e.target.value)}
@@ -1618,12 +1628,11 @@ export default function TutorMascotaPerfil({
                 <option value="">Sin clínica de cabecera</option>
                 {clinicas.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.nombre}
-                    {c.ciudad ? ` · ${c.ciudad}` : ""}
+                    {etiquetaClinicaNombreLocalidad(c)}
                   </option>
                 ))}
                 <option value={CLINICA_AGREGAR_VALUE}>Agregar clínica (no está en Aguará)</option>
-              </select>
+              </OptionCombobox>
             </label>
             {clinicas.length === 0 ? (
               <p className="text-sm text-amber-800">

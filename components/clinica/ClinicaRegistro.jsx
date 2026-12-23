@@ -1,5 +1,7 @@
 "use client";
 
+import OptionCombobox from "@/components/ui/OptionCombobox";
+
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -369,7 +371,7 @@ export default function ClinicaRegistro({ embedded = false, google = false }) {
                 <IncompleteDot show={isBlankValue(form.provincia)} />
                 Provincia
               </label>
-              <select
+              <OptionCombobox
                 id="reg-provincia"
                 required
                 value={form.provincia}
@@ -381,7 +383,7 @@ export default function ClinicaRegistro({ embedded = false, google = false }) {
                     {p}
                   </option>
                 ))}
-              </select>
+              </OptionCombobox>
             </div>
             <div>
               <p className="mb-1 flex items-center gap-1.5 text-sm font-medium text-stone-800">

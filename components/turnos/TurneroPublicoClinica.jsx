@@ -1,5 +1,7 @@
 "use client";
 
+import OptionCombobox from "@/components/ui/OptionCombobox";
+
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -248,7 +250,7 @@ export default function TurneroPublicoClinica({ clinica }) {
               >
                 Servicio
               </label>
-              <select
+              <OptionCombobox
                 id="turnero-servicio"
                 className={fieldClass}
                 value={servicioId}
@@ -260,7 +262,7 @@ export default function TurneroPublicoClinica({ clinica }) {
                     {s.nombre}
                   </option>
                 ))}
-              </select>
+              </OptionCombobox>
             </div>
           ) : null}
 

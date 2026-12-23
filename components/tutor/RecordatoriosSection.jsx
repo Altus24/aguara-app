@@ -1,5 +1,7 @@
 "use client";
 
+import OptionCombobox from "@/components/ui/OptionCombobox";
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import MedicacionExtrasFields, {
@@ -7,7 +9,7 @@ import MedicacionExtrasFields, {
   normalizeHorarios,
 } from "@/components/mascotas/MedicacionExtrasFields";
 import { IconCalendar, IconEdit, IconPlus, IconTrash } from "@/components/panel/icons";
-import { PanelModal, PanelPageHeader } from "@/components/panel/ui";
+import { PanelModal } from "@/components/panel/ui";
 import {
   Field,
   fieldClass,
@@ -390,10 +392,11 @@ export default function RecordatoriosSection({ tutor }) {
 
   return (
     <div className="space-y-5">
-      <PanelPageHeader
-        title="Recordatorios"
-        subtitle="Organizá y no olvides lo importante para el cuidado de tus mascotas."
-        action={
+      <div>
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="min-w-0 text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">
+            Recordatorios
+          </h1>
           <button
             type="button"
             aria-label="Agregar recordatorio"
@@ -411,8 +414,11 @@ export default function RecordatoriosSection({ tutor }) {
           >
             <IconPlus className="h-4 w-4" />
           </button>
-        }
-      />
+        </div>
+        <p className="mt-1 text-sm text-slate-500">
+          Organizá y no olvides lo importante para el cuidado de tus mascotas.
+        </p>
+      </div>
 
       {error ? (
         <p className="text-sm text-red-700" role="alert">
@@ -445,7 +451,7 @@ export default function RecordatoriosSection({ tutor }) {
           </h3>
           <label className="inline-flex items-center gap-1.5 text-xs text-slate-500">
             <span>Ordenar:</span>
-            <select
+            <OptionCombobox
               className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-700 outline-none focus:border-[#f37021] focus:ring-2 focus:ring-[#f37021]/20"
               value={orden}
               onChange={(e) => setOrden(e.target.value)}
@@ -453,7 +459,7 @@ export default function RecordatoriosSection({ tutor }) {
               <option value="fecha">Fecha</option>
               <option value="tipo">Tipo</option>
               <option value="mascota">Mascota</option>
-            </select>
+            </OptionCombobox>
           </label>
         </div>
 
@@ -717,7 +723,7 @@ function RecordatorioForm({ open, tutor, pets, initial, onCancel, onSaved, onErr
     >
       <form id="rec-manual-form" onSubmit={handleSubmit} className="grid gap-3">
         <Field label="Mascota" id="rec-manual-mascota">
-          <select
+          <OptionCombobox
             id="rec-manual-mascota"
             required
             className={fieldClass}
@@ -733,10 +739,10 @@ function RecordatorioForm({ open, tutor, pets, initial, onCancel, onSaved, onErr
                 {m.nombre}
               </option>
             ))}
-          </select>
+          </OptionCombobox>
         </Field>
         <Field label="Tipo" id="rec-manual-tipo">
-          <select
+          <OptionCombobox
             id="rec-manual-tipo"
             className={fieldClass}
             value={form.tipo}
@@ -747,7 +753,7 @@ function RecordatorioForm({ open, tutor, pets, initial, onCancel, onSaved, onErr
                 {t.label}
               </option>
             ))}
-          </select>
+          </OptionCombobox>
         </Field>
         <Field label="Título" id="rec-manual-titulo">
           <input
@@ -1081,7 +1087,7 @@ function MedicacionCard({
       >
         <form id="rec-med-form" onSubmit={handleSubmit} className="grid gap-3">
           <Field label="Mascota" id="rec-med-mascota">
-            <select
+            <OptionCombobox
               id="rec-med-mascota"
               required
               className={fieldClass}
@@ -1097,7 +1103,7 @@ function MedicacionCard({
                   {m.nombre}
                 </option>
               ))}
-            </select>
+            </OptionCombobox>
           </Field>
           <Field label="Medicación" id="rec-med-titulo">
             <input

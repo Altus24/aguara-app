@@ -1,5 +1,7 @@
 "use client";
 
+import OptionCombobox from "@/components/ui/OptionCombobox";
+
 import { useCallback, useEffect, useState } from "react";
 
 import { IconEdit, IconPlus, IconTrash } from "@/components/panel/icons";
@@ -120,7 +122,7 @@ function DoseRowCompact({
         </span>
 
         {esUltima ? (
-          <select
+          <OptionCombobox
             className={`${fieldClass} w-[5.5rem]`}
             value={item.frecuencia_meses ?? 12}
             onChange={(e) =>
@@ -132,7 +134,7 @@ function DoseRowCompact({
             <option value={12}>Anual</option>
             <option value={24}>24 meses</option>
             <option value={36}>36 meses</option>
-          </select>
+          </OptionCombobox>
         ) : (
           <span
             className="rounded bg-stone-100 px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-stone-600 sm:text-center"
@@ -165,7 +167,7 @@ function AdultoRowCompact({ item, onChange, onRemove }) {
         placeholder="Nombre de la vacuna"
         title={item.nombre || "Nombre de la vacuna"}
       />
-      <select
+      <OptionCombobox
         className={fieldClass}
         value={item.frecuencia_meses ?? 12}
         onChange={(e) => onChange({ ...item, frecuencia_meses: Number(e.target.value) })}
@@ -174,7 +176,7 @@ function AdultoRowCompact({ item, onChange, onRemove }) {
         <option value={12}>Anual</option>
         <option value={24}>Cada 24 meses</option>
         <option value={36}>Cada 36 meses</option>
-      </select>
+      </OptionCombobox>
       <input
         className={`${fieldClass} col-span-2 sm:col-span-1`}
         value={item.nota || ""}

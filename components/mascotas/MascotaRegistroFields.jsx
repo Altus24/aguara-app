@@ -1,5 +1,8 @@
 "use client";
 
+import DateCombobox from "@/components/ui/DateCombobox";
+import OptionCombobox from "@/components/ui/OptionCombobox";
+
 import { useEffect, useState } from "react";
 
 import {
@@ -18,6 +21,7 @@ import {
 } from "@/lib/chapitas/especiesMascota";
 import RazaCombobox from "@/components/mascotas/RazaCombobox";
 import { razasParaEspecie } from "@/lib/chapitas/razas";
+import { etiquetaClinicaNombreLocalidad } from "@/lib/chapitas/ubicacionesAr";
 import { confirmGuardar } from "@/lib/confirmAction";
 import { cropFotoPerfil } from "@/lib/cropFotoPerfil";
 
@@ -337,9 +341,10 @@ export default function MascotaRegistroFields({
           <label htmlFor={`${fotoInputId}-especie`} className="mb-1 block text-sm font-medium text-gray-700">
             Especie *
           </label>
-          <select
+          <OptionCombobox
             id={`${fotoInputId}-especie`}
             value={especieEnCatalogo ? especieSelect : form.especie || especieSelect}
+            placeholder="Buscar especie…"
             onChange={(e) => {
               const next = e.target.value;
               set("especie", next);
@@ -359,7 +364,7 @@ export default function MascotaRegistroFields({
             {!especieEnCatalogo && form.especie ? (
               <option value={form.especie}>{form.especie}</option>
             ) : null}
-          </select>
+          </OptionCombobox>
           {mostrarAveDetalle ? (
             <input
               id={`${fotoInputId}-especie-detalle`}
@@ -396,9 +401,10 @@ export default function MascotaRegistroFields({
           <label htmlFor={`${fotoInputId}-sexo`} className="mb-1 block text-sm font-medium text-gray-700">
             Sexo *
           </label>
-          <select
+          <OptionCombobox
             id={`${fotoInputId}-sexo`}
             value={form.sexo || "Macho"}
+            placeholder="Buscar sexo…"
             onChange={(e) => set("sexo", e.target.value)}
             className={fieldClass}
           >
@@ -407,7 +413,7 @@ export default function MascotaRegistroFields({
                 {sexo}
               </option>
             ))}
-          </select>
+          </OptionCombobox>
         </div>
         <div>
           <label
@@ -417,9 +423,10 @@ export default function MascotaRegistroFields({
             <IncompleteDot show={isBlankValue(form.castrado)} />
             Castrado *
           </label>
-          <select
+          <OptionCombobox
             id={`${fotoInputId}-castrado`}
             value={form.castrado || ""}
+            placeholder="Buscar…"
             onChange={(e) => set("castrado", e.target.value)}
             required
             className={withIncompleteFieldClass(fieldClass, isBlankValue(form.castrado))}
@@ -428,7 +435,7 @@ export default function MascotaRegistroFields({
             <option value="si">Sí</option>
             <option value="no">No</option>
             <option value="ns">No lo sé</option>
-          </select>
+          </OptionCombobox>
         </div>
       </div>
 
@@ -463,12 +470,13 @@ export default function MascotaRegistroFields({
           >
             Fecha de nacimiento
           </label>
-          <input
+          <DateCombobox
             id={`${fotoInputId}-fecha_nacimiento`}
-            type="date"
             value={form.fecha_nacimiento || ""}
             onChange={(e) => set("fecha_nacimiento", e.target.value)}
             className={fieldClass}
+            disableFuture
+            placeholder="Elegí una fecha"
           />
         </div>
         <div>
@@ -517,21 +525,21 @@ export default function MascotaRegistroFields({
           >
             Clínica
           </label>
-          <select
+          <OptionCombobox
             id={`${fotoInputId}-clinica_cabecera`}
             value={clinicaSelectValue}
+            placeholder="Buscar clínica…"
             onChange={(e) => handleClinicaSelectChange(e.target.value)}
             className={fieldClass}
           >
             <option value="">Sin clínica de cabecera</option>
             {clinicasValidas.map((c) => (
               <option key={c.id} value={c.id}>
-                {c.nombre}
-                {c.ciudad ? ` · ${c.ciudad}` : ""}
+                {etiquetaClinicaNombreLocalidad(c)}
               </option>
             ))}
             <option value={CLINICA_AGREGAR_VALUE}>Agregar clínica</option>
-          </select>
+          </OptionCombobox>
         </div>
 
         {tieneClinicaRef && !form.clinica_cabecera_id ? (

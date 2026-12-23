@@ -1,5 +1,7 @@
 "use client";
 
+import OptionCombobox from "@/components/ui/OptionCombobox";
+
 import { useCallback, useEffect, useState } from "react";
 
 import { formatDate } from "@/components/clinica/ui";
@@ -253,7 +255,7 @@ export default function PagosSection({ clinicaId, readOnly = false }) {
           </p>
           <label className="block space-y-1.5">
             <span className="text-xs font-medium text-slate-600">Cliente</span>
-            <select
+            <OptionCombobox
               required
               className={panelField}
               value={form.cliente_id}
@@ -265,7 +267,7 @@ export default function PagosSection({ clinicaId, readOnly = false }) {
                   {c.nombre_completo || c.email || c.id}
                 </option>
               ))}
-            </select>
+            </OptionCombobox>
           </label>
           <label className="block space-y-1.5">
             <span className="text-xs font-medium text-slate-600">Monto</span>
@@ -289,7 +291,7 @@ export default function PagosSection({ clinicaId, readOnly = false }) {
           </label>
           <label className="block space-y-1.5">
             <span className="text-xs font-medium text-slate-600">Método de pago</span>
-            <select
+            <OptionCombobox
               className={panelField}
               value={form.metodo}
               onChange={(e) => setForm((f) => ({ ...f, metodo: e.target.value }))}
@@ -297,7 +299,7 @@ export default function PagosSection({ clinicaId, readOnly = false }) {
               <option value="efectivo">Efectivo</option>
               <option value="tarjeta">Tarjeta</option>
               <option value="transferencia">Transferencia</option>
-            </select>
+            </OptionCombobox>
           </label>
         </form>
       </PanelModal>

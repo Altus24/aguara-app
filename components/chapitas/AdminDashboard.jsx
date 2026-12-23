@@ -1,5 +1,7 @@
 'use client';
 
+import OptionCombobox from "@/components/ui/OptionCombobox";
+
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/chapitas/supabaseClient';
@@ -1133,7 +1135,7 @@ export default function AdminDashboard() {
                     </label>
                     <label className="block text-sm">
                       <span className="mb-1 block font-medium text-gray-700">Provincia</span>
-                      <select
+                      <OptionCombobox
                         required
                         value={clinicaForm.provincia}
                         onChange={(e) => {
@@ -1152,13 +1154,13 @@ export default function AdminDashboard() {
                             {p}
                           </option>
                         ))}
-                      </select>
+                      </OptionCombobox>
                     </label>
                     <label className="block text-sm">
                       <span className="mb-1 block font-medium text-gray-700">
                         Ciudad / departamento
                       </span>
-                      <select
+                      <OptionCombobox
                         required
                         value={clinicaForm.ciudad}
                         onChange={(e) =>
@@ -1180,7 +1182,7 @@ export default function AdminDashboard() {
                             {clinicaForm.ciudad} (actual)
                           </option>
                         ) : null}
-                      </select>
+                      </OptionCombobox>
                     </label>
                     <label className="block text-sm sm:col-span-2">
                       <span className="mb-1 block font-medium text-gray-700">
@@ -1578,7 +1580,7 @@ export default function AdminDashboard() {
                   <span className="mb-1 block text-xs font-medium text-gray-700">
                     Cantidad de QR a generar
                   </span>
-                  <select
+                  <OptionCombobox
                     value={nuevaTiradaCantidad}
                     onChange={(e) => setNuevaTiradaCantidad(Number(e.target.value))}
                     className="w-full rounded-md border border-gray-300 bg-white px-2 py-1.5 text-sm"
@@ -1589,13 +1591,13 @@ export default function AdminDashboard() {
                         {formatTiradaChapitaId(nextTirada, n)})
                       </option>
                     ))}
-                  </select>
+                  </OptionCombobox>
                 </label>
                 <label className="block">
                   <span className="mb-1 block text-xs font-medium text-gray-700">
                     Plantilla de QR
                   </span>
-                  <select
+                  <OptionCombobox
                     value={nuevaTiradaPlantillaId}
                     onChange={(e) => setNuevaTiradaPlantillaId(e.target.value)}
                     className="w-full rounded-md border border-gray-300 bg-white px-2 py-1.5 text-sm"
@@ -1609,7 +1611,7 @@ export default function AdminDashboard() {
                         {p.estilo.complejidad}
                       </option>
                     ))}
-                  </select>
+                  </OptionCombobox>
                   {qrPlantillas.length === 0 ? (
                     <span className="mt-1 block text-xs text-amber-700">
                       No hay plantillas. Creá una en la pestaña Personalizar QR.

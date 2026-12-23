@@ -1,5 +1,7 @@
 "use client";
 
+import OptionCombobox from "@/components/ui/OptionCombobox";
+
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import SignaturePad from "@/components/clinica/SignaturePad";
@@ -711,7 +713,7 @@ function Ubicacion({ clinica, onSaved }) {
               className="sm:col-span-2"
               incomplete={isBlankValue(form.provincia)}
             >
-              <select
+              <OptionCombobox
                 id="cfg-prov"
                 required
                 className={withIncompleteFieldClass(fieldClass, isBlankValue(form.provincia))}
@@ -734,7 +736,7 @@ function Ubicacion({ clinica, onSaved }) {
                     {p}
                   </option>
                 ))}
-              </select>
+              </OptionCombobox>
             </Field>
             {form.sin_local_comercial ? (
               <div className="sm:col-span-2">
@@ -787,7 +789,7 @@ function Ubicacion({ clinica, onSaved }) {
                 className="sm:col-span-2"
                 incomplete={isBlankValue(form.ciudad)}
               >
-                <select
+                <OptionCombobox
                   id="cfg-ciudad"
                   required
                   className={withIncompleteFieldClass(fieldClass, isBlankValue(form.ciudad))}
@@ -804,7 +806,7 @@ function Ubicacion({ clinica, onSaved }) {
                   {form.ciudad && !ciudades.includes(form.ciudad) ? (
                     <option value={form.ciudad}>{form.ciudad} (actual)</option>
                   ) : null}
-                </select>
+                </OptionCombobox>
               </Field>
             )}
             <Field label="Google Maps" id="cfg-maps" className="sm:col-span-2">
@@ -1422,7 +1424,7 @@ function HorarioTimeSelect({ value, onChange, className, "aria-label": ariaLabel
   const options =
     v && !HORAS_QUARTERS.includes(v) ? [v, ...HORAS_QUARTERS] : HORAS_QUARTERS;
   return (
-    <select
+    <OptionCombobox
       className={className}
       value={v}
       aria-label={ariaLabel}
@@ -1433,7 +1435,7 @@ function HorarioTimeSelect({ value, onChange, className, "aria-label": ariaLabel
           {t}
         </option>
       ))}
-    </select>
+    </OptionCombobox>
   );
 }
 
@@ -1557,7 +1559,7 @@ function HorarioFranjaForm({
 
       {editing || modo === "dia" ? (
         <div className={rowClass}>
-          <select
+          <OptionCombobox
             className={dayBox}
             value={diaSemana}
             onChange={(e) => setDiaSemana(e.target.value)}
@@ -1568,7 +1570,7 @@ function HorarioFranjaForm({
                 {n}
               </option>
             ))}
-          </select>
+          </OptionCombobox>
           <HorarioTimeSelect
             className={timeBox}
             value={horaInicio}
@@ -1608,7 +1610,7 @@ function HorarioFranjaForm({
           <div className={rowClass}>
             <label className="block text-xs font-medium text-stone-800">
               Desde
-              <select
+              <OptionCombobox
                 className={`${dayBox} mt-1 block`}
                 value={diaDesde}
                 onChange={(e) => setDiaDesde(e.target.value)}
@@ -1618,11 +1620,11 @@ function HorarioFranjaForm({
                     {n}
                   </option>
                 ))}
-              </select>
+              </OptionCombobox>
             </label>
             <label className="block text-xs font-medium text-stone-800">
               Hasta
-              <select
+              <OptionCombobox
                 className={`${dayBox} mt-1 block`}
                 value={diaHasta}
                 onChange={(e) => setDiaHasta(e.target.value)}
@@ -1632,7 +1634,7 @@ function HorarioFranjaForm({
                     {n}
                   </option>
                 ))}
-              </select>
+              </OptionCombobox>
             </label>
             <HorarioTimeSelect
               className={timeBox}

@@ -1,5 +1,7 @@
 "use client";
 
+import OptionCombobox from "@/components/ui/OptionCombobox";
+
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -31,6 +33,7 @@ export function PatientForm({ owners }: { owners: OwnerOption[] }) {
     register,
     handleSubmit,
     setValue,
+    watch,
     formState: { errors },
   } = useForm<PatientFormValues>({
     resolver: zodResolver(patientFormSchema),
@@ -128,7 +131,7 @@ export function PatientForm({ owners }: { owners: OwnerOption[] }) {
         {ownerMode === "existing" ? (
           <div className="mt-5">
             <Field label="Tutor" error={errors.ownerId?.message}>
-              <select {...register("ownerId")} className={inputClass}>
+              <OptionCombobox {...register("ownerId")} value={watch("ownerId")} className={inputClass}>
                 <option value="">Elegí un tutor</option>
                 {owners.map((owner) => (
                   <option key={owner.id} value={owner.id}>
@@ -136,7 +139,7 @@ export function PatientForm({ owners }: { owners: OwnerOption[] }) {
                     {owner.dni ? ` · ${owner.dni}` : ""}
                   </option>
                 ))}
-              </select>
+              </OptionCombobox>
             </Field>
           </div>
         ) : (
@@ -164,25 +167,30 @@ export function PatientForm({ owners }: { owners: OwnerOption[] }) {
             <input {...register("name")} className={inputClass} />
           </Field>
           <Field label="Especie" error={errors.species?.message}>
-            <select {...register("species")} className={inputClass}>
+            <OptionCombobox
+              {...register("species")}
+              value={watch("species")}
+              placeholder="Buscar especie…"
+              className={inputClass}
+            >
               {SPECIES.map((species) => (
                 <option key={species} value={species}>
                   {species}
                 </option>
               ))}
-            </select>
+            </OptionCombobox>
           </Field>
           <Field label="Raza" error={errors.breed?.message}>
             <input {...register("breed")} className={inputClass} />
           </Field>
           <Field label="Sexo" error={errors.sex?.message}>
-            <select {...register("sex")} className={inputClass}>
+            <OptionCombobox {...register("sex")} value={watch("sex")} className={inputClass}>
               {SEXES.map((sex) => (
                 <option key={sex} value={sex}>
                   {sex}
                 </option>
               ))}
-            </select>
+            </OptionCombobox>
           </Field>
           <Field label="Fecha de nacimiento" error={errors.birthDate?.message}>
             <input {...register("birthDate")} type="date" className={inputClass} />

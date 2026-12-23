@@ -173,7 +173,7 @@ export function FichaColumna({ tono, titulo, icon: Icon, accion = null, children
   );
 }
 
-function ColumnaMascotas({ mascotas, cargando, onAgregar, onVerFicha }) {
+function ColumnaMascotas({ mascotas, cargando, onAgregar, onVerFicha, anchoCompleto = false }) {
   return (
     <FichaColumna
       tono="verde"
@@ -198,7 +198,7 @@ function ColumnaMascotas({ mascotas, cargando, onAgregar, onVerFicha }) {
       ) : mascotas.length === 0 ? (
         <p className="text-xs text-slate-500">Sin mascotas.</p>
       ) : (
-        <ul className="space-y-2">
+        <ul className={anchoCompleto ? "grid gap-2 sm:grid-cols-2 lg:grid-cols-3" : "space-y-2"}>
           {mascotas.map((m) => {
             const estado = estadoMascota(m);
             return (
@@ -356,6 +356,10 @@ function ColumnaHistorial({
  * @param {string} [props.saldo] Solo clínica: sin este valor no se muestra la tarjeta.
  * @param {string} [props.saldoDetalle] Estado del saldo (al día, debe, falta precio…).
  * @param {boolean} [props.cargando] Mascotas, historial y datos clave todavía sin datos.
+ * @param {boolean} [props.cuentaAguara] Solo clínica: el cliente local está vinculado a un tutor Aguará.
+ * @param {boolean} [props.ordenTutor] Portal del tutor: mascotas, próximo turno, última
+ *   visita, mascotas activas, historial y preferencias. La ficha de clínica no lo usa.
+ *   En el portal se omiten las etiquetas de rol; en clínica siguen visibles.
  */
 export default function FichaTutorVista({
   nombre,
@@ -385,10 +389,67 @@ export default function FichaTutorVista({
   saldoDetalle = null,
   terceraColumna = null,
   children = null,
+  ordenTutor = false,
 }) {
   const ultimaFecha = visitas[0]?.fecha || null;
   const haceCuanto = textoRelativoPasado(ultimaFecha);
   const conSaldo = saldo !== undefined;
+
+  const columnaMascotas = (
+    <ColumnaMascotas
+      mascotas={mascotas}
+      cargando={cargando}
+      onAgregar={onAgregarMascota}
+      onVerFicha={onVerFicha}
+      anchoCompleto={ordenTutor}
+    />
+  );
+
+  const datoMascotasActivas = (
+    <DatoClave
+      tono="verde"
+      titulo="Mascotas activas"
+      valor={cargando ? "—" : mascotasActivas}
+      icon={IconPaw}
+    >
+      {cargando ? null : (
+        <DatoPill tono="verde">
+          <IconCheck className="h-3 w-3" />
+          {mascotasActivas} activa{mascotasActivas === 1 ? "" : "s"}
+        </DatoPill>
+      )}
+    </DatoClave>
+  );
+
+  const datoUltimaVisita = (
+    <DatoClave
+      tono="azul"
+      titulo="Última visita"
+      valor={ultimaFecha ? formatFechaCorta(ultimaFecha) : "—"}
+      icon={IconCalendar}
+    >
+      {haceCuanto ? (
+        <DatoPill tono="azul" punto>
+          {capitalizar(haceCuanto)}
+        </DatoPill>
+      ) : null}
+    </DatoClave>
+  );
+
+  const datoProxima = (
+    <DatoClave
+      tono="naranja"
+      titulo={tituloProxima}
+      valor={proximaFecha ? formatFechaCorta(proximaFecha) : "—"}
+      icon={IconClock}
+    >
+      {cargando ? null : (
+        <p className="text-[11px] font-medium text-orange-800">
+          {proximaFecha ? capitalizar(textoRelativoFuturo(proximaFecha)) : "Sin agenda"}
+        </p>
+      )}
+    </DatoClave>
+  );
 
   return (
     <div className="space-y-4">
@@ -402,17 +463,19 @@ export default function FichaTutorVista({
                 <h2 className="min-w-0 truncate text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl">
                   {nombre}
                 </h2>
-                <span className="inline-flex items-center gap-1 rounded-full bg-[#fff4eb] px-2 py-0.5 text-[11px] font-semibold text-[#f37021]">
-                  <IconCheck className="h-3 w-3" />
-                  Tutor
-                </span>
-                {cuentaAguara ? (
-                  <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
-                    Cuenta Aguará
-                  </span>
+                {!ordenTutor ? (
+                  <>
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[#fff4eb] px-2 py-0.5 text-[11px] font-semibold text-[#f37021]">
+                      <IconCheck className="h-3 w-3" />
+                      Tutor
+                    </span>
+                    {cuentaAguara ? (
+                      <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
+                        Cuenta Aguará
+                      </span>
+                    ) : null}
+                  </>
                 ) : null}
-              </div>
-              <div className="mt-2 flex flex-wrap gap-2">
                 {email ? (
                   <span className={`${chipContacto} bg-slate-100 text-slate-700`}>
                     <IconMail className="h-3.5 w-3.5 shrink-0" />
@@ -428,16 +491,18 @@ export default function FichaTutorVista({
                 <span className={`${chipContacto} bg-slate-100 text-slate-500`}>
                   DNI: {dni || "—"}
                 </span>
-                <span className={`${chipContacto} bg-teal-50 text-teal-800`}>
-                  <IconMapPin className="h-3.5 w-3.5 shrink-0" />
-                  <span className="truncate">{direccion || "—"}</span>
-                </span>
                 {telefonoSecundario ? (
                   <span className={`${chipContacto} bg-slate-100 text-slate-500`}>
                     <IconPhone className="h-3.5 w-3.5 shrink-0" />
                     Alt. {telefonoSecundario}
                   </span>
                 ) : null}
+              </div>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <span className={`${chipContacto} bg-teal-50 text-teal-800`}>
+                  <IconMapPin className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate">{direccion || "—"}</span>
+                </span>
               </div>
             </div>
             {acciones ? <div className="flex flex-wrap items-center gap-2">{acciones}</div> : null}
@@ -447,6 +512,8 @@ export default function FichaTutorVista({
 
       {avisos}
 
+      {ordenTutor ? columnaMascotas : null}
+
       <section>
         <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.06em] text-slate-500">
           Datos clave
@@ -454,43 +521,19 @@ export default function FichaTutorVista({
         <div
           className={`grid gap-3 ${conSaldo ? "grid-cols-2 lg:grid-cols-4" : "grid-cols-1 sm:grid-cols-3"}`}
         >
-          <DatoClave
-            tono="verde"
-            titulo="Mascotas activas"
-            valor={cargando ? "—" : mascotasActivas}
-            icon={IconPaw}
-          >
-            {cargando ? null : (
-              <DatoPill tono="verde">
-                <IconCheck className="h-3 w-3" />
-                {mascotasActivas} activa{mascotasActivas === 1 ? "" : "s"}
-              </DatoPill>
-            )}
-          </DatoClave>
-          <DatoClave
-            tono="azul"
-            titulo="Última visita"
-            valor={ultimaFecha ? formatFechaCorta(ultimaFecha) : "—"}
-            icon={IconCalendar}
-          >
-            {haceCuanto ? (
-              <DatoPill tono="azul" punto>
-                {capitalizar(haceCuanto)}
-              </DatoPill>
-            ) : null}
-          </DatoClave>
-          <DatoClave
-            tono="naranja"
-            titulo={tituloProxima}
-            valor={proximaFecha ? formatFechaCorta(proximaFecha) : "—"}
-            icon={IconClock}
-          >
-            {cargando ? null : (
-              <p className="text-[11px] font-medium text-orange-800">
-                {proximaFecha ? capitalizar(textoRelativoFuturo(proximaFecha)) : "Sin agenda"}
-              </p>
-            )}
-          </DatoClave>
+          {ordenTutor ? (
+            <>
+              {datoProxima}
+              {datoUltimaVisita}
+              {datoMascotasActivas}
+            </>
+          ) : (
+            <>
+              {datoMascotasActivas}
+              {datoUltimaVisita}
+              {datoProxima}
+            </>
+          )}
           {conSaldo ? (
             <DatoClave tono="violeta" titulo="Saldo pendiente" valor={saldo} icon={IconCard}>
               {saldoDetalle ? (
@@ -503,13 +546,8 @@ export default function FichaTutorVista({
         </div>
       </section>
 
-      <div className="grid gap-3 lg:grid-cols-3">
-        <ColumnaMascotas
-          mascotas={mascotas}
-          cargando={cargando}
-          onAgregar={onAgregarMascota}
-          onVerFicha={onVerFicha}
-        />
+      <div className={`grid gap-3 ${ordenTutor ? "lg:grid-cols-2" : "lg:grid-cols-3"}`}>
+        {ordenTutor ? null : columnaMascotas}
         <ColumnaHistorial
           visitas={visitas}
           archivos={archivos}

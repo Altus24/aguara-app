@@ -1,5 +1,7 @@
 "use client";
 
+import OptionCombobox from "@/components/ui/OptionCombobox";
+
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import {
@@ -312,7 +314,7 @@ export default function ClientesSection({
             <label htmlFor="v3-page-size-clientes" className="shrink-0 text-sm text-slate-500">
               Por página
             </label>
-            <select
+            <OptionCombobox
               id="v3-page-size-clientes"
               className={`${panelField} w-[4.5rem]`}
               value={pageSize}
@@ -323,7 +325,7 @@ export default function ClientesSection({
                   {n}
                 </option>
               ))}
-            </select>
+            </OptionCombobox>
           </div>
         </div>
 
@@ -894,7 +896,7 @@ export function NuevoClienteForm({ clinicaId, clinicaNombre, onCreated }) {
             ) : null}
 
             <Field label="O elegir mascota ya cargada en esta clínica" id="cli-asoc-pac">
-              <select
+              <OptionCombobox
                 id="cli-asoc-pac"
                 className={fieldClass}
                 value={pacienteExistenteId}
@@ -916,7 +918,7 @@ export function NuevoClienteForm({ clinicaId, clinicaNombre, onCreated }) {
                       : ""}
                   </option>
                 ))}
-              </select>
+              </OptionCombobox>
             </Field>
             <p className="text-xs text-stone-500">
               Si elegís una mascota de la clínica, pasa a este cliente. Si usás el identificador,
@@ -2222,7 +2224,7 @@ export function FichaCliente({
               value={pagoForm.concepto}
               onChange={(e) => setPagoForm((f) => ({ ...f, concepto: e.target.value }))}
             />
-            <select
+            <OptionCombobox
               className={fieldClass}
               value={pagoForm.metodo}
               onChange={(e) => setPagoForm((f) => ({ ...f, metodo: e.target.value }))}
@@ -2231,11 +2233,11 @@ export function FichaCliente({
               <option value="transferencia">Transferencia</option>
               <option value="tarjeta">Tarjeta</option>
               <option value="otro">Otro</option>
-            </select>
+            </OptionCombobox>
             <button type="submit" disabled={savingPago} className={primaryBtnClass}>
               {savingPago ? "…" : "Cobrar"}
             </button>
-            <select
+            <OptionCombobox
               className={`${fieldClass} sm:col-span-4`}
               value={pagoForm.paciente_id}
               onChange={(e) => setPagoForm((f) => ({ ...f, paciente_id: e.target.value }))}
@@ -2246,7 +2248,7 @@ export function FichaCliente({
                   {m.nombre}
                 </option>
               ))}
-            </select>
+            </OptionCombobox>
           </form>
 
           {pagos.length === 0 ? (

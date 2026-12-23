@@ -1,5 +1,7 @@
 "use client";
 
+import OptionCombobox from "@/components/ui/OptionCombobox";
+
 import { useEffect, useMemo, useState } from "react";
 
 import {
@@ -25,11 +27,11 @@ import {
 } from "@/components/tutor/ui";
 import { addDaysISO } from "@/lib/chapitas/clinicaOps";
 import {
-  buildConsultaText,
-  buildHistorialText,
-  downloadTextFile,
-  historialClinicoTutor,
-} from "@/lib/chapitas/tutorPortal";
+  descargarConsultaHcPdf,
+  descargarHistorialConsultasPdf,
+} from "@/lib/chapitas/hcHistorialPdf";
+import { slugNombreArchivo } from "@/lib/chapitas/downloadFile";
+import { historialClinicoTutor } from "@/lib/chapitas/tutorPortal";
 import { parseAppDate } from "@/lib/dateFormat";
 import { esVacunaVencida } from "@/lib/chapitas/vacunas";
 
@@ -99,15 +101,6 @@ function sortConsultasRecientes(rows) {
   });
 }
 
-function slugNombre(nombre) {
-  return String(nombre || "mascota")
-    .trim()
-    .toLowerCase()
-    .replace(/\s+/g, "-")
-    .replace(/[^a-z0-9áéíóúñ_-]/gi, "")
-    .slice(0, 40);
-}
-
 function SimpleGroupedList({ rows, emptyText, showGroups, renderItem }) {
   if (!rows.length) {
     return <p className="mt-3 text-sm text-stone-500">{emptyText}</p>;
@@ -147,6 +140,7 @@ export default function HistorialSection({ tutor }) {
   const [tab, setTab] = useState("consultas");
   const [showDownloadModal, setShowDownloadModal] = useState(false);
   const [downloadMascotaKey, setDownloadMascotaKey] = useState("");
+  const [downloading, setDownloading] = useState(false);
   const [busqueda, setBusqueda] = useState("");
   // "todos": el historial clínico debe mostrar el pasado completo, no solo el día.
   const [vistaFecha, setVistaFecha] = useState("todos");
@@ -281,63 +275,85 @@ export default function HistorialSection({ tutor }) {
     };
   }, [tutor.id, tutor.email]);
 
-  function descargarHistorialDe(mascotaKey) {
+  async function descargarHistorialDe(mascotaKey) {
+    if (downloading) return;
     const key = mascotaKey || "";
     const c = filterByMascota(data.consultas, key);
     const v = filterByMascota(data.vacunas, key);
     const d = filterByMascota(data.desparasitaciones, key);
     const a = filterByMascota(data.archivos, key);
     const pet = opcionesMascota.find((m) => m.key === key);
-    const suffix = pet ? `-${slugNombre(pet.nombre)}` : key ? `-${slugNombre(key)}` : "";
-    downloadTextFile(
-      `historial-clinico${suffix}-${tutor.email}.txt`,
-      buildHistorialText({
-        tutor,
+    const mascotaNombre = pet?.nombre || "Mascota";
+    setError("");
+    setDownloading(true);
+    try {
+      await descargarHistorialConsultasPdf({
+        mascotaNombre,
+        tutorNombre: tutor?.nombre_completo || tutor?.nombre || "",
         consultas: c,
         vacunas: v,
         desparasitaciones: d,
         archivos: a,
-      }),
-    );
+        filename: `historial-clinico-${slugNombreArchivo(mascotaNombre)}-${formatDate(new Date()).replace(/\//g, "-")}.pdf`,
+      });
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "No se pudo generar el PDF del historial.",
+      );
+    } finally {
+      setDownloading(false);
+    }
   }
 
   function pedirDescargaCompleta() {
-    if (loading) return;
+    if (loading || downloading) return;
     if (mascotaFiltro) {
-      descargarHistorialDe(mascotaFiltro);
+      void descargarHistorialDe(mascotaFiltro);
       return;
     }
     if (opcionesMascota.length === 1) {
-      descargarHistorialDe(opcionesMascota[0].key);
+      void descargarHistorialDe(opcionesMascota[0].key);
       return;
     }
     if (opcionesMascota.length === 0) {
-      descargarHistorialDe("");
+      void descargarHistorialDe("");
       return;
     }
     setDownloadMascotaKey(opcionesMascota[0]?.key || "");
     setShowDownloadModal(true);
   }
 
-  function confirmarDescargaCompleta() {
-    if (!downloadMascotaKey) return;
-    descargarHistorialDe(downloadMascotaKey);
+  async function confirmarDescargaCompleta() {
+    if (!downloadMascotaKey || downloading) return;
     setShowDownloadModal(false);
+    await descargarHistorialDe(downloadMascotaKey);
   }
 
-  function descargarConsulta(c) {
+  async function descargarConsulta(c) {
+    if (downloading) return;
     const nombre =
-      c.mascota_nombre || c.clinica_pacientes?.nombre || "mascota";
-    downloadTextFile(
-      `consulta-${slugNombre(nombre)}-${String(c.fecha || "").slice(0, 10)}.txt`,
-      buildConsultaText({
-        ...c,
-        clinica_pacientes: {
-          ...(c.clinica_pacientes || {}),
-          nombre,
+      c.mascota_nombre || c.clinica_pacientes?.nombre || "Mascota";
+    setError("");
+    setDownloading(true);
+    try {
+      await descargarConsultaHcPdf({
+        consulta: {
+          ...c,
+          clinica_pacientes: {
+            ...(c.clinica_pacientes || {}),
+            nombre,
+          },
         },
-      }),
-    );
+        mascotaNombre: nombre,
+        tutorNombre: tutor?.nombre_completo || tutor?.nombre || "",
+      });
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "No se pudo generar el PDF de la historia clínica.",
+      );
+    } finally {
+      setDownloading(false);
+    }
   }
 
   return (
@@ -345,14 +361,15 @@ export default function HistorialSection({ tutor }) {
       <PanelPageHeader
         title="Historial clínico"
         subtitle="Consultas, vacunas, desparasitaciones y archivos"
+        actionInline
         action={
           <button
             type="button"
-            disabled={loading}
+            disabled={loading || downloading}
             onClick={pedirDescargaCompleta}
             className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-stone-200 bg-white text-[#F26419] shadow-sm transition hover:border-[#F26419]/40 hover:bg-[#FFF1E8] disabled:opacity-50"
-            aria-label="Descargar historial completo"
-            title="Descargar historial completo"
+            aria-label="Descargar historial clínico en PDF"
+            title="Descargar historial clínico en PDF"
           >
             <IconDescargar />
           </button>
@@ -368,7 +385,7 @@ export default function HistorialSection({ tutor }) {
       {variasMascotas ? (
         <label className="block text-sm" htmlFor="hist-filtro-mascota">
           <span className="mb-1 block font-medium text-stone-700">Mascota</span>
-          <select
+          <OptionCombobox
             id="hist-filtro-mascota"
             className={fieldClass}
             value={mascotaFiltro}
@@ -380,7 +397,7 @@ export default function HistorialSection({ tutor }) {
                 {m.nombre}
               </option>
             ))}
-          </select>
+          </OptionCombobox>
         </label>
       ) : null}
 
@@ -608,12 +625,12 @@ export default function HistorialSection({ tutor }) {
                 Descargar historial
               </h3>
               <p className="mt-1 text-sm text-stone-500">
-                ¿De qué mascota querés descargar el historial completo?
+                ¿De qué mascota querés descargar el historial clínico en PDF?
               </p>
             </div>
             <label className="block text-sm" htmlFor="hist-download-mascota">
               <span className="mb-1 block font-medium text-stone-700">Mascota</span>
-              <select
+              <OptionCombobox
                 id="hist-download-mascota"
                 className={fieldClass}
                 value={downloadMascotaKey}
@@ -624,16 +641,16 @@ export default function HistorialSection({ tutor }) {
                     {m.nombre}
                   </option>
                 ))}
-              </select>
+              </OptionCombobox>
             </label>
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
                 className={primaryBtnClass}
-                onClick={confirmarDescargaCompleta}
-                disabled={!downloadMascotaKey}
+                onClick={() => void confirmarDescargaCompleta()}
+                disabled={!downloadMascotaKey || downloading}
               >
-                Descargar
+                {downloading ? "Generando PDF…" : "Descargar PDF"}
               </button>
               <button
                 type="button"

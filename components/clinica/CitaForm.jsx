@@ -1,5 +1,7 @@
 "use client";
 
+import OptionCombobox from "@/components/ui/OptionCombobox";
+
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import {
@@ -1081,7 +1083,7 @@ export default function CitaForm({
                 value={clienteFijo?.nombre_completo || "Cliente"}
               />
             ) : (
-              <select
+              <OptionCombobox
                 id="cita-cli"
                 required={!showNuevoCliente}
                 className={fieldClass}
@@ -1096,7 +1098,7 @@ export default function CitaForm({
                     {c.telefono ? ` · ${c.telefono}` : ""}
                   </option>
                 ))}
-              </select>
+              </OptionCombobox>
             )}
           </Field>
           {!lockPaciente && !initial?.id ? (
@@ -1123,7 +1125,7 @@ export default function CitaForm({
                 value={pacienteFijo ? etiquetaMascota(pacienteFijo) : "Mascota"}
               />
             ) : (
-              <select
+              <OptionCombobox
                 id="cita-pac"
                 required={!showNuevaMascota && !showNuevoCliente && form.estado !== "lista_espera"}
                 className={fieldClass}
@@ -1143,7 +1145,7 @@ export default function CitaForm({
                     {etiquetaMascota(p)}
                   </option>
                 ))}
-              </select>
+              </OptionCombobox>
             )}
           </Field>
           {!lockPaciente && !initial?.id ? (
@@ -1198,7 +1200,7 @@ export default function CitaForm({
         ) : null}
 
         <Field label="Tipo de consulta / servicio" id="cita-srv">
-          <select
+          <OptionCombobox
             id="cita-srv"
             className={fieldClass}
             value={form.servicio_id}
@@ -1210,7 +1212,7 @@ export default function CitaForm({
                 {s.nombre}
               </option>
             ))}
-          </select>
+          </OptionCombobox>
           {!serviciosClinica?.length ? (
             <p className="mt-1 text-xs text-amber-700">
               La clínica no tiene servicios activos. Activá los que ofrezcan en Configuración →
@@ -1250,7 +1252,7 @@ export default function CitaForm({
           )}
         </Field>
         <Field label="Veterinario *" id="cita-vet">
-          <select
+          <OptionCombobox
             id="cita-vet"
             className={fieldClass}
             value={form.veterinario_id}
@@ -1269,7 +1271,7 @@ export default function CitaForm({
                 {v.especialidad ? ` · ${v.especialidad}` : ""}
               </option>
             ))}
-          </select>
+          </OptionCombobox>
           {filtrandoVets ? (
             <p className="mt-1 text-xs text-stone-500">Filtrando veterinarios…</p>
           ) : null}
@@ -1327,7 +1329,7 @@ export default function CitaForm({
         )}
         {simplificarHorario ? null : (
           <Field label="Estado" id="cita-est">
-            <select
+            <OptionCombobox
               id="cita-est"
               className={fieldClass}
               value={form.estado}
@@ -1351,7 +1353,7 @@ export default function CitaForm({
                   {e.label}
                 </option>
               ))}
-            </select>
+            </OptionCombobox>
           </Field>
         )}
         <Field label="Motivo" id="cita-mot">
@@ -1365,7 +1367,7 @@ export default function CitaForm({
         {form.paciente_id ? (
           <div className="sm:col-span-2">
             <Field label="Historia clínica" id="cita-hc">
-              <select
+              <OptionCombobox
                 id="cita-hc"
                 className={fieldClass}
                 value={form.consulta_id}
@@ -1384,7 +1386,7 @@ export default function CitaForm({
                     {etiquetaConsultaParaTurno(consulta)}
                   </option>
                 ))}
-              </select>
+              </OptionCombobox>
               <p className="mt-1 text-xs text-stone-500">
                 Opcional. Podés vincular una historia ya cargada de esta mascota.
                 Al marcar el turno como realizada se abre esa historia.
@@ -1456,7 +1458,7 @@ export default function CitaForm({
           ) : (
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Vacuna *" id="cita-vac-nom">
-                <select
+                <OptionCombobox
                   id="cita-vac-nom"
                   className={fieldClass}
                   value={vacunaSelectValue}
@@ -1487,7 +1489,7 @@ export default function CitaForm({
                     </option>
                   ))}
                   <option value={VACUNA_OTRA}>Otra…</option>
-                </select>
+                </OptionCombobox>
                 <p className="mt-1 text-[11px] text-emerald-900/70">
                   {especieParaVacunas
                     ? `Catálogo según especie: ${especieParaVacunas}`
@@ -1551,7 +1553,7 @@ export default function CitaForm({
             {form.incluir_desparasitacion ? (
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
                 <Field label="Tipo *" id="cita-desp-tipo">
-                  <select
+                  <OptionCombobox
                     id="cita-desp-tipo"
                     className={fieldClass}
                     value={form.desparasitacion_tipo}
@@ -1567,7 +1569,7 @@ export default function CitaForm({
                         {t.label}
                       </option>
                     ))}
-                  </select>
+                  </OptionCombobox>
                 </Field>
                 <Field label="Marca / producto (opcional)" id="cita-desp-prod">
                   <input

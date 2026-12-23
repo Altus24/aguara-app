@@ -1,5 +1,7 @@
 'use client';
 
+import OptionCombobox from "@/components/ui/OptionCombobox";
+
 import { useEffect, useState } from 'react';
 import { confirmAccion, confirmEliminar, confirmGuardar } from '@/lib/confirmAction';
 import { formatDateTime } from '@/lib/dateFormat';
@@ -952,14 +954,14 @@ export default function QrEstiloSection({ onSaved }) {
               <span className="mb-1 block text-sm font-medium text-gray-700">
                 Estilo de módulos
               </span>
-              <select
+              <OptionCombobox
                 value={form.modulos_estilo || 'rounded'}
                 onChange={(e) => updateField('modulos_estilo', e.target.value)}
                 className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
               >
                 <option value="rounded">Rounded (oficial · Opción B)</option>
                 <option value="square">Cuadrados clásicos</option>
-              </select>
+              </OptionCombobox>
             </label>
 
             <div className="grid grid-cols-2 gap-3">

@@ -1,5 +1,7 @@
 "use client";
 
+import OptionCombobox from "@/components/ui/OptionCombobox";
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import {
@@ -180,7 +182,7 @@ export default function AdminClinicaPagosSection({ onClinicaUpdated }) {
         <h3 className="sm:col-span-2 text-sm font-semibold text-blue-900">Registrar pago</h3>
         <label className="block text-sm sm:col-span-2">
           <span className="mb-1 block font-medium text-gray-700">Clínica</span>
-          <select
+          <OptionCombobox
             className="w-full rounded-lg border border-gray-200 px-3 py-2"
             value={form.clinica_id}
             onChange={(e) => setForm((f) => ({ ...f, clinica_id: e.target.value }))}
@@ -192,7 +194,7 @@ export default function AdminClinicaPagosSection({ onClinicaUpdated }) {
                 {c.nombre} ({c.email})
               </option>
             ))}
-          </select>
+          </OptionCombobox>
         </label>
         <label className="block text-sm">
           <span className="mb-1 block font-medium text-gray-700">Monto</span>
@@ -260,7 +262,7 @@ export default function AdminClinicaPagosSection({ onClinicaUpdated }) {
         </h3>
         <label className="block text-sm sm:col-span-2">
           <span className="mb-1 block font-medium text-gray-700">Clínica</span>
-          <select
+          <OptionCombobox
             className="w-full rounded-lg border border-gray-200 px-3 py-2"
             value={accesoForm.clinica_id}
             onChange={(e) => setAccesoForm((f) => ({ ...f, clinica_id: e.target.value }))}
@@ -276,7 +278,7 @@ export default function AdminClinicaPagosSection({ onClinicaUpdated }) {
                 </option>
               );
             })}
-          </select>
+          </OptionCombobox>
         </label>
         <label className="block text-sm">
           <span className="mb-1 block font-medium text-gray-700">Extender (días)</span>

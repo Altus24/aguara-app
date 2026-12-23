@@ -1,5 +1,7 @@
 "use client";
 
+import OptionCombobox from "@/components/ui/OptionCombobox";
+
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -34,6 +36,7 @@ export function RegisterForm({
   const {
     register,
     handleSubmit,
+    watch,
     formState: { errors },
   } = useForm<QrRegistrationValues>({
     resolver: zodResolver(qrRegistrationSchema),
@@ -147,25 +150,30 @@ export function RegisterForm({
             <input {...register("name")} className={inputClass} />
           </Field>
           <Field label="Especie" error={errors.species?.message}>
-            <select {...register("species")} className={inputClass}>
+            <OptionCombobox
+              {...register("species")}
+              value={watch("species")}
+              placeholder="Buscar especie…"
+              className={inputClass}
+            >
               {SPECIES.map((species) => (
                 <option key={species} value={species}>
                   {species}
                 </option>
               ))}
-            </select>
+            </OptionCombobox>
           </Field>
           <Field label="Raza" error={errors.breed?.message}>
             <input {...register("breed")} className={inputClass} />
           </Field>
           <Field label="Sexo" error={errors.sex?.message}>
-            <select {...register("sex")} className={inputClass}>
+            <OptionCombobox {...register("sex")} value={watch("sex")} className={inputClass}>
               {SEXES.map((sex) => (
                 <option key={sex} value={sex}>
                   {sex}
                 </option>
               ))}
-            </select>
+            </OptionCombobox>
           </Field>
           <Field label="Fecha de nacimiento" error={errors.birthDate?.message}>
             <input {...register("birthDate")} type="date" className={inputClass} />
