@@ -324,6 +324,7 @@ export default function MascotasSection({
         open={mode === "crear"}
         size="lg"
         title="Nueva mascota"
+        help="Creá el perfil sin identificador. Después podés vincular el QR."
         onClose={() => {
           if (!saving) setMode(null);
         }}
@@ -344,9 +345,6 @@ export default function MascotasSection({
         }
       >
         <form id="tutor-crear-mascota" onSubmit={handleCrear} className="space-y-4">
-          <p className="text-sm text-stone-500">
-            Creá el perfil sin identificador. Después podés vincular el QR.
-          </p>
           {error ? (
             <p className="text-sm text-red-700" role="alert">
               {error}
@@ -369,6 +367,7 @@ export default function MascotasSection({
         open={mode === "vincular"}
         size="md"
         title="Vincular identificador QR"
+        help="Ingresá el código impreso en el identificador (ej. T2-015 o el de 8 caracteres)."
         onClose={() => {
           if (!saving) setMode(null);
         }}
@@ -396,9 +395,6 @@ export default function MascotasSection({
         }
       >
         <form id="tutor-vincular-chapita" onSubmit={handleVincular} className="space-y-4">
-          <p className="text-sm text-stone-500">
-            Ingresá el código impreso en el identificador (ej. T2-015 o el de 8 caracteres).
-          </p>
           {error ? (
             <p className="text-sm text-red-700" role="alert">
               {error}

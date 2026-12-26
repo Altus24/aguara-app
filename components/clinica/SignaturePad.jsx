@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 
 import { secondaryBtnClass } from "@/components/clinica/ui";
+import HelpHint from "@/components/shared/HelpHint";
 import {
   IMAGE_COMPRESS_SIGNATURE,
   IMAGE_UPLOAD_TYPES,
@@ -210,7 +211,10 @@ export default function SignaturePad({ value, onChange, height = 160 }) {
       {imageSource ? (
         <div className="rounded-xl border border-stone-200 bg-stone-50 px-3 py-2.5">
           <div className="mb-1.5 flex items-center justify-between gap-2">
-            <p className="text-xs font-medium text-stone-700">Tamaño de la firma</p>
+            <p className="flex items-center gap-1.5 text-xs font-medium text-stone-700">
+              Tamaño de la firma
+              <HelpHint text="Agrandá o achicá la imagen para que se vea bien en la receta." />
+            </p>
             <span className="tabular-nums text-xs text-stone-500">{scalePct}%</span>
           </div>
           <div className="flex items-center gap-2">
@@ -243,19 +247,21 @@ export default function SignaturePad({ value, onChange, height = 160 }) {
               +
             </button>
           </div>
-          <p className="mt-1.5 text-[11px] text-stone-500">
-            Agrandá o achicá la imagen para que se vea bien en la receta.
-          </p>
         </div>
       ) : null}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs text-stone-500">
-          {hasStroke
-            ? imageSource
-              ? "Firma lista — ajustá el tamaño si hace falta"
-              : "Firma lista (dibujada o subida)"
-            : "Dibujá la firma o subí una imagen PNG/JPG/WebP"}
-        </p>
+        {hasStroke ? (
+          <p className="text-xs text-stone-500">
+            {imageSource
+              ? "Firma lista"
+              : "Firma lista (dibujada o subida)"}
+          </p>
+        ) : (
+          <span className="inline-flex items-center gap-1.5 text-xs text-stone-500">
+            Firma
+            <HelpHint text="Dibujá la firma o subí una imagen PNG/JPG/WebP" />
+          </span>
+        )}
         <div className="flex flex-wrap gap-2">
           <input
             ref={fileInputRef}

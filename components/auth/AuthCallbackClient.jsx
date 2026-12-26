@@ -5,6 +5,9 @@ import { useEffect, useState } from "react";
 
 import {
   clearOAuthIntent,
+  esperarSesionAuth,
+  estadoAuthClinica,
+  estadoAuthTutor,
   getAuthSession,
   mfaPendiente,
   readOAuthIntent,
@@ -35,7 +38,7 @@ export default function AuthCallbackClient() {
           await supabase.auth.getSession();
         }
 
-        const session = await getAuthSession();
+        const session = code ? await esperarSesionAuth() : await getAuthSession();
         const intent = readOAuthIntent();
         const rol =
           String(searchParams.get("rol") || intent.rol || session?.user?.user_metadata?.aguara_rol || "")
@@ -68,10 +71,18 @@ export default function AuthCallbackClient() {
           return;
         }
 
+        const email = sessionEmail(session);
+
         if (rol === "clinica") {
           const linked = await vincularClinicaAuth();
           clearOAuthIntent();
           if (linked?.id) {
+            router.replace(next.startsWith("/clinica") ? next : "/clinica");
+            return;
+          }
+          // El alta ya cargó la ficha: no pedir de nuevo los datos ni otra contraseña.
+          const estado = email ? await estadoAuthClinica(email) : { existe: false };
+          if (estado?.existe) {
             router.replace(next.startsWith("/clinica") ? next : "/clinica");
             return;
           }
@@ -85,7 +96,11 @@ export default function AuthCallbackClient() {
           router.replace(next.startsWith("/tutor") ? next : "/tutor");
           return;
         }
-        const email = sessionEmail(session);
+        const estadoTutor = email ? await estadoAuthTutor(email) : { existe: false };
+        if (estadoTutor?.existe) {
+          router.replace(next.startsWith("/tutor") ? next : "/tutor");
+          return;
+        }
         router.replace(
           `/registro?rol=tutor&google=1${email ? `&email=${encodeURIComponent(email)}` : ""}`,
         );

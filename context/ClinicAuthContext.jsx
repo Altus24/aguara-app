@@ -33,11 +33,13 @@ import {
   readClinicSession,
   writeClinicSession,
 } from "@/lib/chapitas/clinicSession";
+import { registrarAceptacionLegalClinica } from "@/lib/chapitas/aceptacionLegal";
 import {
   crearClinicaConDirectorTecnico,
   obtenerClinica,
   obtenerClinicaPorEmail,
 } from "@/lib/chapitas/clinicas";
+import { MENSAJE_ACEPTACION_REQUERIDA, TERMS_VERSION } from "@/lib/legal";
 import { clinicaEstaRechazada } from "@/lib/chapitas/clinicaRegistro";
 
 const ClinicAuthContext = createContext(null);
@@ -85,16 +87,21 @@ export function ClinicAuthProvider({ children }) {
       return null;
     }
     setMfaRequired(false);
+    const emailNorm = sessionEmail(session);
     const linked = await vincularClinicaAuth();
-    if (!linked?.id) return null;
-    const fresh = await obtenerClinica(linked.id);
+    const fresh =
+      (linked?.id ? await obtenerClinica(linked.id) : null) ||
+      (emailNorm ? await obtenerClinicaPorEmail(emailNorm) : null);
     if (!fresh) return null;
     if (clinicaEstaRechazada(fresh)) {
       throw new Error(
         "Este perfil fue rechazado por Aguará. Contactanos si necesitás reintentar el alta.",
       );
     }
-    return persistClinica(fresh, { auth_user_id: session.user.id, legacyAuth: false });
+    return persistClinica(fresh, {
+      auth_user_id: linked?.auth_user_id || session.user.id,
+      legacyAuth: false,
+    });
   }, [persistClinica]);
 
   useEffect(() => {
@@ -180,21 +187,24 @@ export function ClinicAuthProvider({ children }) {
         return { mfaRequired: true };
       }
       const linked = await vincularClinicaAuth();
-      if (!linked?.id) {
+      const data =
+        (linked?.id ? await obtenerClinica(linked.id) : null) ||
+        (await obtenerClinicaPorEmail(emailNorm));
+      if (!data) {
         throw new Error(
           "Tu email está autenticado, pero todavía no hay ficha de clínica. Completá el registro.",
         );
-      }
-      const data = (await obtenerClinica(linked.id)) || (await obtenerClinicaPorEmail(emailNorm));
-      if (!data) {
-        throw new Error("No encontramos una clínica con ese email. Registrate primero.");
       }
       if (clinicaEstaRechazada(data)) {
         throw new Error(
           "Este perfil fue rechazado por Aguará. Contactanos si necesitás reintentar el alta.",
         );
       }
-      persistClinica(data, { auth_user_id: linked.auth_user_id, legacyAuth: false });
+      const session = await getAuthSession();
+      persistClinica(data, {
+        auth_user_id: linked?.auth_user_id || session?.user?.id || null,
+        legacyAuth: false,
+      });
       setMfaRequired(false);
       return data;
     },
@@ -311,6 +321,9 @@ export function ClinicAuthProvider({ children }) {
           "Elegí una dirección de la lista, marcá el mapa o cargá coordenadas para completar la ubicación.",
         );
       }
+      if (!payload.aceptaLegal) {
+        throw new Error(MENSAJE_ACEPTACION_REQUERIDA);
+      }
 
       let needsEmailConfirm = false;
       const claiming = Boolean(estado?.existe && !estado?.tiene_auth);
@@ -350,6 +363,7 @@ export function ClinicAuthProvider({ children }) {
             descripcion: payload.descripcion,
             especialidades: payload.especialidades,
             maps_url: payload.maps_url,
+            termsVersion: TERMS_VERSION,
           },
           director: {
             nombre: payload.director_nombre,
@@ -358,6 +372,9 @@ export function ClinicAuthProvider({ children }) {
           },
         });
       }
+
+      // Cubre las fichas que ya existían y se vinculan al crear la cuenta.
+      await registrarAceptacionLegalClinica(data.id);
 
       if (needsEmailConfirm) {
         return { needsEmailConfirm: true, email: emailNorm };
@@ -383,12 +400,22 @@ export function ClinicAuthProvider({ children }) {
       if (session) {
         await actualizarPasswordSesion(password);
       } else {
-        const signed = await signUpEmailPassword(emailNorm, password, {
-          rol: "clinica",
-          next: "/clinica",
-        });
-        if (!signed.session) {
-          return { needsEmailConfirm: true };
+        try {
+          const signed = await signUpEmailPassword(emailNorm, password, {
+            rol: "clinica",
+            next: "/clinica",
+          });
+          if (!signed.session) {
+            return { needsEmailConfirm: true };
+          }
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : "";
+          if (/ya tiene cuenta/i.test(msg)) {
+            throw new Error(
+              "Esta cuenta ya tiene contraseña. Cerrá sesión e ingresá con la que elegiste al registrarte, o usá Olvidé mi contraseña.",
+            );
+          }
+          throw err;
         }
       }
       const linked = await vincularClinicaAuth();

@@ -11,8 +11,9 @@ import {
   fieldClass,
   secondaryBtnClass,
 } from "@/components/clinica/ui";
+import HelpHint from "@/components/shared/HelpHint";
 import MascotaRegistroFields, {
-  EMPTY_PET_FORM,
+  emptyPetFormConCabecera,
   especieParaGuardar,
   validateMascotaRegistroForm,
 } from "@/components/mascotas/MascotaRegistroFields";
@@ -52,7 +53,7 @@ export default function RegistrarClienteMascotaPanel({
 }) {
   const [owner, setOwner] = useState(emptyOwner);
   const [mascotaModo, setMascotaModo] = useState("crear"); // crear | asociar
-  const [petForm, setPetForm] = useState(() => ({ ...EMPTY_PET_FORM }));
+  const [petForm, setPetForm] = useState(() => emptyPetFormConCabecera(clinicaId));
   const [codigoIdentificador, setCodigoIdentificador] = useState("");
   const [mascotaPreview, setMascotaPreview] = useState(null);
   const [pacienteExistenteId, setPacienteExistenteId] = useState("");
@@ -65,6 +66,12 @@ export default function RegistrarClienteMascotaPanel({
   const previewRef = useRef(null);
 
   const clinicasCabecera = useClinicaCabeceraOptions(clinicaId);
+
+  useEffect(() => {
+    setPetForm((f) =>
+      f.clinica_cabecera_id === clinicaId ? f : { ...f, clinica_cabecera_id: clinicaId || "" },
+    );
+  }, [clinicaId]);
 
   useEffect(() => {
     return () => {
@@ -251,11 +258,9 @@ export default function RegistrarClienteMascotaPanel({
     <div className="sm:col-span-2 space-y-3 rounded-xl border border-aguara-orange/25 bg-aguara-cream/30 p-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <p className="text-sm font-semibold text-aguara-ink">Registrar cliente y mascota</p>
-          <p className="mt-1 text-xs text-stone-600">
-            Se crea el cliente de la clínica y el tutor Aguará. Pedile que complete calle, localidad y
-            Maps en su perfil. El primer ingreso al portal es con su email y el mismo email como
-            contraseña; después le pedimos crear una propia.
+          <p className="flex items-center gap-1.5 text-sm font-semibold text-aguara-ink">
+            Registrar cliente y mascota
+            <HelpHint text="Se crea el cliente de la clínica y el tutor Aguará. Pedile que complete calle, localidad y Maps en su perfil. El primer ingreso al portal es con su email y el mismo email como contraseña; después le pedimos crear una propia." />
           </p>
         </div>
         {onCancel ? (
@@ -320,7 +325,12 @@ export default function RegistrarClienteMascotaPanel({
             onChange={updateOwner("dni")}
           />
         </Field>
-        <Field label="Dirección (opcional)" id={`${fotoInputId}-dir`} className="sm:col-span-2">
+        <Field
+          label="Dirección (opcional)"
+          id={`${fotoInputId}-dir`}
+          className="sm:col-span-2"
+          help="Calle, localidad y Maps los completa el tutor en su perfil Aguará."
+        >
           <input
             id={`${fotoInputId}-dir`}
             className={fieldClass}
@@ -328,9 +338,6 @@ export default function RegistrarClienteMascotaPanel({
             onChange={updateOwner("direccion")}
             placeholder="Referencia breve"
           />
-          <p className="mt-1 text-xs text-stone-500">
-            Calle, localidad y Maps los completa el tutor en su perfil Aguará.
-          </p>
         </Field>
       </div>
 

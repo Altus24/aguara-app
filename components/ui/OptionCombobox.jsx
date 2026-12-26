@@ -67,7 +67,10 @@ function emitChange(onChange, next, name) {
 function widthClasses(className) {
   return String(className || "")
     .split(/\s+/)
-    .filter((token) => /(^|:)(w-|min-w-|max-w-)/.test(token))
+    .filter((token) => {
+      const bare = token.startsWith("!") ? token.slice(1) : token;
+      return /(^|:)(w-|min-w-|max-w-)/.test(bare);
+    })
     .join(" ");
 }
 
@@ -98,6 +101,7 @@ const OptionCombobox = forwardRef(function OptionCombobox(
     required = false,
     disabled = false,
     autoFocus = false,
+    defaultOpen = false,
     allowClear = false,
     clearLabel = "Quitar selección",
     emptyLabel = "Sin coincidencias",
@@ -116,7 +120,7 @@ const OptionCombobox = forwardRef(function OptionCombobox(
   const isControlled = value !== undefined;
   const [innerValue, setInnerValue] = useState(String(defaultValue ?? ""));
   const current = isControlled ? String(value ?? "") : innerValue;
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(() => Boolean(defaultOpen) && !disabled);
   const [query, setQuery] = useState("");
   const [highlight, setHighlight] = useState(0);
   const mobileSearch = useMobileSearchUi();

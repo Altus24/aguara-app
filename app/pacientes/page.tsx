@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { PatientBrowser } from "@/components/patients/patient-browser";
+import HelpHint from "@/components/shared/HelpHint";
 import { ListSkeleton } from "@/components/patients/skeletons";
 import { SetupRequired } from "@/components/patients/states";
 import { primaryButtonClass } from "@/components/ui/form";
@@ -25,11 +26,9 @@ export default function PacientesPage({
   return (
     <div>
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
+        <div className="flex items-center gap-1.5">
           <h1 className="text-2xl font-medium tracking-tight text-stone-950">Pacientes</h1>
-          <p className="mt-1 text-sm text-stone-500">
-            Buscá por nombre de mascota, tutor o DNI.
-          </p>
+          <HelpHint text="Buscá por nombre de mascota, tutor o DNI." />
         </div>
         <Link href="/pacientes/nuevo" className={primaryButtonClass}>
           Nuevo paciente

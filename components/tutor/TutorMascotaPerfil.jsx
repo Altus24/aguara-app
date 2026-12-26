@@ -26,6 +26,7 @@ import {
   vincularChapitaAMascotaDigital,
 } from "@/lib/chapitas/mascotasTutor";
 import BackButton, { IconArrowLeft } from "@/components/shared/BackButton";
+import HelpHint from "@/components/shared/HelpHint";
 import EscaneosMascotaSection from "@/components/tutor/EscaneosMascotaSection";
 import VisibilidadQrSection from "@/components/tutor/VisibilidadQrSection";
 import { IconDownload, IconEdit, IconPlus, IconTrash } from "@/components/panel/icons";
@@ -85,6 +86,11 @@ import {
   enVentanaRecordatorio,
   etiquetaDiasVencimiento,
 } from "@/lib/chapitas/recordatoriosVentana";
+import {
+  detalleRecordatorioVisible,
+  tituloRecordatorioVisible,
+  vacunasParaListaRecordatorio,
+} from "@/lib/chapitas/recordatorioVisible";
 import RazaCombobox from "@/components/mascotas/RazaCombobox";
 import {
   ConsultaHcLecturaModal,
@@ -533,7 +539,12 @@ export default function TutorMascotaPerfil({
   const recordatoriosPerfil = useMemo(() => {
     if (!perfil) return [];
     const rows = [];
-    for (const v of perfil.vacunas || []) {
+    const vacunasAviso = vacunasParaListaRecordatorio(
+      perfil.vacunas || [],
+      perfil.recordatorios || [],
+      { unaMascota: true },
+    );
+    for (const v of vacunasAviso) {
       if (!enVentanaRecordatorio(v.proxima_fecha)) continue;
       rows.push({
         id: `vac-${v.origen || "c"}-${v.id}`,
@@ -559,6 +570,10 @@ export default function TutorMascotaPerfil({
     for (const r of perfil.recordatorios || []) {
       if (r.activo === false) continue;
       const esMedicacion = r.tipo === "medicacion";
+      if (!r.de_por_vida && r.fecha_proxima && !enVentanaRecordatorio(r.fecha_proxima)) {
+        continue;
+      }
+      if (!r.de_por_vida && !r.fecha_proxima && !esMedicacion) continue;
       const tipoLabel =
         r.tipo === "medicacion"
           ? "Medicación"
@@ -568,10 +583,11 @@ export default function TutorMascotaPerfil({
               ? "Vacuna"
               : "Recordatorio";
       const horariosLabel = formatHorariosLabel(r.horarios);
+      const detalle = detalleRecordatorioVisible(r.detalle);
       rows.push({
         id: `rec-${r.origen || "c"}-${r.id}`,
         tipo: tipoLabel,
-        title: r.titulo,
+        title: tituloRecordatorioVisible(r.titulo) || r.titulo,
         date: r.fecha_proxima || null,
         dateLabel: r.de_por_vida
           ? "De por vida"
@@ -585,7 +601,7 @@ export default function TutorMascotaPerfil({
           : r.fecha_proxima
             ? etiquetaDiasVencimiento(diasHastaFecha(r.fecha_proxima))
             : null,
-        detail: [r.detalle, horariosLabel ? `Horarios: ${horariosLabel}` : null]
+        detail: [detalle, horariosLabel ? `Horarios: ${horariosLabel}` : null]
           .filter(Boolean)
           .join(" · ") || null,
         sort: r.de_por_vida
@@ -1013,9 +1029,9 @@ export default function TutorMascotaPerfil({
                     onChange={(e) => setFallecido(e.target.checked)}
                   />
                   <span>
-                    <span className="block font-medium text-stone-800">Fallecido/a</span>
-                    <span className="mt-0.5 block text-xs text-stone-500">
-                      Marcá esta opción si la mascota ya no está. Se verá en su ficha.
+                    <span className="flex items-center gap-1.5 font-medium text-stone-800">
+                      Fallecido/a
+                      <HelpHint text="Marcá esta opción si la mascota ya no está. Se verá en su ficha." />
                     </span>
                   </span>
                 </label>
@@ -1098,26 +1114,28 @@ export default function TutorMascotaPerfil({
             chip={perfil.nro_chip}
             fallecido={Boolean(perfil.fallecido)}
             extraBadges={
+              sinChapita ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLinkMsg("");
+                    setError("");
+                    setShowVincularModal(true);
+                  }}
+                  className="inline-flex items-center justify-center gap-1 rounded-full bg-white px-2.5 py-1 text-[12px] font-semibold text-[#F26419] ring-1 ring-[#f3d7c4] transition hover:bg-[#fff4eb]"
+                >
+                  <IconIdBadge className="h-3.5 w-3.5" />
+                  Sin identificador
+                </button>
+              ) : (
+                <span className="inline-flex items-center justify-center gap-1 rounded-full bg-white px-2.5 py-1 text-[12px] font-semibold text-emerald-800 ring-1 ring-emerald-100">
+                  <IconIdBadge className="h-3.5 w-3.5" />
+                  QR activo
+                </span>
+              )
+            }
+            juntoNombre={
               <>
-                {sinChapita ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setLinkMsg("");
-                      setError("");
-                      setShowVincularModal(true);
-                    }}
-                    className="inline-flex items-center justify-center gap-1 rounded-full bg-white px-2.5 py-1 text-[12px] font-semibold text-[#F26419] ring-1 ring-[#f3d7c4] transition hover:bg-[#fff4eb]"
-                  >
-                    <IconIdBadge className="h-3.5 w-3.5" />
-                    Sin identificador
-                  </button>
-                ) : (
-                  <span className="inline-flex items-center justify-center gap-1 rounded-full bg-white px-2.5 py-1 text-[12px] font-semibold text-emerald-800 ring-1 ring-emerald-100">
-                    <IconIdBadge className="h-3.5 w-3.5" />
-                    QR activo
-                  </span>
-                )}
                 {perfil.perdida ? (
                   <span
                     className="inline-flex items-center rounded-full bg-red-100 px-2.5 py-1 text-[12px] font-semibold text-red-800"
@@ -1205,12 +1223,12 @@ export default function TutorMascotaPerfil({
       <section className={`${cardClass} mb-5 !p-4 sm:!p-4`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0">
-            <h2 className="text-base font-semibold text-aguara-ink">
-              Próximo turno y recordatorios
-            </h2>
-            <p className="text-xs text-stone-500">
-              Turnos próximos y vencimientos de la semana
-            </p>
+            <div className="flex items-center gap-1.5">
+              <h2 className="text-base font-semibold text-aguara-ink">
+                Próximo turno y recordatorios
+              </h2>
+              <HelpHint text="Turnos próximos y vencimientos de la semana" />
+            </div>
           </div>
           <Link
             href={sacarTurnoHref}
@@ -1343,9 +1361,12 @@ export default function TutorMascotaPerfil({
           {fichaTab === "consultas" ? (
             <div>
               <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-base font-semibold text-aguara-ink">
-                  Historial de consultas
-                </h3>
+                <div className="flex items-center gap-1.5">
+                  <h3 className="text-base font-semibold text-aguara-ink">
+                    Historial de consultas
+                  </h3>
+                  <HelpHint text="Consultas cargadas por tus clínicas. También las ves en la sección Historial." />
+                </div>
                 <button
                   type="button"
                   className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-[#FFF1E8] hover:text-[#F26419] disabled:opacity-50"
@@ -1360,9 +1381,6 @@ export default function TutorMascotaPerfil({
                   Descargar historial PDF
                 </button>
               </div>
-              <p className="mb-3 text-xs text-stone-500">
-                Consultas cargadas por tus clínicas. También las ves en la sección Historial.
-              </p>
               {consultasError ? (
                 <p className="mb-3 text-sm text-red-700" role="alert">
                   {consultasError}{" "}
@@ -1477,16 +1495,15 @@ export default function TutorMascotaPerfil({
             className="w-full max-w-md space-y-4 rounded-xl bg-white p-5 shadow-xl"
             onClick={(event) => event.stopPropagation()}
           >
-            <h2
-              id="tutor-vincular-chapita-title"
-              className="text-lg font-semibold text-stone-900"
-            >
-              Vincular identificador
-            </h2>
-            <p className="text-sm text-stone-500">
-              Ingresá el código impreso en el identificador (o el del QR) para asociarlo a esta
-              mascota.
-            </p>
+            <div className="flex items-center gap-1.5">
+              <h2
+                id="tutor-vincular-chapita-title"
+                className="text-lg font-semibold text-stone-900"
+              >
+                Vincular identificador
+              </h2>
+              <HelpHint text="Ingresá el código impreso en el identificador (o el del QR) para asociarlo a esta mascota." />
+            </div>
             <form onSubmit={handleVincularChapita} className="space-y-4">
               <Field label="Código del identificador" id="perfil-codigo-chapita-modal">
                 <input
@@ -1611,12 +1628,12 @@ export default function TutorMascotaPerfil({
             className="w-full max-w-md space-y-4 rounded-xl bg-white p-5 shadow-xl"
             onClick={(event) => event.stopPropagation()}
           >
-            <h2 id="tutor-clinica-ref-title" className="text-lg font-semibold text-stone-900">
-              Clínica de cabecera
-            </h2>
-            <p className="text-sm text-stone-500">
-              Elegí una clínica de Aguará o agregá una de referencia si no está en la lista.
-            </p>
+            <div className="flex items-center gap-1.5">
+              <h2 id="tutor-clinica-ref-title" className="text-lg font-semibold text-stone-900">
+                Clínica de cabecera
+              </h2>
+              <HelpHint text="Elegí una clínica de Aguará o agregá una de referencia si no está en la lista." />
+            </div>
             <label className="block text-sm">
               <span className="mb-1 block text-stone-600">Clínica</span>
               <OptionCombobox
@@ -1642,11 +1659,11 @@ export default function TutorMascotaPerfil({
             ) : null}
             {draftCabeceraSelect === CLINICA_AGREGAR_VALUE ? (
               <>
-                <p className="text-sm text-stone-500">
-                  Aunque no esté en Aguará, queda como referencia de la mascota.
-                </p>
                 <label className="block text-sm">
-                  <span className="mb-1 block text-stone-600">Nombre</span>
+                  <span className="mb-1 flex items-center gap-1.5 text-stone-600">
+                    Nombre
+                    <HelpHint text="Aunque no esté en Aguará, queda como referencia de la mascota." />
+                  </span>
                   <input
                     type="text"
                     value={draftRef.nombre}
@@ -2125,10 +2142,8 @@ function TratamientosPerfilSection({
           <h3 className="flex items-center gap-1.5 text-sm font-semibold text-slate-900">
             <IconMedicacionRec className="h-3.5 w-3.5 text-[#F26419]" />
             Tratamientos activos
+            <HelpHint text="Medicamentos y tratamientos en curso." />
           </h3>
-          <p className="mt-0.5 text-xs text-slate-500">
-            Medicamentos y tratamientos en curso.
-          </p>
         </div>
       </div>
 

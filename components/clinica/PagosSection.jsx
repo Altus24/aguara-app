@@ -145,21 +145,21 @@ export default function PagosSection({ clinicaId, readOnly = false }) {
           tone="purple"
           label="Ingresos del mes"
           value={money(ingresosMes)}
-          hint="Suma de pagos registrados"
+          help="Suma de pagos registrados"
           icon={<IconCard className="h-5 w-5" />}
         />
         <PanelKpiCard
           tone="blue"
           label="Pagos hoy"
           value={String(countHoy)}
-          hint="Cantidad de cobros"
+          help="Cantidad de cobros"
           icon={<IconCard className="h-5 w-5" />}
         />
         <PanelKpiCard
           tone="green"
           label="Total hoy"
           value={money(totalHoy)}
-          hint="Monto acumulado del día"
+          help="Monto acumulado del día"
           icon={<IconCard className="h-5 w-5" />}
         />
       </div>

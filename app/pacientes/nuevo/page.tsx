@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { NewPatient } from "@/components/patients/new-patient";
+import HelpHint from "@/components/shared/HelpHint";
 import { FormSkeleton } from "@/components/patients/skeletons";
 import { SetupRequired } from "@/components/patients/states";
 import { isSupabaseConfigured } from "@/lib/env";
@@ -22,10 +23,10 @@ export default function NuevoPacientePage() {
       <Link href="/pacientes" className="text-sm text-stone-500 hover:text-stone-950">
         ← Pacientes
       </Link>
-      <h1 className="mt-4 text-2xl font-medium tracking-tight text-stone-950">Nuevo paciente</h1>
-      <p className="mt-1 text-sm text-stone-500">
-        El tutor y la mascota se guardan en Supabase.
-      </p>
+      <div className="mt-4 flex items-center gap-1.5">
+        <h1 className="text-2xl font-medium tracking-tight text-stone-950">Nuevo paciente</h1>
+        <HelpHint text="El tutor y la mascota se guardan en Supabase." />
+      </div>
       <div className="mt-6">
         <Suspense fallback={<FormSkeleton />}>
           <NewPatient />

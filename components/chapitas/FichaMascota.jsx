@@ -24,6 +24,7 @@ import {
   extractChapitaIdFromRoute,
 } from '@/lib/chapitas/supabaseClient';
 import { aplicarVisibilidadPublica, obtenerFichaPublica } from '@/lib/chapitas/visibilidadPublica';
+import HelpHint from '@/components/shared/HelpHint';
 import ActivarChapitaForm from './ActivarChapitaForm';
 
 function etiquetaCastrado(mascota) {
@@ -489,13 +490,12 @@ function FichaMascota() {
   if (!mascota) {
     return (
       <section className="mx-auto max-w-3xl px-4 py-10 sm:py-16">
-        <h1 className="mb-4 text-center text-3xl font-bold text-aguara-orange sm:text-4xl">
-          Identificador Aguará
-        </h1>
-        <p className="mx-auto max-w-2xl text-center text-stone-600">
-          Este identificador (ID: <strong>{chapitaId}</strong>) aún no fue activado. Completá el
-          formulario con los datos del tutor y del animal.
-        </p>
+        <div className="mb-4 flex items-center justify-center gap-1.5">
+          <h1 className="text-center text-3xl font-bold text-aguara-orange sm:text-4xl">
+            Identificador Aguará
+          </h1>
+          <HelpHint text={`Este identificador (ID: ${chapitaId}) aún no fue activado. Completá el formulario con los datos del tutor y del animal.`} />
+        </div>
         <ActivarChapitaForm
           chapitaId={chapitaId}
           onActivated={(row) => setMascota(aplicarVisibilidadPublica(row))}
@@ -646,17 +646,19 @@ function FichaMascota() {
                     <PinIcon className="size-5" />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold text-aguara-ink">
-                      {gpsPhase === 'locating'
-                        ? 'Obteniendo ubicación…'
-                        : gpsFix
-                          ? `Precisión: ${formatAccuracyLabel(gpsFix.accuracy) || '—'}`
-                          : 'Ubicación GPS'}
-                    </p>
-                    <p className="mt-1 text-xs leading-5 text-stone-600">
-                      {gpsMsg ||
-                        'Activá la ubicación (en iPhone: Ubicación precisa). Mejor al aire libre.'}
-                    </p>
+                    <div className="flex items-center gap-1.5">
+                      <p className="text-sm font-semibold text-aguara-ink">
+                        {gpsPhase === 'locating'
+                          ? 'Obteniendo ubicación…'
+                          : gpsFix
+                            ? `Precisión: ${formatAccuracyLabel(gpsFix.accuracy) || '—'}`
+                            : 'Ubicación GPS'}
+                      </p>
+                      <HelpHint text="Activá la ubicación (en iPhone: Ubicación precisa). Mejor al aire libre." label="Ayuda: Ubicación GPS" />
+                    </div>
+                    {gpsMsg ? (
+                      <p className="mt-1 text-xs leading-5 text-stone-600">{gpsMsg}</p>
+                    ) : null}
                     {gpsFix?.mapsUrl ? (
                       <a
                         href={gpsFix.mapsUrl}

@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 
 import AuthShell from "@/components/auth/AuthShell";
 import PasswordRulesHint from "@/components/auth/PasswordRulesHint";
+import HelpHint from "@/components/shared/HelpHint";
 import PasswordInput from "@/components/shared/PasswordInput";
 import { panelField, panelPrimaryBtn } from "@/components/panel/ui";
 import {
@@ -103,10 +104,13 @@ export default function RestablecerPasswordForm() {
 
   const tarjeta = (
       <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-        <h2 className="text-lg font-semibold tracking-tight text-slate-900">Nueva contraseña</h2>
-        <p className="mt-1 text-sm leading-6 text-slate-500">
-          Elegí una contraseña segura para {email || "tu cuenta"}.
-        </p>
+        <div className="flex items-center gap-1.5">
+          <h2 className="text-lg font-semibold tracking-tight text-slate-900">Nueva contraseña</h2>
+          <HelpHint text={`Elegí una contraseña segura para ${email || "tu cuenta"}.`} />
+        </div>
+        {email ? (
+          <p className="mt-1 text-sm leading-6 text-slate-500">{email}</p>
+        ) : null}
         {!ready ? (
           <p className="mt-4 text-sm text-slate-500">Validando el enlace…</p>
         ) : (

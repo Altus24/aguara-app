@@ -18,6 +18,7 @@ import {
   IconX,
 } from "@/components/panel/icons";
 import { PanelAvatar, PanelModal } from "@/components/panel/ui";
+import HelpHint from "@/components/shared/HelpHint";
 import {
   EstadoBadge,
   formatDate,
@@ -1267,8 +1268,9 @@ export default function AgendaSection({
     <div className="space-y-5">
       <div className="space-y-4">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div className="min-w-0 shrink-0">
+          <div className="flex min-w-0 shrink-0 items-center gap-1.5">
             <h2 className="text-2xl font-semibold tracking-tight text-slate-900">Turnos</h2>
+            <HelpHint text="Toca un turno o a alguien de la lista de espera para ver el detalle. Arrastrá turnos en el calendario para reprogramarlos, o de la lista de espera al calendario para asignar horario." />
           </div>
 
           <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2">
@@ -1962,12 +1964,6 @@ export default function AgendaSection({
       ) : null}
       {message ? <p className="text-sm text-emerald-700">{message}</p> : null}
 
-      <p className="text-sm text-stone-600">
-        Toca un turno o a alguien de la lista de espera para ver el detalle. Arrastrá turnos
-        en el calendario para reprogramarlos, o de la lista de espera al calendario para
-        asignar horario.
-      </p>
-
       <div className="flex flex-col gap-4 xl:flex-row xl:items-start">
       <div
         ref={agendaScrollRef}
@@ -1982,7 +1978,7 @@ export default function AgendaSection({
         {sinHorariosConfigurados ? (
           <div className="px-4 py-8 text-center sm:px-5">
             <p className="text-sm text-stone-600">
-              No hay horarios de atención cargados. Configuralos en Configuración → Horarios
+              No hay horarios de atención cargados. Configuralos en Configuración → Perfil
               para ver el calendario.
             </p>
           </div>
@@ -2280,6 +2276,7 @@ export default function AgendaSection({
           <div className="flex items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2">
               <h3 className="text-sm font-semibold text-violet-950">Lista de espera</h3>
+              <HelpHint text="En clínica · sin horario fijo. Arrastrá al calendario para asignar horario." />
               {walkIns.length > 0 ? (
                 <span className="inline-flex size-5 items-center justify-center rounded-full bg-violet-600 text-[11px] font-semibold text-white">
                   {walkIns.length}
@@ -2295,10 +2292,6 @@ export default function AgendaSection({
               Agregar
             </button>
           </div>
-          <p className="mt-1 text-xs text-violet-800/80">En clínica · sin horario fijo</p>
-          <p className="mt-0.5 text-[11px] text-violet-700/70">
-            Arrastrá al calendario para asignar horario.
-          </p>
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">

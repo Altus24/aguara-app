@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import HelpHint from "@/components/shared/HelpHint";
 import { IconPlus, IconTruck } from "@/components/panel/icons";
 import {
   PanelBadge,
@@ -156,11 +157,9 @@ export default function ProveedoresSection({
     <div className="space-y-6">
       {embedded ? (
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
+          <div className="flex items-center gap-1.5">
             <h2 className="text-base font-semibold text-slate-900">Proveedores</h2>
-            <p className="mt-1 text-sm text-slate-500">
-              Contactos de compra y pedidos sugeridos por stock o vencimiento
-            </p>
+            <HelpHint text="Contactos de compra y pedidos sugeridos por stock o vencimiento" />
           </div>
           <button type="button" className={panelPrimaryBtn} onClick={openNuevo}>
             <IconPlus />
@@ -192,14 +191,14 @@ export default function ProveedoresSection({
             tone="blue"
             label="Proveedores"
             value={String(proveedores.length)}
-            hint="Cargados en el catálogo"
+            help="Cargados en el catálogo"
             icon={<IconTruck className="h-5 w-5" />}
           />
           <PanelKpiCard
             tone="yellow"
             label="Pedidos sugeridos"
             value={String(pedidos.totalItems)}
-            hint="Stock bajo o vencimiento cercano"
+            help="Stock bajo o vencimiento cercano"
             icon={<IconTruck className="h-5 w-5" />}
           />
         </div>
@@ -207,11 +206,9 @@ export default function ProveedoresSection({
 
       <section className="rounded-xl border border-amber-200 bg-amber-50/60 p-5 shadow-sm">
         <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
-          <div>
+          <div className="flex items-center gap-1.5">
             <h2 className="text-base font-semibold text-slate-900">Pedidos sugeridos</h2>
-            <p className="mt-1 text-sm text-slate-600">
-              Se arman solos cuando un ítem tiene stock bajo o está cerca de vencer.
-            </p>
+            <HelpHint text="Se arman solos cuando un ítem tiene stock bajo o está cerca de vencer." />
           </div>
           {pedidos.totalItems > 0 ? (
             <PanelBadge tone="yellow">{pedidos.totalItems} ítems</PanelBadge>
@@ -230,8 +227,11 @@ export default function ProveedoresSection({
                 className="overflow-hidden rounded-xl border border-amber-100 bg-white"
               >
                 <div className="border-b border-amber-50 bg-amber-50/50 px-4 py-3">
-                  <p className="text-sm font-semibold text-slate-900">
+                  <p className="flex items-center gap-1.5 text-sm font-semibold text-slate-900">
                     {group.proveedor?.nombre || "Sin proveedor asignado"}
+                    {!group.proveedor ? (
+                      <HelpHint text="Asigná un proveedor en Inventario para agrupar este pedido." />
+                    ) : null}
                   </p>
                   {group.proveedor ? (
                     <p className="mt-0.5 text-xs text-slate-500">
@@ -239,11 +239,7 @@ export default function ProveedoresSection({
                         .filter(Boolean)
                         .join(" · ") || "Sin contacto"}
                     </p>
-                  ) : (
-                    <p className="mt-0.5 text-xs text-slate-500">
-                      Asigná un proveedor en Inventario para agrupar este pedido.
-                    </p>
-                  )}
+                  ) : null}
                 </div>
                 <ul className="divide-y divide-slate-100">
                   {group.items.map(({ producto, cantidad, motivos }) => {

@@ -19,7 +19,7 @@ export function Hero() {
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(243,112,33,0.16),transparent_42%),radial-gradient(circle_at_bottom_left,rgba(244,228,208,0.7),transparent_45%)]"
       />
-      <div className="relative mx-auto grid max-w-6xl items-center gap-10 px-6 pb-20 pt-14 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:pt-20">
+      <div className="relative mx-auto grid w-full max-w-[96rem] items-center gap-6 px-3 pb-14 pt-10 sm:px-4 lg:grid-cols-[minmax(0,28rem)_minmax(0,1.15fr)] lg:gap-3 lg:px-5 lg:pb-12 lg:pt-12">
         <div>
           <Reveal>
             <h1 className="max-w-xl text-balance text-4xl font-semibold tracking-tight text-aguara-ink sm:text-5xl sm:leading-[1.08]">
@@ -56,8 +56,8 @@ export function Hero() {
             </div>
           </Reveal>
         </div>
-        <Reveal delay={180} className="flex justify-center lg:justify-end">
-          <div className="landing-float w-full max-w-[620px]">
+        <Reveal delay={180} className="flex w-full justify-center lg:justify-end">
+          <div className="landing-float w-[90%]">
             <PhonePreview />
           </div>
         </Reveal>

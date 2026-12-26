@@ -11,6 +11,7 @@ import {
   uploadPagoQr,
 } from "@/lib/ecommerce/config";
 import { formatArs, stockDisponibleTalle } from "@/lib/ecommerce/catalog";
+import HelpHint from "@/components/shared/HelpHint";
 import { confirmEliminar, confirmGuardar } from "@/lib/confirmAction";
 
 const fieldClass =
@@ -123,13 +124,9 @@ export default function AdminEcommerceSection() {
 
   return (
     <form onSubmit={handleSave} className="space-y-8">
-      <div>
+      <div className="flex items-center gap-1.5">
         <h2 className="text-xl font-semibold text-blue-700">Compra online</h2>
-        <p className="mt-1 text-sm text-gray-600">
-          Valores, stock de identificadores, talles, envío, métodos de pago y QR para
-          cobrar online. Se usan en{" "}
-          <code className="rounded bg-blue-50 px-1">/comprar</code>.
-        </p>
+        <HelpHint text="Valores, stock de identificadores, talles, envío, métodos de pago y QR para cobrar online. Se usan en /comprar." />
       </div>
 
       {message ? (
@@ -194,9 +191,12 @@ export default function AdminEcommerceSection() {
 
       <section className="space-y-4 rounded-2xl border border-blue-100 bg-white p-5 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-base font-semibold text-blue-800">
-            Identificadores y talles
-          </h3>
+          <div className="flex items-center gap-1.5">
+            <h3 className="text-base font-semibold text-blue-800">
+              Identificadores y talles
+            </h3>
+            <HelpHint text="El stock disponible de cada identificador se muestra en la compra online. Vacío = sin límite. Al confirmarse un pago, se descuenta automáticamente." />
+          </div>
           <button
             type="button"
             className="rounded-lg bg-blue-50 px-3 py-1.5 text-sm font-medium text-blue-800 hover:bg-blue-100"
@@ -207,10 +207,6 @@ export default function AdminEcommerceSection() {
             + Agregar talle
           </button>
         </div>
-        <p className="text-sm text-gray-600">
-          El stock disponible de cada identificador se muestra en la compra online. Vacío
-          = sin límite. Al confirmarse un pago, se descuenta automáticamente.
-        </p>
         <div className="grid gap-3 sm:grid-cols-3">
           {config.talles
             .filter((t) => t.activo !== false)
@@ -472,11 +468,10 @@ export default function AdminEcommerceSection() {
       </section>
 
       <section className="space-y-4 rounded-2xl border border-blue-100 bg-white p-5 shadow-sm">
-        <h3 className="text-base font-semibold text-blue-800">QR para pago online</h3>
-        <p className="text-sm text-gray-600">
-          Subí la imagen del QR de pago que se muestra al comprador cuando elige
-          pago QR / transferencia.
-        </p>
+        <div className="flex items-center gap-1.5">
+          <h3 className="text-base font-semibold text-blue-800">QR para pago online</h3>
+          <HelpHint text="Subí la imagen del QR de pago que se muestra al comprador cuando elige pago QR / transferencia." />
+        </div>
         {config.pago_qr_url ? (
           <div className="flex flex-wrap items-start gap-4">
             {/* eslint-disable-next-line @next/next/no-img-element */}

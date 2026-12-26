@@ -47,6 +47,7 @@ import {
   panelSecondaryBtn,
 } from "@/components/panel/ui";
 import ClinicReadOnlyBanner from "@/components/clinica/ClinicReadOnlyBanner";
+import HelpHint from "@/components/shared/HelpHint";
 import { ConsultaHistorialTable } from "@/components/hc/ConsultaHistorialTable";
 import { usePanelNestedView } from "@/components/shared/PanelNavContext";
 import { formatIdentificadorPublico } from "@/lib/chapitas/chapitaId";
@@ -74,6 +75,7 @@ import CarnetVacunacionSection, {
 import DesparasitacionesCatalogoList from "@/components/mascotas/DesparasitacionesCatalogoList";
 import EsquemaVacunasView from "@/components/mascotas/EsquemaVacunasView";
 import { esVacunaAntirrabica } from "@/lib/chapitas/vacunas";
+import { detalleRecordatorioVisible } from "@/lib/chapitas/recordatorioVisible";
 import { DESPARASITACION_VIGENCIA_DIAS } from "@/lib/chapitas/desparasitaciones";
 import { sincronizarRecordatorioDesparasitacion } from "@/lib/chapitas/desparasitacionRecordatorio";
 import {
@@ -933,9 +935,9 @@ export function NuevoPacienteForm({
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <div className="space-y-3 rounded-xl border border-stone-200 bg-stone-50/70 p-3">
-        <p className="text-sm font-medium text-aguara-ink">Tutor de la mascota</p>
-        <p className="text-xs text-stone-500">
-          ¿Es un cliente nuevo o ya está registrado en la clínica?
+        <p className="flex items-center gap-1.5 text-sm font-medium text-aguara-ink">
+          Tutor de la mascota
+          <HelpHint text="¿Es un cliente nuevo o ya está registrado en la clínica? Con email y teléfono también queda como tutor Aguará." />
         </p>
         <div className="flex flex-wrap gap-4 text-sm text-stone-800">
           <label className="inline-flex items-center gap-2">
@@ -990,9 +992,6 @@ export function NuevoPacienteForm({
           </Field>
         ) : (
           <div className="space-y-3">
-            <p className="text-xs text-stone-500">
-              Con email y teléfono también queda como tutor Aguará.
-            </p>
             <AvisoAltaTutorClinica />
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Nombre y apellido *" id="np-dueno">
@@ -1812,7 +1811,11 @@ export function FichaPaciente({
                   onChange={(e) => setEditForm((f) => ({ ...f, chip: e.target.value }))}
                 />
               </Field>
-              <Field label="Identificador / chapita" id="edit-pac-chapita">
+              <Field
+                label="Identificador / chapita"
+                id="edit-pac-chapita"
+                help="Al guardar se activa el QR (queda asociado a la mascota Aguará del tutor)."
+              >
                 <input
                   id="edit-pac-chapita"
                   className={fieldClass}
@@ -1820,9 +1823,6 @@ export function FichaPaciente({
                   onChange={(e) => setEditForm((f) => ({ ...f, chapita_codigo: e.target.value }))}
                   placeholder="Ej. T2-001"
                 />
-                <p className="mt-1 text-xs text-stone-500">
-                  Al guardar se activa el QR (queda asociado a la mascota Aguará del tutor).
-                </p>
               </Field>
               <Field label="Enfermedad" id="edit-pac-enf" className="sm:col-span-2">
                 <input
@@ -1858,11 +1858,9 @@ export function FichaPaciente({
                 checked={editForm.fallecido}
                 onChange={(e) => setEditForm((f) => ({ ...f, fallecido: e.target.checked }))}
               />
-              <span>
-                <span className="block font-medium text-stone-800">Fallecido/a</span>
-                <span className="mt-0.5 block text-xs text-stone-500">
-                  Si está vinculado a Aguará, también se actualiza la ficha del tutor.
-                </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="font-medium text-stone-800">Fallecido/a</span>
+                <HelpHint text="Si está vinculado a Aguará, también se actualiza la ficha del tutor." />
               </span>
             </label>
 
@@ -1984,6 +1982,7 @@ export function FichaPaciente({
       <PanelModal
         open={showNotasInternasModal}
         title="Notas internas"
+        help="Solo visibles para esta clínica. El tutor no las ve y no se transfieren a otras clínicas. Cada entrada se guarda con la fecha del día."
         onClose={closeNotasInternasModal}
         footer={
           <div className="flex flex-wrap items-center justify-end gap-2">
@@ -2007,10 +2006,6 @@ export function FichaPaciente({
         }
       >
         <form onSubmit={handleSaveNotasInternas} className="space-y-3">
-          <p className="text-xs text-stone-500">
-            Solo visibles para esta clínica. El tutor no las ve y no se transfieren a otras clínicas.
-            Cada entrada se guarda con la fecha del día.
-          </p>
           <textarea
             id="pac-notas-internas"
             rows={4}
@@ -2573,8 +2568,11 @@ export function FichaPaciente({
           {fichaTab === "consultas" ? (
             <div>
               <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-base font-semibold text-aguara-ink">
+                <h3 className="flex items-center gap-1.5 text-base font-semibold text-aguara-ink">
                   Historial de consultas
+                  {!paciente.sin_permiso ? (
+                    <HelpHint text="Incluye historias de otras clínicas con el mismo identificador (solo lectura)." />
+                  ) : null}
                 </h3>
                 <button
                   type="button"
@@ -2590,11 +2588,11 @@ export function FichaPaciente({
                   Descargar historial PDF
                 </button>
               </div>
-              <p className="mb-3 text-xs text-stone-500">
-                {paciente.sin_permiso
-                  ? "Sin permiso del tutor: solo se muestran las historias generadas en esta clínica."
-                  : "Incluye historias de otras clínicas con el mismo identificador (solo lectura)."}
-              </p>
+              {paciente.sin_permiso ? (
+                <p className="mb-3 text-xs text-amber-800">
+                  Sin permiso del tutor: solo se muestran las historias generadas en esta clínica.
+                </p>
+              ) : null}
               {loadingConsultas && !(consultas || []).length ? (
                 <p className="py-6 text-center text-sm text-slate-500">
                   Cargando consultas…
@@ -2832,7 +2830,9 @@ export function FichaPaciente({
                         <span className="ml-2 text-xs font-normal text-stone-400">Inactivo</span>
                       ) : null}
                     </p>
-                    {r.detalle ? <p className="text-stone-600">{r.detalle}</p> : null}
+                    {detalleRecordatorioVisible(r.detalle) ? (
+                      <p className="text-stone-600">{detalleRecordatorioVisible(r.detalle)}</p>
+                    ) : null}
                     <p className="text-[11px] text-stone-500">
                       {r.de_por_vida
                         ? "De por vida"
@@ -3064,7 +3064,10 @@ export function FichaPaciente({
                       <option value="otro">Otro</option>
                     </OptionCombobox>
                     <label className="block text-xs text-stone-500">
-                      Archivos del ordenador
+                      <span className="flex items-center gap-1.5">
+                        Archivos del ordenador
+                        <HelpHint text="Podés elegir varios (PDF, imágenes, Word, etc.). Máx. 20 MB c/u." />
+                      </span>
                       <input
                         ref={archivoInputRef}
                         required
@@ -3091,9 +3094,6 @@ export function FichaPaciente({
                     <button type="submit" className={primaryBtnClass} disabled={busyFicha}>
                       {archivoForm.files?.length > 1 ? "Adjuntar archivos" : "Adjuntar"}
                     </button>
-                    <p className="text-xs text-stone-400">
-                      Podés elegir varios (PDF, imágenes, Word, etc.). Máx. 20 MB c/u.
-                    </p>
                   </form>
                 }
               />

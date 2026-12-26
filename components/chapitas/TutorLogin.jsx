@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import HelpHint from "@/components/shared/HelpHint";
 import PasswordInput from "@/components/shared/PasswordInput";
 import { useTutorAuth } from "@/context/TutorAuthContext";
 
@@ -52,13 +53,12 @@ export default function TutorLogin() {
   return (
     <section className="mx-auto w-full max-w-md px-4 py-12">
       <p className="text-center text-sm font-medium text-aguara-orange">Acceso tutores</p>
-      <h1 className="mt-2 text-center text-2xl font-semibold tracking-tight text-aguara-ink">
-        Iniciar sesión
-      </h1>
-      <p className="mt-2 text-center text-sm leading-6 text-stone-600">
-        Usá el email con el que te registraron. En el primer ingreso, la contraseña es el mismo
-        email. Después te pedimos crear una propia.
-      </p>
+      <div className="mt-2 flex items-center justify-center gap-1.5">
+        <h1 className="text-center text-2xl font-semibold tracking-tight text-aguara-ink">
+          Iniciar sesión
+        </h1>
+        <HelpHint text="Usá el email y la contraseña que creaste. Si una clínica te cargó y todavía no elegiste una, en el primer ingreso la contraseña es el mismo email." />
+      </div>
 
       <form
         onSubmit={handleSubmit}
@@ -79,8 +79,9 @@ export default function TutorLogin() {
           />
         </div>
         <div>
-          <label htmlFor="tutor-password" className="mb-1 block text-sm font-medium text-stone-800">
+          <label htmlFor="tutor-password" className="mb-1 flex items-center gap-1.5 text-sm font-medium text-stone-800">
             Contraseña
+            <HelpHint text="Si una clínica te cargó y todavía no creaste una contraseña, usá tu email también como contraseña." label="Ayuda: Contraseña" />
           </label>
           <PasswordInput
             id="tutor-password"
@@ -90,9 +91,6 @@ export default function TutorLogin() {
             onChange={(event) => setPassword(event.target.value)}
             className={fieldClass}
           />
-          <p className="mt-1.5 text-xs text-stone-500">
-            Si todavía no creaste una contraseña, usá tu email también como contraseña.
-          </p>
         </div>
 
         {error ? (

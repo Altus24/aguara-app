@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import PushEnableControl from "@/components/chapitas/PushEnableControl";
 import {
@@ -24,12 +24,15 @@ import NotifBellDropdown from "@/components/shared/NotifBellDropdown";
 import EscaneoMapa from "@/components/tutor/EscaneoMapa";
 import RegistroPendienteCard from "@/components/tutor/RegistroPendienteCard";
 import AuthUpgradeBanner from "@/components/auth/AuthUpgradeBanner";
+import TareasPendientesCard from "@/components/shared/TareasPendientesCard";
+import AvisosSetupFila from "@/components/shared/AvisosSetupFila";
+import { IncompleteDot } from "@/components/tutor/ui";
+import { faltantesPerfilTutor, tareasSetupTutor } from "@/lib/chapitas/setupTareas";
 import DashboardSection from "@/components/tutor/DashboardSection";
 import { useBindPanelView, usePanelView } from "@/context/PanelViewContext";
 import { useTutorAuth } from "@/context/TutorAuthContext";
 import { obtenerAceptacionLegal } from "@/lib/chapitas/aceptacionLegal";
 import { panelShellClassName } from "@/lib/chapitas/panelViewPrefs";
-import { tutorTieneDireccion } from "@/lib/chapitas/tutorPerfilPrefs";
 import { usePanelShellMode } from "@/lib/chapitas/usePanelShellMode";
 import { usePanelTabUrl } from "@/lib/chapitas/usePanelTabUrl";
 import {
@@ -82,6 +85,8 @@ function NotifCloseButton({ onClick }) {
 
 const TIPOS_CITA_NOTIF = new Set(["cita_confirmada", "cita_cancelada", "cita_reprogramada"]);
 const TIPOS_ESCANEO_NOTIF = new Set(["qr_escaneo"]);
+const TABS_CON_TURNOS = new Set(["dashboard", "agenda", "recordatorios"]);
+const POLL_AVISOS_MS = 12000;
 
 const NAV = [
   { id: "dashboard", label: "Dashboard", icon: IconGrid },
@@ -145,7 +150,7 @@ export default function TutorPanel() {
   /** Si el tutor cerró el banner a mano, no lo reabrimos en el poll hasta nuevo escaneo. */
   const [escaneoDismissedId, setEscaneoDismissedId] = useState(null);
   const [perfilAlertDismissed, setPerfilAlertDismissed] = useState(false);
-  const [dirAlertDismissed, setDirAlertDismissed] = useState(false);
+  const [perfilFocus, setPerfilFocus] = useState(null);
   /** Aceptación de términos del tutor `id` (las altas de clínica no la tienen). */
   const [registro, setRegistro] = useState(null);
   const registroListo = Boolean(tutor?.id) && registro?.id === tutor.id;
@@ -154,6 +159,14 @@ export default function TutorPanel() {
   const [mascotaPerfilId, setMascotaPerfilId] = useState(null);
   const [nestedResetTick, setNestedResetTick] = useState(0);
   const [mountedTabs, setMountedTabs] = useState(() => new Set([readStoredTab()]));
+  const [citasRefreshTick, setCitasRefreshTick] = useState(0);
+  const lastCitaNotifIdRef = useRef(null);
+  const citasTabPrimedRef = useRef(false);
+  const citasFocusAtRef = useRef(0);
+
+  function bumpCitasRefresh() {
+    setCitasRefreshTick((n) => n + 1);
+  }
 
   useEffect(() => {
     setMountedTabs((prev) => {
@@ -324,6 +337,11 @@ export default function TutorPanel() {
 
       const citaNotif = notifs.find((n) => TIPOS_CITA_NOTIF.has(n.tipo)) || null;
       setNotifCita(citaNotif);
+      if (citaNotif?.id && citaNotif.id !== lastCitaNotifIdRef.current) {
+        lastCitaNotifIdRef.current = citaNotif.id;
+        bumpCitasRefresh();
+      }
+      if (!citaNotif) lastCitaNotifIdRef.current = null;
       const escaneoNotif = notifs.find((n) => TIPOS_ESCANEO_NOTIF.has(n.tipo)) || null;
       if (escaneoNotif && escaneoNotif.id === escaneoDismissedId) {
         setNotifEscaneo(null);
@@ -352,10 +370,47 @@ export default function TutorPanel() {
 
   useEffect(() => {
     loadAlerts();
-    const timer = setInterval(loadAlerts, 30000);
+    const timer = setInterval(loadAlerts, POLL_AVISOS_MS);
     return () => clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tutor?.id, tab]);
+
+  useEffect(() => {
+    if (!TABS_CON_TURNOS.has(tab)) return undefined;
+    if (!citasTabPrimedRef.current) {
+      citasTabPrimedRef.current = true;
+      return undefined;
+    }
+    bumpCitasRefresh();
+    return undefined;
+  }, [tab]);
+
+  useEffect(() => {
+    if (!TABS_CON_TURNOS.has(tab)) return undefined;
+    const timer = setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
+      bumpCitasRefresh();
+    }, POLL_AVISOS_MS);
+    return () => clearInterval(timer);
+  }, [tab]);
+
+  useEffect(() => {
+    function onVisible() {
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
+      const now = Date.now();
+      if (now - citasFocusAtRef.current < 800) return;
+      citasFocusAtRef.current = now;
+      loadAlerts();
+      bumpCitasRefresh();
+    }
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onVisible);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", onVisible);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tutor?.id]);
 
   async function syncPushFlag(enabled) {
     try {
@@ -391,22 +446,6 @@ export default function TutorPanel() {
 
   if (authLoading || !isAuthenticated || !tutor) return cargando;
 
-  if (needsAuthUpgrade) {
-    return (
-      <AuthUpgradeBanner
-        required
-        email={tutor.email}
-        rol="tutor"
-        onUpgradePassword={upgradePassword}
-        onGoogle={() => signInWithGoogle("/tutor")}
-        onSignOut={() => {
-          signOut();
-          router.replace("/login?rol=tutor");
-        }}
-      />
-    );
-  }
-
   if (!registroListo) return cargando;
 
   // Plazo vencido: no se muestra nada del portal hasta completar el registro.
@@ -437,30 +476,40 @@ export default function TutorPanel() {
     );
   }
 
+  const tareasTutor = tareasSetupTutor(tutor, { registroPendiente });
+  const perfilIncompleto = faltantesPerfilTutor(tutor).length > 0 || registroPendiente;
+
+  function irAPerfil(destino = {}) {
+    selectTab("perfil");
+    setPerfilFocus({ ...destino, tick: Date.now() });
+  }
+
   const alertsBanner = (
     <div className="space-y-3">
-      {registroPendiente && tab !== "perfil" ? (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
-          <div className="relative flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-semibold text-amber-950">Completá tu registro</p>
-              <p className="mt-1 text-sm text-amber-900/80">
-                Falta que aceptes los Términos y la Política de Privacidad.{" "}
-                {registro.diasRestantes === 1
-                  ? "Te queda 1 día"
-                  : `Te quedan ${registro.diasRestantes} días`}{" "}
-                antes de que se bloquee el portal.
-              </p>
-            </div>
-            <button
-              type="button"
-              className="rounded-lg bg-[#f37021] px-4 py-2 text-sm font-medium text-white hover:bg-[#d85a12]"
-              onClick={() => selectTab("perfil")}
-            >
-              Completar registro
-            </button>
-          </div>
-        </div>
+      <AvisosSetupFila
+        izquierda={
+          needsAuthUpgrade ? (
+            <AuthUpgradeBanner
+              email={tutor.email}
+              rol="tutor"
+              onUpgradePassword={upgradePassword}
+              onGoogle={() => signInWithGoogle("/tutor")}
+            />
+          ) : null
+        }
+        derecha={
+          <TareasPendientesCard
+            titulo="Tareas pendientes de tu perfil"
+            tareas={tareasTutor}
+            onAccion={(tarea) => irAPerfil(tarea.destino)}
+          />
+        }
+      />
+      {registroPendiente ? (
+        <p className="text-xs text-slate-500">
+          {registro.diasRestantes === 1 ? "Te queda 1 día" : `Te quedan ${registro.diasRestantes} días`}{" "}
+          para aceptar los Términos y la Política de Privacidad; después el portal se bloquea.
+        </p>
       ) : null}
 
       {notifEscaneo ? (
@@ -548,6 +597,7 @@ export default function TutorPanel() {
                 className="rounded-lg bg-[#f37021] px-4 py-2 text-sm font-medium text-white hover:bg-[#d85a12]"
                 onClick={async () => {
                   selectTab("agenda");
+                  bumpCitasRefresh();
                   try {
                     await marcarNotificacionesTutorLeidas(tutor.id, { soloTiposCita: true });
                     setNotifCita(null);
@@ -611,31 +661,6 @@ export default function TutorPanel() {
         </div>
       ) : null}
 
-      {!registroPendiente &&
-      !tutorTieneDireccion(tutor) &&
-      !dirAlertDismissed &&
-      tab !== "perfil" ? (
-        <div className="rounded-xl border border-orange-200 bg-orange-50 px-4 py-3">
-          <div className="relative flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-            <div className="min-w-0 flex-1">
-              <p className="pr-8 text-sm font-semibold text-orange-950 sm:pr-0">Completá tu dirección</p>
-              <p className="mt-1 text-sm text-orange-900/80">
-              Completá tu dirección para poder agendar turnos en clinicas.
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                className="rounded-lg bg-[#f37021] px-4 py-2 text-sm font-medium text-white hover:bg-[#d85a12]"
-                onClick={() => selectTab("perfil")}
-              >
-                Ir a perfil
-              </button>
-              <NotifCloseButton onClick={() => setDirAlertDismissed(true)} />
-            </div>
-          </div>
-        </div>
-      ) : null}
     </div>
   );
 
@@ -659,6 +684,7 @@ export default function TutorPanel() {
           <NotifBellDropdown
             audience="tutor"
             audienceId={tutor.id}
+            pollMs={POLL_AVISOS_MS}
             align="left"
             onNavigate={(n) => {
               if (
@@ -708,6 +734,9 @@ export default function TutorPanel() {
                     {pendientesPerfil}
                   </span>
                 ) : null}
+                {item.id === "perfil" && perfilIncompleto ? (
+                  <IncompleteDot show className="!h-2 !w-2" />
+                ) : null}
               </button>
             );
           })}
@@ -751,13 +780,22 @@ export default function TutorPanel() {
 
       {mountedTabs.has("dashboard") ? (
         <div hidden={tab !== "dashboard"}>
-          <DashboardSection tutor={tutor} onNavigate={selectTab} />
+          <DashboardSection
+            tutor={tutor}
+            onNavigate={selectTab}
+            isActive={tab === "dashboard"}
+            refreshTick={citasRefreshTick}
+          />
         </div>
       ) : null}
 
       {mountedTabs.has("recordatorios") ? (
         <div hidden={tab !== "recordatorios"}>
-          <RecordatoriosSection tutor={tutor} />
+          <RecordatoriosSection
+            tutor={tutor}
+            isActive={tab === "recordatorios"}
+            refreshTick={citasRefreshTick}
+          />
         </div>
       ) : null}
 
@@ -780,6 +818,8 @@ export default function TutorPanel() {
             tutor={tutor}
             prefill={urlTab === "agenda" ? agendaPrefill : null}
             onPrefillConsumed={() => setAgendaPrefill(null)}
+            isActive={tab === "agenda"}
+            refreshTick={citasRefreshTick}
           />
         </div>
       ) : null}
@@ -805,6 +845,7 @@ export default function TutorPanel() {
             registroPendiente={registroPendiente}
             diasRestantes={registro.diasRestantes}
             onRegistroCompletado={() => setRegistro({ id: tutor.id, pendiente: false })}
+            perfilFocus={perfilFocus}
           />
         </div>
       ) : null}
@@ -857,6 +898,7 @@ export default function TutorPanel() {
           <NotifBellDropdown
             audience="tutor"
             audienceId={tutor.id}
+            pollMs={POLL_AVISOS_MS}
             triggerClassName="h-10 w-10"
             onNavigate={(n) => {
               if (
@@ -886,9 +928,12 @@ export default function TutorPanel() {
             title="Perfil"
             aria-label="Ir a perfil"
             onClick={() => selectTab("perfil")}
-            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:border-[#f37021]/40 hover:bg-[#fff4eb] hover:text-[#f37021]"
+            className="relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:border-[#f37021]/40 hover:bg-[#fff4eb] hover:text-[#f37021]"
           >
             <IconSettings className="h-5 w-5" />
+            {perfilIncompleto ? (
+              <IncompleteDot show className="absolute right-1.5 top-1.5 !h-2 !w-2" />
+            ) : null}
           </button>
         </div>
       </header>

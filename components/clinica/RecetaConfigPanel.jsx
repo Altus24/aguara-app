@@ -5,6 +5,7 @@ import OptionCombobox from "@/components/ui/OptionCombobox";
 import { useEffect, useMemo, useState } from "react";
 
 import RecetaDocumento from "@/components/clinica/RecetaDocumento";
+import HelpHint from "@/components/shared/HelpHint";
 import {
   Field,
   cardClass,
@@ -121,7 +122,10 @@ export default function RecetaConfigPanel({ clinica, onSaved }) {
         <div className={`panel-split-receta__form ${cardClass} space-y-4 lg:sticky lg:top-4`}>
           <div>
             <div className="flex items-center justify-between gap-2">
-              <h3 className="min-w-0 font-semibold text-aguara-ink">Personalización de receta</h3>
+              <div className="flex min-w-0 items-center gap-1.5">
+                <h3 className="min-w-0 font-semibold text-aguara-ink">Personalización de receta</h3>
+                <HelpHint text="Configuración actual. Tocá el lápiz para cambiarla." />
+              </div>
               <button
                 type="button"
                 className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-500 transition hover:bg-[#fff4eb] hover:text-[#f37021]"
@@ -132,9 +136,6 @@ export default function RecetaConfigPanel({ clinica, onSaved }) {
                 <IconEdit className="h-4 w-4" />
               </button>
             </div>
-            <p className="mt-1 text-sm text-stone-500">
-              Configuración actual. Tocá el lápiz para cambiarla.
-            </p>
           </div>
           <div className="grid gap-4">
             <ReadField label="Color de acento">
@@ -179,12 +180,9 @@ export default function RecetaConfigPanel({ clinica, onSaved }) {
       ) : (
       <form onSubmit={handleSubmit} className={`panel-split-receta__form ${cardClass} space-y-4 lg:sticky lg:top-4`}>
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
+          <div className="flex items-center gap-1.5">
             <h3 className="font-semibold text-aguara-ink">Editar personalización</h3>
-            <p className="mt-1 text-sm text-stone-500">
-              La vista previa se actualiza al instante. El logo y el teléfono salen del perfil de la
-              clínica.
-            </p>
+            <HelpHint text="La vista previa se actualiza al instante. El logo y el teléfono salen del perfil de la clínica." />
           </div>
           <button type="button" className={secondaryBtnClass} onClick={cancelEdit} disabled={saving}>
             Cancelar
@@ -337,22 +335,27 @@ export default function RecetaConfigPanel({ clinica, onSaved }) {
         ) : null}
         {message ? <p className="text-sm text-emerald-700">{message}</p> : null}
         {!clinica?.logo_url ? (
-          <p className="text-xs text-stone-500">
-            Para la marca de agua, cargá un logo en Configuración → Perfil.
-          </p>
+          <div className="flex items-center gap-1.5">
+            <p className="text-sm font-medium text-stone-800">Marca de agua</p>
+            <HelpHint text="Para la marca de agua, cargá un logo en Configuración → Perfil." />
+          </div>
         ) : null}
       </form>
       )}
 
       <div className={`${cardClass} min-w-0`}>
-        <h3 className="font-semibold text-aguara-ink">
-          {editing ? "Vista previa en tiempo real" : "Vista previa"}
-        </h3>
-        <p className="mt-1 text-sm text-stone-500">
-          {editing
-            ? "Ejemplo con datos ficticios. Guardá para aplicar los cambios a las recetas reales."
-            : "Así se ven las recetas con la configuración guardada."}
-        </p>
+        <div className="flex items-center gap-1.5">
+          <h3 className="font-semibold text-aguara-ink">
+            {editing ? "Vista previa en tiempo real" : "Vista previa"}
+          </h3>
+          <HelpHint
+            text={
+              editing
+                ? "Ejemplo con datos ficticios. Guardá para aplicar los cambios a las recetas reales."
+                : "Así se ven las recetas con la configuración guardada."
+            }
+          />
+        </div>
         <div className="receta-preview-frame mt-4 overflow-x-auto rounded-xl bg-stone-100 p-2 sm:p-4">
           <div className="receta-preview-stage mx-auto">
             <div className="receta-preview-doc shadow-md">

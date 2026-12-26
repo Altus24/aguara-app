@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import AuthShell from "@/components/auth/AuthShell";
 import GoogleAuthButton from "@/components/auth/GoogleAuthButton";
 import ClinicaRegistro from "@/components/clinica/ClinicaRegistro";
+import HelpHint from "@/components/shared/HelpHint";
 import TutorRegistro from "@/components/tutor/TutorRegistro";
 import { useClinicAuth } from "@/context/ClinicAuthContext";
 import { useTutorAuth } from "@/context/TutorAuthContext";
@@ -78,16 +79,20 @@ export default function UnifiedRegistro() {
       }
     >
       <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-        <h2 className="text-lg font-semibold tracking-tight text-slate-900 sm:text-xl">
-          {rol === "clinica" ? "Registrar clínica" : "Crear cuenta"}
-        </h2>
-        <p className="mt-1 text-sm leading-6 text-slate-500">
-          {google
-            ? "Tu cuenta de Google ya está lista. Completá los datos para entrar al panel."
-            : rol === "clinica"
-              ? "Completá los datos de la veterinaria y del director técnico. La contraseña tiene que ser segura."
-              : "Registrá tus datos y la primera mascota. Si una clínica ya te cargó, usá el mismo email para vincular tu ficha."}
-        </p>
+        <div className="flex items-center gap-1.5">
+          <h2 className="text-lg font-semibold tracking-tight text-slate-900 sm:text-xl">
+            {rol === "clinica" ? "Registrar clínica" : "Crear cuenta"}
+          </h2>
+          <HelpHint
+            text={
+              google
+                ? "Tu cuenta de Google ya está lista. Completá los datos para entrar al panel."
+                : rol === "clinica"
+                  ? "Completá los datos de la veterinaria y del director técnico. Elegí una contraseña segura: después de confirmar el email, esa es la que vas a usar para entrar."
+                  : "Registrá tus datos y la primera mascota. Si una clínica ya te cargó, usá el mismo email para vincular tu ficha."
+            }
+          />
+        </div>
         {!google ? (
           <div className="mt-5 space-y-3">
             <GoogleAuthButton onClick={handleGoogle} />

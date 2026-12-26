@@ -15,6 +15,7 @@ import {
   registrarPagoClinica,
 } from "@/lib/chapitas/clinicaPagos";
 import { listarClinicasAdminOpciones } from "@/lib/chapitas/clinicas";
+import HelpHint from "@/components/shared/HelpHint";
 import { confirmGuardar } from "@/lib/confirmAction";
 import { formatDate, formatDateTime } from "@/lib/dateFormat";
 
@@ -156,12 +157,9 @@ export default function AdminClinicaPagosSection({ onClinicaUpdated }) {
 
   return (
     <div className="mb-10 space-y-6">
-      <div>
+      <div className="flex items-center gap-1.5">
         <h2 className="text-xl font-semibold text-blue-700">Pagos y acceso de clínicas</h2>
-        <p className="text-sm text-gray-600">
-          Registrá pagos para renovar el acceso completo. Si vence, la clínica queda en solo
-          lectura (puede ver datos, no crear ni gestionar).
-        </p>
+        <HelpHint text="Registrá pagos para renovar el acceso completo. Si vence, la clínica queda en solo lectura (puede ver datos, no crear ni gestionar)." />
       </div>
 
       {message ? (

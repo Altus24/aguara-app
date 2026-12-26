@@ -89,10 +89,14 @@ export function TutorAuthProvider({ children }) {
     setMfaRequired(false);
     const emailNorm = sessionEmail(session);
     const linked = await vincularTutorAuth();
-    if (!linked?.id) return null;
-    const row = (await fetchTutorById(linked.id)) || (await fetchTutorByEmail(emailNorm));
+    const row =
+      (linked?.id ? await fetchTutorById(linked.id) : null) ||
+      (emailNorm ? await fetchTutorByEmail(emailNorm) : null);
     if (!row) return null;
-    return persistTutor(row, { auth_user_id: session.user.id, legacyAuth: false });
+    return persistTutor(row, {
+      auth_user_id: linked?.auth_user_id || session.user.id,
+      legacyAuth: false,
+    });
   }, [persistTutor]);
 
   useEffect(() => {
@@ -180,18 +184,19 @@ export function TutorAuthProvider({ children }) {
         return { mfaRequired: true };
       }
       const linked = await vincularTutorAuth();
-      if (!linked?.id) {
+      const row =
+        (linked?.id ? await fetchTutorById(linked.id) : null) ||
+        (await fetchTutorByEmail(emailNorm));
+      if (!row) {
         throw new Error(
           "Tu email está autenticado, pero todavía no hay ficha de tutor. Completá el registro.",
         );
       }
-      const row = (await fetchTutorById(linked.id)) || (await fetchTutorByEmail(emailNorm));
-      if (!row) {
-        throw new Error(
-          "No encontramos un tutor con ese email. Registrate o activá un identificador primero.",
-        );
-      }
-      persistTutor(row, { auth_user_id: linked.auth_user_id, legacyAuth: false });
+      const session = await getAuthSession();
+      persistTutor(row, {
+        auth_user_id: linked?.auth_user_id || session?.user?.id || null,
+        legacyAuth: false,
+      });
       setMfaRequired(false);
       return row;
     },
@@ -425,12 +430,22 @@ export function TutorAuthProvider({ children }) {
       if (session) {
         await actualizarPasswordSesion(password);
       } else {
-        const signed = await signUpEmailPassword(emailNorm, password, {
-          rol: "tutor",
-          next: "/tutor",
-        });
-        if (!signed.session) {
-          return { needsEmailConfirm: true };
+        try {
+          const signed = await signUpEmailPassword(emailNorm, password, {
+            rol: "tutor",
+            next: "/tutor",
+          });
+          if (!signed.session) {
+            return { needsEmailConfirm: true };
+          }
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : "";
+          if (/ya tiene cuenta/i.test(msg)) {
+            throw new Error(
+              "Esta cuenta ya tiene contraseña. Cerrá sesión e ingresá con la que elegiste al registrarte, o usá Olvidé mi contraseña.",
+            );
+          }
+          throw err;
         }
       }
       const linked = await vincularTutorAuth();

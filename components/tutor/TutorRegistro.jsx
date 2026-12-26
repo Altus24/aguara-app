@@ -21,6 +21,7 @@ import {
 } from "@/components/clinica/ui";
 import AceptacionLegal from "@/components/auth/AceptacionLegal";
 import PasswordRulesHint from "@/components/auth/PasswordRulesHint";
+import HelpHint from "@/components/shared/HelpHint";
 import PasswordInput from "@/components/shared/PasswordInput";
 import { useTutorAuth } from "@/context/TutorAuthContext";
 import { getAuthSession, sessionEmail } from "@/lib/chapitas/authAguara";
@@ -50,7 +51,7 @@ const emptyTutor = {
 };
 
 export default function TutorRegistro({ embedded = false, redirectTo = null, google = false }) {
-  const { register, isAuthenticated, authLoading } = useTutorAuth();
+  const { register, isAuthenticated, authLoading, hydrateFromAuth } = useTutorAuth();
   const router = useRouter();
   const afterAuthPath = safeInternalPath(redirectTo, "/tutor");
   const [tutorForm, setTutorForm] = useState(emptyTutor);
@@ -89,6 +90,19 @@ export default function TutorRegistro({ embedded = false, redirectTo = null, goo
       router.replace(afterAuthPath);
     }
   }, [authLoading, isAuthenticated, router, afterAuthPath]);
+
+  useEffect(() => {
+    if (authLoading || isAuthenticated) return;
+    let cancelled = false;
+    hydrateFromAuth()
+      .then((row) => {
+        if (!cancelled && row?.id) router.replace(afterAuthPath);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [afterAuthPath, authLoading, hydrateFromAuth, isAuthenticated, router]);
 
   useEffect(() => {
     if (!google) return;
@@ -367,9 +381,10 @@ export default function TutorRegistro({ embedded = false, redirectTo = null, goo
           <div>
             <label
               htmlFor="reg-tutor-dir"
-              className="mb-1 block text-sm font-medium text-stone-800"
+              className="mb-1 flex items-center gap-1.5 text-sm font-medium text-stone-800"
             >
               Dirección (opcional)
+              <HelpHint text="Después, en tu perfil, podés completar calle, localidad y link de Maps." />
             </label>
             <input
               id="reg-tutor-dir"
@@ -378,18 +393,13 @@ export default function TutorRegistro({ embedded = false, redirectTo = null, goo
               className={fieldClass}
               placeholder="Ej. barrio o referencia"
             />
-            <p className="mt-1.5 text-xs text-stone-500">
-              Después, en tu perfil, podés completar calle, localidad y link de Maps.
-            </p>
           </div>
         </div>
 
         <div className="space-y-4 border-t border-stone-100 pt-6">
-          <div>
+          <div className="flex items-center gap-1.5">
             <h2 className="text-lg font-semibold text-aguara-ink">Tu mascota</h2>
-            <p className="mt-1 text-sm text-stone-500">
-              Se crea sin identificador. Cuando tengas el QR, lo vinculás desde el panel.
-            </p>
+            <HelpHint text="Se crea sin identificador. Cuando tengas el QR, lo vinculás desde el panel." />
           </div>
           <MascotaRegistroFields
             form={petForm}
@@ -415,7 +425,8 @@ export default function TutorRegistro({ embedded = false, redirectTo = null, goo
 
         {needsEmailConfirm ? (
           <p className="text-sm text-emerald-700" role="status">
-            Te enviamos un email para confirmar la cuenta. Después iniciá sesión.
+            Te enviamos un email para confirmar la cuenta. Después iniciá sesión con la
+            contraseña que elegiste.
           </p>
         ) : null}
 
@@ -440,13 +451,12 @@ export default function TutorRegistro({ embedded = false, redirectTo = null, goo
   return (
     <section className="mx-auto w-full max-w-2xl px-4 py-12">
       <p className="text-center text-sm font-medium text-aguara-orange">Tutores</p>
-      <h1 className="mt-2 text-center text-2xl font-semibold tracking-tight text-aguara-ink">
-        Crear cuenta
-      </h1>
-      <p className="mt-2 text-center text-sm leading-6 text-stone-600">
-        Registrá tus datos y la primera mascota. Después podés vincular un identificador QR o sumar más
-        animales desde el panel. La contraseña tiene que ser segura.
-      </p>
+      <div className="mt-2 flex items-center justify-center gap-1.5">
+        <h1 className="text-center text-2xl font-semibold tracking-tight text-aguara-ink">
+          Crear cuenta
+        </h1>
+        <HelpHint text="Registrá tus datos y la primera mascota. Después podés vincular un identificador QR o sumar más animales desde el panel. La contraseña tiene que ser segura." />
+      </div>
 
       {formBody}
 

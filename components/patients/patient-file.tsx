@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Avatar } from "@/components/patients/avatar";
 import { RecordForm } from "@/components/patients/record-form";
 import { DataError } from "@/components/patients/states";
+import HelpHint from "@/components/shared/HelpHint";
 import { getPatientFile } from "@/lib/data/patients";
 import { formatAge, formatDate, formatVisit, formatWeight } from "@/lib/format";
 
@@ -79,10 +80,10 @@ export async function PatientFile({ params }: { params: Promise<{ id: string }> 
       </section>
 
       <section className="mt-6 rounded-2xl border border-stone-200 bg-white p-5 sm:p-6">
-        <h2 className="text-base font-medium text-stone-950">Nueva consulta</h2>
-        <p className="mt-1 text-sm text-stone-500">
-          La entrada queda en el historial, de la más reciente a la más antigua.
-        </p>
+        <h2 className="flex items-center gap-1.5 text-base font-medium text-stone-950">
+          Nueva consulta
+          <HelpHint text="La entrada queda en el historial, de la más reciente a la más antigua." />
+        </h2>
         <div className="mt-5">
           <RecordForm patientId={patient.id} />
         </div>

@@ -63,12 +63,9 @@ export default function NotifBellDropdown({
     setLoading(true);
     try {
       if (audience === "tutor") {
-        const [all, unreadRows] = await Promise.all([
-          listarNotificacionesTutor(audienceId, { soloNoLeidas: false }),
-          listarNotificacionesTutor(audienceId, { soloNoLeidas: true }),
-        ]);
+        const all = await listarNotificacionesTutor(audienceId, { soloNoLeidas: false });
         setItems(all);
-        setUnread(unreadRows.length);
+        setUnread(all.filter((n) => !n.leida).length);
       } else {
         const [all, unreadRows] = await Promise.all([
           listarNotificacionesClinica(audienceId, { soloNoLeidas: false }),

@@ -1,5 +1,6 @@
 'use client';
 
+import HelpHint from "@/components/shared/HelpHint";
 import OptionCombobox from "@/components/ui/OptionCombobox";
 
 import { useEffect, useState } from 'react';
@@ -357,13 +358,9 @@ export default function QrEstiloSection({ onSaved }) {
 
   return (
     <div className="mb-10 space-y-6">
-      <div>
+      <div className="flex items-center gap-1.5">
         <h2 className="text-xl font-semibold text-blue-700">Personalizar QR</h2>
-        <p className="text-sm text-gray-600">
-          Marca oficial: módulos rounded (#0F172A), ojos naranja (#E05A17), logo circular o
-          vertical (chapita 2×4 cm), ECC H y tipografía Inter Bold con tracking amplio. Definí el
-          tamaño en cm, guardá plantillas y usá la vista previa antes de exportar.
-        </p>
+        <HelpHint text="Marca oficial: módulos rounded (#0F172A), ojos naranja (#E05A17), logo circular o vertical (chapita 2×4 cm), ECC H y tipografía Inter Bold con tracking amplio. Definí el tamaño en cm, guardá plantillas y usá la vista previa antes de exportar." />
       </div>
 
       <div className="flex flex-wrap gap-2">
@@ -392,11 +389,9 @@ export default function QrEstiloSection({ onSaved }) {
       {subTab === 'plantillas' ? (
         <div className="rounded-lg bg-white p-6 shadow-md">
           <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-            <div>
+            <div className="flex items-center gap-1.5">
               <h3 className="text-lg font-semibold text-blue-700">Plantillas guardadas</h3>
-              <p className="text-sm text-gray-600">
-                Cada guardado con un nombre nuevo crea una plantilla aparte.
-              </p>
+              <HelpHint text="Cada guardado con un nombre nuevo crea una plantilla aparte. Si todavía no hay plantillas, andá a Editar, configurá el QR y usá “Guardar como nueva”." />
             </div>
             <button
               type="button"
@@ -412,10 +407,7 @@ export default function QrEstiloSection({ onSaved }) {
           </div>
 
           {plantillas.length === 0 ? (
-            <p className="text-sm text-gray-500">
-              Todavía no hay plantillas. Andá a <span className="font-medium">Editar</span>,
-              configurá el QR y usá “Guardar como nueva”.
-            </p>
+            <p className="text-sm text-gray-500">Todavía no hay plantillas.</p>
           ) : (
             <ul className="divide-y divide-gray-100">
               {plantillas.map((p) => {
@@ -512,11 +504,14 @@ export default function QrEstiloSection({ onSaved }) {
               {plantillaEnEdicion ? (
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
-                    <p className="text-sm font-semibold text-amber-900">
-                      Editando plantilla
-                    </p>
+                    <div className="flex items-center gap-1.5">
+                      <p className="text-sm font-semibold text-amber-900">
+                        Editando plantilla
+                      </p>
+                      <HelpHint text="Podés renombrarla abajo." label="Ayuda: Editando plantilla" />
+                    </div>
                     <p className="text-xs text-amber-800">
-                      Original: {plantillaEnEdicion.nombre}. Podés renombrarla abajo.
+                      Original: {plantillaEnEdicion.nombre}.
                     </p>
                   </div>
                   <button
@@ -529,8 +524,16 @@ export default function QrEstiloSection({ onSaved }) {
                 </div>
               ) : null}
               <label className="block">
-                <span className="mb-1 block text-sm font-medium text-gray-700">
+                <span className="mb-1 flex items-center gap-1.5 text-sm font-medium text-gray-700">
                   {plantillaEnEdicion ? 'Nombre de la plantilla' : 'Nombre de la nueva plantilla'}
+                  <HelpHint
+                    text={
+                      plantillaEnEdicion
+                        ? '“Guardar cambios” actualiza esta plantilla. “Guardar como nueva” crea otra sin tocar la original.'
+                        : 'Desde “Plantillas guardadas” podés editar una existente con el botón Editar.'
+                    }
+                    label="Ayuda: Plantilla"
+                  />
                 </span>
                 <input
                   type="text"
@@ -569,11 +572,6 @@ export default function QrEstiloSection({ onSaved }) {
                   {previewLive ? 'Actualizar vista previa' : 'Vista previa'}
                 </button>
               </div>
-              <p className="text-xs text-gray-500">
-                {plantillaEnEdicion
-                  ? '“Guardar cambios” actualiza esta plantilla. “Guardar como nueva” crea otra sin tocar la original.'
-                  : 'Desde “Plantillas guardadas” podés editar una existente con el botón Editar.'}
-              </p>
             </div>
 
             <fieldset>
@@ -636,13 +634,20 @@ export default function QrEstiloSection({ onSaved }) {
                   </div>
                 </label>
               </div>
-              <p className="mt-2 text-xs text-gray-500">
-                {estiloNorm.tamano_ancho_cm} × {estiloNorm.tamano_alto_cm} cm · ≈{' '}
-                {estiloNorm.tamano_final_w} × {estiloNorm.tamano_final_h} px a 300 DPI.
-                {form.logo_vertical
-                  ? ` Modelo vertical (preset ${QR_VERTICAL_ANCHO_CM}×${QR_VERTICAL_ALTO_CM} cm). El tamaño de la chapita y el del QR se ajustan por separado.`
-                  : ' El QR se estira para llenar ese espacio (puede quedar más ancho que alto).'}
-              </p>
+              <div className="mt-2 flex items-start gap-1.5">
+                <p className="text-xs text-gray-500">
+                  {estiloNorm.tamano_ancho_cm} × {estiloNorm.tamano_alto_cm} cm · ≈{' '}
+                  {estiloNorm.tamano_final_w} × {estiloNorm.tamano_final_h} px a 300 DPI.
+                </p>
+                <HelpHint
+                  text={
+                    form.logo_vertical
+                      ? `Modelo vertical (preset ${QR_VERTICAL_ANCHO_CM}×${QR_VERTICAL_ALTO_CM} cm). El tamaño de la chapita y el del QR se ajustan por separado.`
+                      : 'El QR se estira para llenar ese espacio (puede quedar más ancho que alto).'
+                  }
+                  label="Ayuda: Tamaño"
+                />
+              </div>
             </fieldset>
 
             <div className="space-y-3 rounded-md border border-orange-100 bg-orange-50/60 p-3">
@@ -653,23 +658,21 @@ export default function QrEstiloSection({ onSaved }) {
                   checked={form.logo_vertical === true}
                   onChange={(e) => toggleLogoVertical(e.target.checked)}
                 />
-                <span>
+                <span className="flex items-center gap-1.5">
                   Logo vertical (chapita {QR_VERTICAL_ANCHO_CM}×{QR_VERTICAL_ALTO_CM} cm)
-                  <span className="mt-0.5 block text-xs font-normal text-gray-600">
-                    QR arriba, “AGUARÁ APP” al medio y el zorro abajo. Al activarlo aplica el
-                    tamaño {QR_VERTICAL_ANCHO_CM}×{QR_VERTICAL_ALTO_CM} cm (modificable).
-                  </span>
+                  <HelpHint
+                    text={`QR arriba, “AGUARÁ APP” al medio y el zorro abajo. Al activarlo aplica el tamaño ${QR_VERTICAL_ANCHO_CM}×${QR_VERTICAL_ALTO_CM} cm (modificable).`}
+                    label="Ayuda: Logo vertical"
+                  />
                 </span>
               </label>
 
               {form.logo_vertical ? (
                 <fieldset className="space-y-3 border-t border-orange-100/80 pt-3">
-                  <legend className="text-sm font-medium text-gray-800">
+                  <legend className="flex items-center gap-1.5 text-sm font-medium text-gray-800">
                     Tamaño del QR (solo vertical)
+                    <HelpHint text="Ancho y alto en cm, siempre iguales (proporción cuadrada)." label="Ayuda: Tamaño del QR" />
                   </legend>
-                  <p className="text-xs text-gray-600">
-                    Ancho y alto en cm, siempre iguales (proporción cuadrada).
-                  </p>
                   <label className="block">
                     <span className="mb-1 block text-sm font-medium text-gray-700">
                       Ancho × alto del QR (cm)
@@ -726,25 +729,40 @@ export default function QrEstiloSection({ onSaved }) {
                       </span>
                     </div>
                   </label>
-                  <p className="text-xs text-gray-500">
-                    QR {estiloNorm.qr_vertical_lado_cm}×{estiloNorm.qr_vertical_lado_cm} cm ·
-                    escuadras finas en las 4 esquinas de la chapita.
-                  </p>
+                  <div className="flex items-center gap-1.5">
+                    <p className="text-xs text-gray-500">
+                      QR {estiloNorm.qr_vertical_lado_cm}×{estiloNorm.qr_vertical_lado_cm} cm
+                    </p>
+                    <HelpHint text="Escuadras finas en las 4 esquinas de la chapita." label="Ayuda: QR vertical" />
+                  </div>
                 </fieldset>
               ) : null}
             </div>
 
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <label className="flex items-center gap-2 text-sm font-medium text-gray-700">
-                  <input
-                    type="checkbox"
-                    className="rounded border-gray-300 text-blue-700 focus:ring-blue-600"
-                    checked={form.mostrar_texto !== false}
-                    onChange={(e) => updateField('mostrar_texto', e.target.checked)}
-                  />
-                  Mostrar texto de marca
-                </label>
+                <div className="flex items-center gap-1.5">
+                  <label className="flex items-center gap-2 text-sm font-medium text-gray-700">
+                    <input
+                      type="checkbox"
+                      className="rounded border-gray-300 text-blue-700 focus:ring-blue-600"
+                      checked={form.mostrar_texto !== false}
+                      onChange={(e) => updateField('mostrar_texto', e.target.checked)}
+                    />
+                    Mostrar texto de marca
+                  </label>
+                  {form.mostrar_texto === false ? (
+                    <HelpHint
+                      text="El QR se genera sin el texto de marca. El patrón usa todo el alto disponible."
+                      label="Ayuda: Texto de marca"
+                    />
+                  ) : form.logo_vertical ? (
+                    <HelpHint
+                      text="En el modelo vertical el texto queda fijo entre el QR y el logo."
+                      label="Ayuda: Texto de marca"
+                    />
+                  ) : null}
+                </div>
                 {form.mostrar_texto !== false ? (
                   <button
                     type="button"
@@ -763,17 +781,9 @@ export default function QrEstiloSection({ onSaved }) {
                   </button>
                 )}
               </div>
-              {form.mostrar_texto === false ? (
-                <p className="text-xs text-gray-500">
-                  El QR se genera sin el texto de marca. El patrón usa todo el alto disponible.
-                </p>
-              ) : (
+              {form.mostrar_texto !== false ? (
                 <>
-                  {form.logo_vertical ? (
-                    <p className="text-xs text-gray-500">
-                      En el modelo vertical el texto queda fijo entre el QR y el logo.
-                    </p>
-                  ) : (
+                  {!form.logo_vertical ? (
                     <fieldset>
                       <legend className="mb-2 text-sm font-medium text-gray-700">
                         Posición del nombre
@@ -795,7 +805,7 @@ export default function QrEstiloSection({ onSaved }) {
                         ))}
                       </div>
                     </fieldset>
-                  )}
+                  ) : null}
 
                   <label className="block">
                     <span className="mb-1 block text-sm font-medium text-gray-700">
@@ -865,22 +875,34 @@ export default function QrEstiloSection({ onSaved }) {
                     />
                   </label>
                 </>
-              )}
+              ) : null}
             </div>
 
             <div className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <label className="flex items-center gap-2 text-sm font-medium text-gray-700">
-                  <input
-                    type="checkbox"
-                    className="rounded border-gray-300 text-blue-700 focus:ring-blue-600"
-                    checked={form.mostrar_logo !== false}
-                    onChange={(e) => updateField('mostrar_logo', e.target.checked)}
-                  />
-                  {form.logo_vertical
-                    ? 'Mostrar logo Aguará abajo'
-                    : 'Mostrar logo Aguará en el centro'}
-                </label>
+                <div className="flex items-center gap-1.5">
+                  <label className="flex items-center gap-2 text-sm font-medium text-gray-700">
+                    <input
+                      type="checkbox"
+                      className="rounded border-gray-300 text-blue-700 focus:ring-blue-600"
+                      checked={form.mostrar_logo !== false}
+                      onChange={(e) => updateField('mostrar_logo', e.target.checked)}
+                    />
+                    {form.logo_vertical
+                      ? 'Mostrar logo Aguará abajo'
+                      : 'Mostrar logo Aguará en el centro'}
+                  </label>
+                  {form.mostrar_logo === false ? (
+                    <HelpHint
+                      text={
+                        form.logo_vertical
+                          ? 'La chapita se genera sin el zorro inferior. Guardá el estilo activo para aplicarlo a las tiradas.'
+                          : 'El QR se genera sin imagen central. Guardá el estilo activo para aplicarlo a las tiradas.'
+                      }
+                      label="Ayuda: Logo"
+                    />
+                  ) : null}
+                </div>
                 {form.mostrar_logo !== false ? (
                   <button
                     type="button"
@@ -899,13 +921,7 @@ export default function QrEstiloSection({ onSaved }) {
                   </button>
                 )}
               </div>
-              {form.mostrar_logo === false ? (
-                <p className="text-xs text-gray-500">
-                  {form.logo_vertical
-                    ? 'La chapita se genera sin el zorro inferior. Guardá el estilo activo para aplicarlo a las tiradas.'
-                    : 'El QR se genera sin imagen central. Guardá el estilo activo para aplicarlo a las tiradas.'}
-                </p>
-              ) : (
+              {form.mostrar_logo !== false ? (
                 <label className="block">
                   <span className="mb-1 block text-sm font-medium text-gray-700">
                     {form.logo_vertical
@@ -947,7 +963,7 @@ export default function QrEstiloSection({ onSaved }) {
                     </span>
                   </div>
                 </label>
-              )}
+              ) : null}
             </div>
 
             <label className="block">
@@ -986,8 +1002,12 @@ export default function QrEstiloSection({ onSaved }) {
             </div>
 
             <fieldset>
-              <legend className="mb-2 text-sm font-medium text-gray-700">
+              <legend className="mb-2 flex items-center gap-1.5 text-sm font-medium text-gray-700">
                 Complejidad del patrón
+                <HelpHint
+                  text={QR_ECC_OPTIONS.map((opt) => `${opt.label}: ${opt.hint}`).join('. ') + '.'}
+                  label="Ayuda: Complejidad del patrón"
+                />
               </legend>
               <div className="space-y-2">
                 {QR_ECC_OPTIONS.map((opt) => (
@@ -1007,10 +1027,7 @@ export default function QrEstiloSection({ onSaved }) {
                       onChange={() => updateField('complejidad', opt.id)}
                       className="mt-1 accent-blue-700"
                     />
-                    <span>
-                      <span className="font-medium text-gray-800">{opt.label}</span>
-                      <span className="block text-xs text-gray-500">{opt.hint}</span>
-                    </span>
+                    <span className="font-medium text-gray-800">{opt.label}</span>
                   </label>
                 ))}
               </div>
@@ -1037,7 +1054,10 @@ export default function QrEstiloSection({ onSaved }) {
 
           <div className="flex w-full flex-col rounded-lg bg-white p-4 shadow-md lg:min-h-[70vh] lg:min-w-0 lg:flex-1 xl:p-6">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-gray-800">Vista previa</h3>
+              <div className="flex items-center gap-1.5">
+                <h3 className="text-sm font-semibold text-gray-800">Vista previa</h3>
+                <HelpHint text="Tocá Vista previa para ver el QR. Después se actualiza en tiempo real al cambiar valores." />
+              </div>
               <button
                 type="button"
                 onClick={runPreview}
@@ -1049,10 +1069,7 @@ export default function QrEstiloSection({ onSaved }) {
 
             {!previewLive && !previewSvg ? (
               <div className="flex min-h-[320px] flex-1 flex-col items-center justify-center gap-3 rounded-md border border-dashed border-gray-200 bg-gray-50 p-4 text-center lg:min-h-0">
-                <p className="text-sm text-gray-500">
-                  Tocá <span className="font-medium text-gray-700">Vista previa</span> para ver el
-                  QR. Después se actualiza en tiempo real al cambiar valores.
-                </p>
+                <p className="text-sm text-gray-500">Todavía no hay vista previa.</p>
                 <button
                   type="button"
                   onClick={runPreview}

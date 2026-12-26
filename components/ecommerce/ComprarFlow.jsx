@@ -1,14 +1,23 @@
 "use client";
 
+import Image from "next/image";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
+import EnvioDireccionModal from "@/components/ecommerce/EnvioDireccionModal";
+import { useTutorAuth } from "@/context/TutorAuthContext";
 import {
+  CANTIDAD_MAX_POR_TALLE,
   ENTREGAS as DEFAULT_ENTREGAS,
   PAGOS as DEFAULT_PAGOS,
   TALLES as DEFAULT_TALLES,
   calcularTotales,
+  detalleVisualTalle,
+  etiquetaItemsPedido,
   etiquetaStockTalle,
   formatArs,
+  imagenTalle,
+  normalizarItemsPedido,
   PRECIO_IDENTIFICADOR_ARS,
   stockDisponibleTalle,
   talleTieneStock,
@@ -17,6 +26,14 @@ import {
   catalogFromConfig,
   loadEcommerceConfig,
 } from "@/lib/ecommerce/config";
+import {
+  direccionEnvioCompleta,
+  emptyDireccionEnvio,
+  etiquetaDireccionEnvio,
+  mensajePedidoEnvioWhatsApp,
+} from "@/lib/ecommerce/direccionEnvio";
+import { whatsappHref } from "@/lib/ecommerce/whatsapp";
+import { requestConfirm } from "@/lib/confirmBus";
 import { primaryButtonClass } from "@/components/ui/form";
 
 function OptionCard({
@@ -70,15 +87,191 @@ function OptionCard({
   );
 }
 
-function StepTitle({ n, children }) {
+function StepTitle({ n, children, subtitle }) {
   return (
-    <div className="mb-3 flex items-center gap-2.5">
-      <span className="grid size-7 place-items-center rounded-full bg-aguara-ink text-xs font-semibold text-white">
-        {n}
-      </span>
-      {children ? (
-        <h2 className="text-base font-semibold text-aguara-ink">{children}</h2>
+    <div className="mb-4">
+      <div className="flex items-center gap-2.5">
+        <span className="grid size-7 place-items-center rounded-full bg-aguara-ink text-xs font-semibold text-white">
+          {n}
+        </span>
+        {children ? (
+          <h2 className="text-base font-semibold text-aguara-ink sm:text-lg">{children}</h2>
+        ) : null}
+      </div>
+      {subtitle ? (
+        <p className="mt-1 pl-[2.375rem] text-sm text-stone-500">{subtitle}</p>
       ) : null}
+    </div>
+  );
+}
+
+function tagTalleClass(talleId) {
+  const id = String(talleId || "").toUpperCase();
+  if (id === "M" || id === "XL") {
+    return "bg-orange-50 text-aguara-orange";
+  }
+  return "bg-emerald-50 text-emerald-700";
+}
+
+function TalleCard({
+  talle,
+  selected,
+  cantidad,
+  onCantidad,
+}) {
+  const stock = stockDisponibleTalle(talle);
+  const sinStock = !talleTieneStock(talle, 1);
+  const maxCantidad = stock == null
+    ? CANTIDAD_MAX_POR_TALLE
+    : Math.max(1, Math.min(CANTIDAD_MAX_POR_TALLE, stock));
+  const detalle = detalleVisualTalle(talle);
+  const stockLabel = etiquetaStockTalle(talle);
+  const stockBajo = stock != null && stock > 0 && stock <= 5;
+  const imagen = imagenTalle(talle.id);
+  const qty = Math.max(0, Number(cantidad) || 0);
+
+  function cambiarCantidad(next) {
+    if (sinStock) return;
+    onCantidad(Math.max(0, Math.min(maxCantidad, next)));
+  }
+
+  return (
+    <div
+      role="checkbox"
+      aria-checked={selected}
+      aria-disabled={sinStock}
+      tabIndex={sinStock ? -1 : 0}
+      onClick={() => {
+        if (sinStock) return;
+        if (qty <= 0) cambiarCantidad(1);
+      }}
+      onKeyDown={(e) => {
+        if (sinStock) return;
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          if (qty <= 0) cambiarCantidad(1);
+        }
+      }}
+      className={`flex flex-col rounded-2xl border p-3.5 text-left transition sm:p-4 ${
+        sinStock
+          ? "cursor-not-allowed border-stone-200 bg-stone-50 opacity-60"
+          : selected
+            ? "cursor-pointer border-aguara-orange bg-[#fff6ef] shadow-[0_10px_28px_-18px_rgba(243,112,33,0.95)]"
+            : "cursor-pointer border-stone-200 bg-white hover:border-stone-300"
+      }`}
+    >
+      <div className="grid grid-cols-[6.75rem_minmax(0,1fr)] gap-3 sm:grid-cols-[8.25rem_minmax(0,1fr)] sm:gap-4">
+        <div className="relative aspect-square overflow-hidden rounded-xl bg-[#ece2d6]">
+          {imagen ? (
+            <Image
+              src={imagen}
+              alt={`Identificador ${talle.label}`}
+              fill
+              sizes="132px"
+              className="object-contain p-1.5"
+            />
+          ) : (
+            <div className="grid h-full place-items-center px-2 text-center text-xs text-stone-500">
+              {talle.label}
+            </div>
+          )}
+        </div>
+
+        <div className="min-w-0">
+          <div className="flex items-start justify-between gap-2">
+            <p className="text-base font-semibold text-aguara-ink sm:text-lg">{talle.label}</p>
+            <span
+              className={`mt-0.5 grid size-6 shrink-0 place-items-center rounded-full border ${
+                selected
+                  ? "border-aguara-orange bg-aguara-orange text-white"
+                  : "border-stone-300 bg-white text-transparent"
+              }`}
+              aria-hidden
+            >
+              {selected ? (
+                <svg viewBox="0 0 20 20" className="size-3.5" fill="currentColor">
+                  <path d="M7.7 13.3 4.4 10l-1.4 1.4 4.7 4.7 9-9-1.4-1.4z" />
+                </svg>
+              ) : null}
+            </span>
+          </div>
+
+          {detalle.tag ? (
+            <span
+              className={`mt-1.5 inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium ${tagTalleClass(talle.id)}`}
+            >
+              {detalle.tag}
+            </span>
+          ) : null}
+
+          {stockLabel ? (
+            <p
+              className={`mt-1.5 text-sm font-medium ${
+                sinStock ? "text-red-600" : stockBajo ? "text-red-500" : "text-aguara-orange"
+              }`}
+            >
+              {stockLabel}
+            </p>
+          ) : null}
+
+          <dl className="mt-2 space-y-0.5 text-xs leading-5 text-stone-500 sm:text-[13px]">
+            {detalle.para ? (
+              <div>
+                <dt className="inline">Para: </dt>
+                <dd className="inline text-stone-600">{detalle.para}</dd>
+              </div>
+            ) : null}
+            {detalle.collar ? (
+              <div>
+                <dt className="inline">Collar: </dt>
+                <dd className="inline text-stone-600">{detalle.collar}</dd>
+              </div>
+            ) : null}
+            {detalle.peso ? (
+              <div>
+                <dt className="inline">Peso: </dt>
+                <dd className="inline text-stone-600">{detalle.peso}</dd>
+              </div>
+            ) : null}
+            {!detalle.para && !detalle.collar && !detalle.peso && detalle.raw ? (
+              <p>{detalle.raw}</p>
+            ) : null}
+          </dl>
+        </div>
+      </div>
+
+      <div className="mt-3 flex items-center justify-end gap-2">
+        <span className="text-sm text-stone-500">Cantidad:</span>
+        <div className="inline-flex items-center overflow-hidden rounded-lg border border-stone-200 bg-white">
+          <button
+            type="button"
+            className="grid size-8 place-items-center text-stone-600 transition hover:bg-stone-50 disabled:opacity-40"
+            disabled={sinStock || qty <= 0}
+            aria-label={`Bajar cantidad de ${talle.label}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              cambiarCantidad(qty - 1);
+            }}
+          >
+            −
+          </button>
+          <span className="min-w-7 px-1 text-center text-sm font-medium tabular-nums text-aguara-ink">
+            {qty}
+          </span>
+          <button
+            type="button"
+            className="grid size-8 place-items-center text-stone-600 transition hover:bg-stone-50 disabled:opacity-40"
+            disabled={sinStock || qty >= maxCantidad}
+            aria-label={`Subir cantidad de ${talle.label}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              cambiarCantidad(qty + 1);
+            }}
+          >
+            +
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
@@ -166,14 +359,18 @@ function PagoIcon({ id }) {
  * Flujo de compra: talle → entrega → pago → checkout Nave / QR.
  */
 export default function ComprarFlow({ compact = false }) {
+  const router = useRouter();
+  const { tutor } = useTutorAuth();
   const [catalog, setCatalog] = useState(null);
   const [loadingCatalog, setLoadingCatalog] = useState(true);
-  const [talleId, setTalleId] = useState("S");
+  const [cantidades, setCantidades] = useState({ S: 1 });
   const [entregaId, setEntregaId] = useState("retiro");
   const [pagoId, setPagoId] = useState("qr_debito");
-  const [cantidad, setCantidad] = useState(1);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [direccionEnvio, setDireccionEnvio] = useState(() => emptyDireccionEnvio());
+  const [modalDireccionOpen, setModalDireccionOpen] = useState(false);
+  const [entregaPreviaId, setEntregaPreviaId] = useState("retiro");
 
   useEffect(() => {
     let cancelled = false;
@@ -185,7 +382,7 @@ export default function ComprarFlow({ compact = false }) {
         const cat = catalogFromConfig(cfg);
         setCatalog(cat);
         const firstAvailable = cat.TALLES.find((t) => talleTieneStock(t, 1)) || cat.TALLES[0];
-        if (firstAvailable) setTalleId(firstAvailable.id);
+        if (firstAvailable) setCantidades({ [firstAvailable.id]: 1 });
         if (cat.ENTREGAS[0]) setEntregaId(cat.ENTREGAS[0].id);
         const preferredPago =
           cat.PAGOS.find((p) => p.id === "qr_debito") || cat.PAGOS[0];
@@ -212,21 +409,25 @@ export default function ComprarFlow({ compact = false }) {
   const talles = catalog?.TALLES?.length ? catalog.TALLES : DEFAULT_TALLES;
   const entregas = catalog?.ENTREGAS?.length ? catalog.ENTREGAS : DEFAULT_ENTREGAS;
   const pagos = catalog?.PAGOS?.length ? catalog.PAGOS : DEFAULT_PAGOS;
-  const talleActual = talles.find((t) => t.id === talleId) || talles[0];
-  const stockTalle = stockDisponibleTalle(talleActual);
-  const maxCantidad = stockTalle == null ? 20 : Math.max(1, Math.min(20, stockTalle));
-  const sinStock = !talleTieneStock(talleActual, 1);
-  const cantidadValida = talleTieneStock(talleActual, cantidad);
+  const itemsPedido = useMemo(
+    () =>
+      normalizarItemsPedido({
+        items: talles.map((t) => ({ talleId: t.id, cantidad: cantidades[t.id] || 0 })),
+        catalog: catalog || { TALLES: talles },
+      }),
+    [talles, cantidades, catalog],
+  );
+  const hayPedido = itemsPedido.length > 0;
+  const stockPedidoOk = itemsPedido.every((item) => talleTieneStock(item.talle, item.cantidad));
 
   const totales = useMemo(
     () =>
       calcularTotales({
-        talleId,
+        items: itemsPedido,
         entregaId,
-        cantidad,
         catalog: catalog || undefined,
       }),
-    [talleId, entregaId, cantidad, catalog],
+    [itemsPedido, entregaId, catalog],
   );
 
   const showPagoQr = Boolean(catalog?.pago_qr_url) && pagoId === "qr_debito";
@@ -240,22 +441,125 @@ export default function ComprarFlow({ compact = false }) {
         catalog?.transferencia?.banco,
     );
 
+  const pagoActual = pagos.find((p) => p.id === pagoId) || pagos[0];
+  const direccionLista = direccionEnvioCompleta(direccionEnvio);
+
+  const direccionInicial = useMemo(() => {
+    if (direccionLista) return direccionEnvio;
+    const nombreCompleto = String(tutor?.nombre_completo || "").trim();
+    const partes = nombreCompleto.split(/\s+/).filter(Boolean);
+    return {
+      ...emptyDireccionEnvio(),
+      ...direccionEnvio,
+      nombre: direccionEnvio.nombre || partes[0] || "",
+      apellidos: direccionEnvio.apellidos || partes.slice(1).join(" "),
+      telefono: direccionEnvio.telefono || String(tutor?.telefono || "").trim(),
+      direccion: direccionEnvio.direccion || String(tutor?.direccion || "").trim(),
+    };
+  }, [direccionEnvio, direccionLista, tutor]);
+
+  function seleccionarEntrega(id) {
+    if (id === "envio") {
+      if (entregaId !== "envio") setEntregaPreviaId(entregaId);
+      setEntregaId("envio");
+      setError("");
+      setModalDireccionOpen(true);
+      return;
+    }
+    setEntregaId(id);
+    setError("");
+  }
+
+  function cancelarDireccion() {
+    setModalDireccionOpen(false);
+    if (!direccionEnvioCompleta(direccionEnvio)) {
+      setEntregaId(entregaPreviaId || "retiro");
+    }
+  }
+
+  function guardarDireccion(next) {
+    setDireccionEnvio(next);
+    setEntregaId("envio");
+    setModalDireccionOpen(false);
+    setError("");
+  }
+
+  async function preguntarRegistroTutor() {
+    if (tutor?.id) return;
+    const quiereRegistrarse = await requestConfirm({
+      title: "Registrar tutor",
+      message:
+        "El pedido se abrió en WhatsApp. ¿Querés registrar tu perfil de tutor ahora?",
+      confirmLabel: "Sí, registrarme",
+      cancelLabel: "Ahora no",
+    });
+    if (quiereRegistrarse) {
+      router.push("/registro?rol=tutor");
+    }
+  }
+
   async function handleContinuar() {
-    if (sinStock || !cantidadValida) {
+    if (!hayPedido) {
+      setError("Elegí al menos un talle.");
+      return;
+    }
+    if (!stockPedidoOk) {
+      const faltante = itemsPedido.find((item) => !talleTieneStock(item.talle, item.cantidad));
+      const stock = stockDisponibleTalle(faltante?.talle);
       setError(
-        sinStock
-          ? "Ese talle no tiene stock disponible."
-          : `Solo hay ${stockTalle} identificador${stockTalle === 1 ? "" : "es"} disponible${stockTalle === 1 ? "" : "s"} en ese talle.`,
+        stock == null
+          ? "Revisá el stock de los talles elegidos."
+          : `Solo hay ${stock} identificador${stock === 1 ? "" : "es"} disponible${stock === 1 ? "" : "s"} en ${faltante?.talle?.label || "ese talle"}.`,
       );
       return;
     }
+
+    if (entregaId === "envio") {
+      if (!direccionLista) {
+        setError("Completá la dirección de envío para continuar.");
+        setModalDireccionOpen(true);
+        return;
+      }
+      setBusy(true);
+      setError("");
+      try {
+        const mensaje = mensajePedidoEnvioWhatsApp({
+          items: itemsPedido,
+          cantidad: totales.cantidad,
+          entrega: totales.entrega,
+          pago: pagoActual,
+          totales,
+          direccion: direccionEnvio,
+        });
+        const href = whatsappHref(mensaje);
+        const win = window.open(href, "_blank", "noopener,noreferrer");
+        if (!win) {
+          window.location.href = href;
+          return;
+        }
+        await preguntarRegistroTutor();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "No se pudo abrir WhatsApp.");
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+
     setBusy(true);
     setError("");
     try {
       const res = await fetch("/api/ecommerce/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ talleId, entregaId, pagoId, cantidad }),
+        body: JSON.stringify({
+          items: itemsPedido.map((item) => ({
+            talleId: item.talleId,
+            cantidad: item.cantidad,
+          })),
+          entregaId,
+          pagoId,
+        }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.checkoutUrl) {
@@ -281,26 +585,26 @@ export default function ComprarFlow({ compact = false }) {
       ) : null}
 
       <div>
-        <StepTitle n={1}>Selector de Talle</StepTitle>
-        <div className="grid gap-2.5">
+        <StepTitle n={1} subtitle="Podés elegir más de un talle y la cantidad de cada uno">
+          Selector de Talle
+        </StepTitle>
+        <div
+          className="grid gap-3 sm:grid-cols-2"
+          role="group"
+          aria-label="Selector de talle"
+        >
           {talles.map((t) => {
-            const stockLabel = etiquetaStockTalle(t);
-            const description = [t.descripcion, stockLabel].filter(Boolean).join(" · ");
+            const qty = cantidades[t.id] || 0;
             return (
-              <OptionCard
+              <TalleCard
                 key={t.id}
-                selected={talleId === t.id}
-                onSelect={() => {
-                  setTalleId(t.id);
-                  const stock = stockDisponibleTalle(t);
-                  if (stock != null && cantidad > stock) {
-                    setCantidad(Math.max(1, stock));
-                  }
+                talle={t}
+                selected={qty > 0}
+                cantidad={qty}
+                onCantidad={(next) => {
+                  setCantidades((prev) => ({ ...prev, [t.id]: next }));
+                  setError("");
                 }}
-                title={t.label}
-                description={description}
-                marker="check"
-                disabled={!talleTieneStock(t, 1)}
               />
             );
           })}
@@ -314,13 +618,26 @@ export default function ComprarFlow({ compact = false }) {
             <OptionCard
               key={e.id}
               selected={entregaId === e.id}
-              onSelect={() => setEntregaId(e.id)}
+              onSelect={() => seleccionarEntrega(e.id)}
               title={e.label}
               description={e.descripcion}
               marker="radio"
             />
           ))}
         </div>
+        {entregaId === "envio" && direccionLista ? (
+          <div className="mt-3 rounded-2xl border border-stone-200 bg-stone-50 px-4 py-3 text-sm">
+            <p className="font-medium text-aguara-ink">Dirección de envío</p>
+            <p className="mt-1 text-stone-600">{etiquetaDireccionEnvio(direccionEnvio)}</p>
+            <button
+              type="button"
+              className="mt-2 text-sm font-medium text-aguara-orange hover:underline"
+              onClick={() => setModalDireccionOpen(true)}
+            >
+              Editar dirección
+            </button>
+          </div>
+        ) : null}
       </div>
 
       <div>
@@ -379,28 +696,14 @@ export default function ComprarFlow({ compact = false }) {
       </div>
 
       <div className="flex flex-wrap items-end justify-between gap-4 rounded-2xl border border-stone-200 bg-stone-50/80 px-4 py-4">
-        <label className="text-sm text-stone-600">
-          Cantidad
-          <input
-            type="number"
-            min={1}
-            max={maxCantidad}
-            className="mt-1 block h-10 w-24 rounded-xl border border-stone-200 bg-white px-3 text-sm text-aguara-ink outline-none focus:border-aguara-orange focus:ring-4 focus:ring-aguara-orange/15"
-            value={cantidad}
-            disabled={sinStock}
-            onChange={(e) => {
-              const next = Number(e.target.value) || 1;
-              setCantidad(Math.max(1, Math.min(maxCantidad, next)));
-            }}
-          />
-          {stockTalle != null ? (
+        <p className="text-sm text-stone-600">
+          {hayPedido ? etiquetaItemsPedido(itemsPedido) : "Elegí al menos un talle"}
+          {totales.cantidad > 0 ? (
             <span className="mt-1 block text-xs text-stone-500">
-              {sinStock
-                ? "Sin stock en este talle"
-                : `${stockTalle} disponible${stockTalle === 1 ? "" : "s"}`}
+              {totales.cantidad} identificador{totales.cantidad === 1 ? "" : "es"}
             </span>
           ) : null}
-        </label>
+        </p>
         <div className="text-right text-sm text-stone-600">
           <p>
             Identificador{totales.cantidad > 1 ? ` × ${totales.cantidad}` : ""}:{" "}
@@ -424,16 +727,31 @@ export default function ComprarFlow({ compact = false }) {
       <button
         type="button"
         className={`${primaryButtonClass} flex h-auto w-full flex-col items-center justify-center gap-0.5 py-3.5 text-base uppercase tracking-wide`}
-        disabled={busy || sinStock || !cantidadValida}
+        disabled={busy || !hayPedido || !stockPedidoOk}
         onClick={handleContinuar}
       >
-        <span>{busy ? "Redirigiendo al pago…" : "Continuar compra"}</span>
+        <span>
+          {busy
+            ? entregaId === "envio"
+              ? "Abriendo WhatsApp…"
+              : "Redirigiendo al pago…"
+            : entregaId === "envio"
+              ? "Enviar pedido por WhatsApp"
+              : "Continuar compra"}
+        </span>
         {!busy ? (
           <span className="text-xs font-medium normal-case tracking-normal text-white/90">
             Total: {formatArs(totales.total)}
           </span>
         ) : null}
       </button>
+
+      <EnvioDireccionModal
+        open={modalDireccionOpen}
+        initialValue={direccionInicial}
+        onCancel={cancelarDireccion}
+        onSave={guardarDireccion}
+      />
     </div>
   );
 }

@@ -11,10 +11,13 @@ export default function ConfirmHost() {
   useEffect(() => {
     if (!state?.open) return undefined;
     function onKey(event) {
-      if (event.key === 'Escape') answerConfirm(false);
+      if (event.key === 'Escape') {
+        event.stopImmediatePropagation();
+        answerConfirm(false);
+      }
     }
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
   }, [state?.open]);
 
   if (!state?.open) return null;

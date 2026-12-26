@@ -7,6 +7,7 @@ import {
   cargarEsquemaParaMascota,
   cascadaFechasSerie,
   diasVidaPorDosis,
+  esItemVacunasMultiples,
   esMascotaEsquemaAdulto,
   esquemaConEstado,
   etiquetaEtapa,
@@ -17,6 +18,7 @@ import {
   idsVacunasUsadasEnSerie,
   normalizarEspecieEsquema,
   notasConEtapaEsquema,
+  partesNombreEsquemaItem,
   proximaFechaDesdeMeses,
   proximaFechaParaItem,
   resolveClinicaIdParaEsquema,
@@ -30,6 +32,7 @@ import {
   IconTrash,
   IconX,
 } from "@/components/panel/icons";
+import HelpHint from "@/components/shared/HelpHint";
 import { confirmEliminar, confirmGuardar } from "@/lib/confirmAction";
 import {
   sincronizarRecordatorioTrasDosisSerie,
@@ -85,6 +88,8 @@ export default function EsquemaVacunasView({
   const [editItemId, setEditItemId] = useState(null);
   const [editFecha, setEditFecha] = useState("");
   const [editMinFecha, setEditMinFecha] = useState(null);
+  const [editSeparado, setEditSeparado] = useState(false);
+  const [editFechasPartes, setEditFechasPartes] = useState({});
   const [localBusy, setLocalBusy] = useState(false);
   const autoEtapaAdultoRef = useRef(preferirAdulto);
 
@@ -205,6 +210,8 @@ export default function EsquemaVacunasView({
     setEditItemId(null);
     setEditFecha("");
     setEditMinFecha(null);
+    setEditSeparado(false);
+    setEditFechasPartes({});
   }
 
   useEffect(() => {
@@ -220,13 +227,33 @@ export default function EsquemaVacunasView({
   const esenciales = (esquema?.items || []).filter((it) => it.grupo === "esencial");
   const opcionales = (esquema?.items || []).filter((it) => it.grupo === "opcional");
 
-  async function persistItemFecha(item, fecha, proxima_fecha, etapaDestino = etapa) {
-    const notasEtapa = notasConEtapaEsquema(item.ultima?.notas || null, etapaDestino);
+  function registrosUnicosDeItem(item) {
+    const seen = new Set();
+    const out = [];
+    const push = (v) => {
+      if (!v?.id || seen.has(String(v.id))) return;
+      seen.add(String(v.id));
+      out.push(v);
+    };
+    push(item?.ultima);
+    for (const c of item?.componentes || []) push(c?.ultima);
+    return out;
+  }
+
+  function puedeActualizarRegistros(regs) {
+    return (
+      Boolean(onActualizarFecha) &&
+      (regs || []).length > 0 &&
+      (regs || []).every((v) => canUpdateVacuna(v))
+    );
+  }
+
+  async function persistVacunaNombre(nombre, fecha, proxima_fecha, existente, etapaDestino = etapa) {
+    const notasEtapa = notasConEtapaEsquema(existente?.notas || null, etapaDestino);
     const payload = { fecha, proxima_fecha, notas: notasEtapa };
-    const ultima = item.ultima;
-    if (ultima) {
-      if (canUpdateVacuna(ultima) && onActualizarFecha) {
-        await onActualizarFecha(ultima, payload);
+    if (existente) {
+      if (canUpdateVacuna(existente) && onActualizarFecha) {
+        await onActualizarFecha(existente, payload);
         return;
       }
       throw new Error(
@@ -234,18 +261,61 @@ export default function EsquemaVacunasView({
       );
     }
     if (onRegistrar) {
-      await onRegistrar({ nombre: item.nombre, ...payload });
+      await onRegistrar({ nombre, ...payload });
       return;
     }
     throw new Error("No se puede actualizar esta vacuna.");
   }
 
+  async function persistItemFecha(item, fecha, proxima_fecha, etapaDestino = etapa) {
+    const regs = registrosUnicosDeItem(item);
+    if (item?.modoColocacion === "separado" && regs.length) {
+      for (const v of regs) {
+        await persistVacunaNombre(v.nombre, fecha, proxima_fecha, v, etapaDestino);
+      }
+      return;
+    }
+    await persistVacunaNombre(
+      item.nombre,
+      fecha,
+      proxima_fecha,
+      item.ultima || null,
+      etapaDestino,
+    );
+  }
+
+  async function eliminarRegistrosDeItem(item) {
+    const regs = registrosUnicosDeItem(item);
+    if (!regs.length) return;
+    if (!onEliminar) {
+      throw new Error("No se pueden reorganizar estas vacunas.");
+    }
+    for (const v of regs) {
+      if (!canUpdateVacuna(v)) {
+        throw new Error(
+          "No se puede modificar esta fecha. Solo la clínica puede editarla.",
+        );
+      }
+      await onEliminar(v);
+    }
+  }
+
   /** Registrar fecha nueva vs editar una ya cargada. */
   function permisoFechaItem(item) {
-    if (item?.ultima) {
-      if (canUpdateVacuna(item.ultima) && onActualizarFecha) {
+    const regs = registrosUnicosDeItem(item);
+    if (item?.colocada) {
+      if (puedeActualizarRegistros(regs)) {
         return { ok: true, modo: "editar" };
       }
+      return {
+        ok: false,
+        motivo: "Solo la clínica puede modificar fechas ya cargadas.",
+      };
+    }
+    if (item?.parcial) {
+      const faltan = (item.componentes || []).some((c) => !c?.ultima);
+      if (faltan && onRegistrar) return { ok: true, modo: "registrar" };
+      if (puedeActualizarRegistros(regs)) return { ok: true, modo: "editar" };
       return {
         ok: false,
         motivo: "Solo la clínica puede modificar fechas ya cargadas.",
@@ -255,43 +325,46 @@ export default function EsquemaVacunasView({
     return { ok: false, motivo: "No se puede cargar esta vacuna." };
   }
 
-  async function handleGuardar(item) {
-    const fechaISO = parseDateToISO(editFecha);
-    if (!fechaISO) {
-      showErrorToast("Fecha inválida. Usá el formato DD/MM/YY.");
-      return;
-    }
+  function minFechaSerieDeItem(item) {
     const serieIndex = serieItems.findIndex((it) => it.id === item.id);
-    let minFechaSerie = null;
-    if (item.grupo === "serie" && serieIndex >= 0) {
-      if (strictSerieOrder) {
-        const regla = reglaEdicionDosisSerie(serieItems, serieIndex);
-        if (!regla.ok) {
-          showErrorToast(regla.motivo || "No se puede editar esta dosis.");
-          return;
-        }
-        minFechaSerie = regla.minFecha || null;
-      } else {
-        minFechaSerie = fechaMinimaDosisSerie(serieItems, serieIndex);
-      }
-      if (minFechaSerie && fechaISO < minFechaSerie) {
-        showErrorToast(
-          `La fecha no puede ser anterior a la dosis previa (${formatDateApp(minFechaSerie)}).`,
-        );
-        return;
-      }
+    if (!(item.grupo === "serie" && serieIndex >= 0)) {
+      return { serieIndex, minFechaSerie: null };
     }
-    // Solo esta dosis: las siguientes quedan pendientes con fecha esperada en el plan.
-    // Si ya había dosis posteriores colocadas, reacomoda sus fechas (sin crear nuevas).
+    if (strictSerieOrder) {
+      const regla = reglaEdicionDosisSerie(serieItems, serieIndex);
+      if (!regla.ok) {
+        return { serieIndex, error: regla.motivo || "No se puede editar esta dosis." };
+      }
+      return { serieIndex, minFechaSerie: regla.minFecha || null };
+    }
+    return {
+      serieIndex,
+      minFechaSerie: fechaMinimaDosisSerie(serieItems, serieIndex),
+    };
+  }
+
+  function validarFechaMinima(fechaISO, minFechaSerie) {
+    if (minFechaSerie && fechaISO < minFechaSerie) {
+      showErrorToast(
+        `La fecha no puede ser anterior a la dosis previa (${formatDateApp(minFechaSerie)}).`,
+      );
+      return false;
+    }
+    return true;
+  }
+
+  async function aplicarPlanTrasFecha(item, fechaISO, serieIndex, dosisCompleta) {
+    if (!dosisCompleta) {
+      return { extras: 0 };
+    }
     const cascadaExistentes =
       item.grupo === "serie" && serieIndex >= 0
-        ? cascadaFechasSerie(serieItems, serieIndex, fechaISO).filter(
-            (step) => step.item?.ultima && canUpdateVacuna(step.item.ultima),
-          )
+        ? cascadaFechasSerie(serieItems, serieIndex, fechaISO).filter((step) => {
+            const regs = registrosUnicosDeItem(step.item);
+            return regs.length > 0 && regs.every((v) => canUpdateVacuna(v));
+          })
         : [];
 
-    // Puente a adultos solo al registrar/editar la última dosis de la serie.
-    // Solo esenciales: opcionales (p. ej. Bordetella) no se marcan al día solas.
     const cierraSerie =
       item.grupo === "serie" &&
       serieIndex >= 0 &&
@@ -311,46 +384,213 @@ export default function EsquemaVacunasView({
         )
       : null;
 
-    const extras =
-      cascadaExistentes.length + (fechaAdulto ? adultosPendientes.length : 0);
+    for (const step of cascadaExistentes) {
+      await persistItemFecha(step.item, step.fecha, step.proxima_fecha);
+    }
+    if (fechaAdulto) {
+      for (const adultoItem of adultosPendientes) {
+        await persistItemFecha(
+          adultoItem,
+          fechaAdulto,
+          proximaFechaParaItem(adultoItem, fechaAdulto),
+          "adulto",
+        );
+      }
+    }
+    if (recordatorioSync && item.grupo === "serie" && serieIndex >= 0) {
+      await sincronizarRecordatorioTrasDosisSerie({
+        ...recordatorioSync,
+        serieItems,
+        fromIndex: serieIndex,
+        fechaBase: fechaISO,
+      }).catch((err) => {
+        console.warn("[esquemaRecordatorio]", err);
+      });
+    }
+    return {
+      extras:
+        cascadaExistentes.length + (fechaAdulto ? adultosPendientes.length : 0),
+    };
+  }
+
+  async function handleGuardarSeparado(item, serieIndex, minFechaSerie) {
+    const parts = partesNombreEsquemaItem(item.nombre);
+    const componentes = item.componentes || parts.map((nombre) => ({ nombre, ultima: null }));
+    const fechas = [];
+    for (const parte of parts) {
+      const comp = componentes.find((c) => c.nombre === parte) || { nombre: parte, ultima: null };
+      const raw = editFechasPartes[parte];
+      const fechaISO = raw ? parseDateToISO(raw) : null;
+      if (raw && !fechaISO) {
+        showErrorToast(`Fecha inválida en “${parte}”. Usá el formato DD/MM/YY.`);
+        return;
+      }
+      const fechaFinal =
+        fechaISO ||
+        (comp.ultima?.fecha ? String(comp.ultima.fecha).slice(0, 10) : null);
+      if (fechaFinal && !validarFechaMinima(fechaFinal, minFechaSerie)) return;
+      fechas.push({ parte, fechaISO: fechaFinal, ultima: comp.ultima || null });
+    }
+
+    const conFecha = fechas.filter((f) => f.fechaISO);
+    if (!conFecha.length) {
+      showErrorToast("Indicá al menos una fecha.");
+      return;
+    }
+
+    const eraCombinado = item.modoColocacion === "combinado" && item.colocada;
+    if (eraCombinado && conFecha.length < parts.length) {
+      showErrorToast("Para separar las fechas, completá todas las vacunas.");
+      return;
+    }
+
+    const dosisCompleta = conFecha.length === parts.length;
+    const fechaISO = conFecha
+      .map((f) => f.fechaISO)
+      .sort()
+      .at(-1);
+
+    const extrasPreview = dosisCompleta
+      ? (item.grupo === "serie" && serieIndex >= 0
+          ? cascadaFechasSerie(serieItems, serieIndex, fechaISO).filter((step) => {
+              const regs = registrosUnicosDeItem(step.item);
+              return regs.length > 0 && regs.every((v) => canUpdateVacuna(v));
+            }).length
+          : 0) +
+        (item.grupo === "serie" &&
+        serieIndex === serieItems.length - 1
+          ? (esquemaAdulto?.items || []).filter(
+              (it) =>
+                it.grupo === "esencial" && it.activo !== false && !it.colocada,
+            ).length
+          : 0)
+      : 0;
+
     const msgConfirm =
-      extras > 0
-        ? `la fecha de “${item.nombre}” y ajustar ${extras} siguientes del plan`
+      extrasPreview > 0
+        ? `las fechas de “${item.nombre}” y ajustar ${extrasPreview} siguientes del plan`
+        : `las fechas de “${item.nombre}”`;
+    if (!(await confirmGuardar(msgConfirm))) return;
+
+    setLocalBusy(true);
+    try {
+      if (eraCombinado) {
+        await eliminarRegistrosDeItem(item);
+      }
+      for (const row of fechas) {
+        if (!row.fechaISO) continue;
+        const existente = eraCombinado ? null : row.ultima;
+        if (existente && !(canUpdateVacuna(existente) && onActualizarFecha)) {
+          continue;
+        }
+        await persistVacunaNombre(
+          row.parte,
+          row.fechaISO,
+          proximaFechaParaItem(item, row.fechaISO, {
+            serie: serieItems,
+            index: serieIndex >= 0 ? serieIndex : undefined,
+          }),
+          existente,
+        );
+      }
+      const { extras } = await aplicarPlanTrasFecha(
+        item,
+        fechaISO,
+        serieIndex,
+        dosisCompleta,
+      );
+      resetEdit();
+      showSuccessToast(
+        extras
+          ? `Fechas de ${item.nombre} actualizadas (+ ${extras} del plan).`
+          : dosisCompleta
+            ? `Fechas de ${item.nombre} actualizadas.`
+            : `Fechas de ${item.nombre} guardadas. Completá el resto cuando corresponda.`,
+      );
+    } catch (err) {
+      showErrorToast(
+        err instanceof Error ? err.message : "No se pudo actualizar la fecha.",
+      );
+    } finally {
+      setLocalBusy(false);
+    }
+  }
+
+  async function handleGuardar(item) {
+    const { serieIndex, minFechaSerie, error } = minFechaSerieDeItem(item);
+    if (error) {
+      showErrorToast(error);
+      return;
+    }
+
+    if (editSeparado && esItemVacunasMultiples(item)) {
+      await handleGuardarSeparado(item, serieIndex, minFechaSerie);
+      return;
+    }
+
+    const fechaISO = parseDateToISO(editFecha);
+    if (!fechaISO) {
+      showErrorToast("Fecha inválida. Usá el formato DD/MM/YY.");
+      return;
+    }
+    if (!validarFechaMinima(fechaISO, minFechaSerie)) return;
+
+    const eraSeparado =
+      esItemVacunasMultiples(item) &&
+      (item.modoColocacion === "separado" || item.parcial);
+    if (eraSeparado && !onEliminar) {
+      showErrorToast("Solo la clínica puede unificar estas fechas.");
+      return;
+    }
+
+    const extrasPreview =
+      (item.grupo === "serie" && serieIndex >= 0
+        ? cascadaFechasSerie(serieItems, serieIndex, fechaISO).filter((step) => {
+            const regs = registrosUnicosDeItem(step.item);
+            return regs.length > 0 && regs.every((v) => canUpdateVacuna(v));
+          }).length
+        : 0) +
+      (item.grupo === "serie" && serieIndex === serieItems.length - 1
+        ? (esquemaAdulto?.items || []).filter(
+            (it) =>
+              it.grupo === "esencial" && it.activo !== false && !it.colocada,
+          ).length
+        : 0);
+
+    const msgConfirm =
+      extrasPreview > 0
+        ? `la fecha de “${item.nombre}” y ajustar ${extrasPreview} siguientes del plan`
         : `la fecha de “${item.nombre}”`;
     if (!(await confirmGuardar(msgConfirm))) return;
     setLocalBusy(true);
     try {
-      await persistItemFecha(
+      if (eraSeparado) {
+        await eliminarRegistrosDeItem(item);
+        await persistVacunaNombre(
+          item.nombre,
+          fechaISO,
+          proximaFechaParaItem(item, fechaISO, {
+            serie: serieItems,
+            index: serieIndex >= 0 ? serieIndex : undefined,
+          }),
+          null,
+        );
+      } else {
+        await persistItemFecha(
+          item,
+          fechaISO,
+          proximaFechaParaItem(item, fechaISO, {
+            serie: serieItems,
+            index: serieIndex >= 0 ? serieIndex : undefined,
+          }),
+        );
+      }
+      const { extras } = await aplicarPlanTrasFecha(
         item,
         fechaISO,
-        proximaFechaParaItem(item, fechaISO, {
-          serie: serieItems,
-          index: serieIndex >= 0 ? serieIndex : undefined,
-        }),
+        serieIndex,
+        true,
       );
-      for (const step of cascadaExistentes) {
-        await persistItemFecha(step.item, step.fecha, step.proxima_fecha);
-      }
-      if (fechaAdulto) {
-        for (const adultoItem of adultosPendientes) {
-          await persistItemFecha(
-            adultoItem,
-            fechaAdulto,
-            proximaFechaParaItem(adultoItem, fechaAdulto),
-            "adulto",
-          );
-        }
-      }
-      if (recordatorioSync && item.grupo === "serie" && serieIndex >= 0) {
-        await sincronizarRecordatorioTrasDosisSerie({
-          ...recordatorioSync,
-          serieItems,
-          fromIndex: serieIndex,
-          fechaBase: fechaISO,
-        }).catch((err) => {
-          console.warn("[esquemaRecordatorio]", err);
-        });
-      }
       resetEdit();
       showSuccessToast(
         extras
@@ -367,7 +607,10 @@ export default function EsquemaVacunasView({
   }
 
   function canEliminarItem(item) {
-    return Boolean(onEliminar && item?.ultima && canUpdateVacuna(item.ultima));
+    const regs = registrosUnicosDeItem(item);
+    return Boolean(
+      onEliminar && regs.length && regs.every((v) => canUpdateVacuna(v)),
+    );
   }
 
   async function handleEliminar(item) {
@@ -376,7 +619,7 @@ export default function EsquemaVacunasView({
     if (!(await confirmEliminar(`la vacuna “${nombre}”`))) return;
     setLocalBusy(true);
     try {
-      await onEliminar(item.ultima);
+      await eliminarRegistrosDeItem(item);
       if (recordatorioSync && item.grupo === "serie") {
         await sincronizarRecordatorioTrasEliminarDosis({
           ...recordatorioSync,
@@ -397,6 +640,24 @@ export default function EsquemaVacunasView({
     }
   }
 
+  function activarFechasSeparadas(item, fechaBaseDisplay) {
+    const parts = partesNombreEsquemaItem(item.nombre);
+    const next = {};
+    for (const parte of parts) {
+      const comp = (item.componentes || []).find((c) => c.nombre === parte);
+      const cargada = comp?.ultima?.fecha
+        ? String(comp.ultima.fecha).slice(0, 10)
+        : item.ultima?.fecha && item.modoColocacion === "combinado"
+          ? String(item.ultima.fecha).slice(0, 10)
+          : null;
+      next[parte] = cargada
+        ? formatDateApp(cargada)
+        : fechaBaseDisplay || editFecha || formatDateApp(hoyISO());
+    }
+    setEditFechasPartes(next);
+    setEditSeparado(true);
+  }
+
   const itemProps = {
     compact,
     formatDate: formatDate || formatDateApp,
@@ -406,6 +667,15 @@ export default function EsquemaVacunasView({
     editFecha,
     setEditFecha,
     editMinFecha,
+    editSeparado,
+    editFechasPartes,
+    setEditFechasPartes,
+    onToggleSeparado: (item, on) => {
+      if (on) activarFechasSeparadas(item);
+      else setEditSeparado(false);
+    },
+    canUnificarFechas: (item) =>
+      registrosUnicosDeItem(item).length === 0 || Boolean(onEliminar),
     busy: trabajando,
   };
 
@@ -433,7 +703,15 @@ export default function EsquemaVacunasView({
     const base = cargada || hoyISO();
     const fechaInicial =
       minFecha && base < minFecha ? minFecha : base;
-    setEditFecha(formatDateApp(fechaInicial));
+    const fechaDisplay = formatDateApp(fechaInicial);
+    setEditFecha(fechaDisplay);
+    const abrirSeparado = muestraFechasSeparadas(item);
+    if (abrirSeparado) {
+      activarFechasSeparadas(item, fechaDisplay);
+    } else {
+      setEditSeparado(false);
+      setEditFechasPartes({});
+    }
   }
 
   function canEditSerieItem(item, index) {
@@ -528,13 +806,6 @@ export default function EsquemaVacunasView({
           </button>
         ))}
       </div>
-      {preferirAdulto && etapa === "adulto" ? (
-        <p className={`text-stone-500 ${compact ? "text-[11px]" : "text-xs"}`}>
-          Mascota adulta: podés cargar el plan de adultos aunque la serie de{" "}
-          {etiquetaEtapa(esp, "cachorro").toLowerCase()} esté vacía.
-        </p>
-      ) : null}
-
       {loading ? (
         <p className="text-sm text-stone-500">Cargando plan vacunatorio…</p>
       ) : null}
@@ -620,7 +891,7 @@ export default function EsquemaVacunasView({
                     className={`relative z-[1] mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-[10px] font-bold ${
                       item.estado === "al_dia"
                         ? "border-emerald-300 bg-emerald-50 text-emerald-800"
-                        : item.estado === "vencida"
+                        : item.estado === "vencida" || item.estado === "parcial"
                           ? "border-amber-300 bg-amber-50 text-amber-900"
                           : "border-[#F26419]/40 bg-[#F26419]/10 text-[#F26419]"
                     }`}
@@ -674,16 +945,27 @@ export default function EsquemaVacunasView({
                   : "mb-3"
               }
             >
-              <h4
-                className={`font-semibold text-aguara-ink ${
-                  compact ? "text-sm" : "text-base"
-                }`}
-              >
-                Adultos · Esenciales
-              </h4>
-              {!compact ? (
-                <p className="text-[11px] text-stone-500">Vacunas esenciales (anuales)</p>
-              ) : null}
+              <div className="flex items-center gap-1.5">
+                <h4
+                  className={`font-semibold text-aguara-ink ${
+                    compact ? "text-sm" : "text-base"
+                  }`}
+                >
+                  Adultos · Esenciales
+                </h4>
+                {preferirAdulto || !compact ? (
+                  <HelpHint
+                    text={[
+                      !compact ? "Vacunas esenciales (anuales)." : null,
+                      preferirAdulto
+                        ? `Mascota adulta: podés cargar el plan de adultos aunque la serie de ${etiquetaEtapa(esp, "cachorro").toLowerCase()} esté vacía.`
+                        : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" ")}
+                  />
+                ) : null}
+              </div>
             </div>
             <div className={compact ? "" : "space-y-2"}>
               {esenciales.map((item) => {
@@ -785,6 +1067,11 @@ function estadoBadge(item, compact) {
       <span className={`${base} bg-amber-50 text-amber-900`}>Vencida</span>
     );
   }
+  if (item.estado === "parcial" || item.parcial) {
+    return (
+      <span className={`${base} bg-amber-50 text-amber-900`}>Parcial</span>
+    );
+  }
   return (
     <span className={`${base} bg-[#F26419]/12 text-[#c44f10]`}>
       {compact ? "Pendiente" : item.colocada ? "Pendiente" : "Pendiente / Sin colocar"}
@@ -881,7 +1168,16 @@ function FechaEditRow({
   );
 }
 
+function muestraFechasSeparadas(item) {
+  return Boolean(
+    item?.parcial || (item?.colocada && item?.modoColocacion === "separado"),
+  );
+}
+
 function fechaLinea(item, formatDate) {
+  if (muestraFechasSeparadas(item)) {
+    return null;
+  }
   if (item.ultima) {
     return formatDate ? formatDate(item.ultima.fecha) : item.ultima.fecha;
   }
@@ -892,6 +1188,28 @@ function fechaLinea(item, formatDate) {
     return `próx. ${f}`;
   }
   return null;
+}
+
+function ComponentesFechas({ item, formatDate, compact }) {
+  if (!muestraFechasSeparadas(item)) return null;
+  const rows = item.componentes || [];
+  if (!rows.length) return null;
+  return (
+    <ul className={`mt-0.5 space-y-0.5 ${compact ? "text-[10px]" : "text-[11px]"}`}>
+      {rows.map((c) => (
+        <li key={c.nombre} className="flex min-w-0 items-baseline gap-1.5 text-stone-500">
+          <span className="min-w-0 truncate">{c.nombre}</span>
+          <span className="tabular-nums text-stone-600">
+            {c.ultima?.fecha
+              ? formatDate
+                ? formatDate(c.ultima.fecha)
+                : c.ultima.fecha
+              : "sin fecha"}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 function ActionIconBtn({
@@ -931,6 +1249,11 @@ function ItemCard({
   editFecha,
   setEditFecha,
   editMinFecha = null,
+  editSeparado = false,
+  editFechasPartes = {},
+  setEditFechasPartes,
+  onToggleSeparado,
+  canUnificarFechas,
   onStartEdit,
   onCancel,
   onSave,
@@ -945,6 +1268,7 @@ function ItemCard({
   doseIndex = null,
 }) {
   const lineaFecha = fechaLinea(item, formatDate);
+  const multiple = esItemVacunasMultiples(item);
   const isRegistrar = actionLabel === "Registrar" || !item.colocada;
   const editTitle = isRegistrar ? "Registrar fecha" : "Editar fecha";
   const nombre =
@@ -953,6 +1277,7 @@ function ItemCard({
         ? item.nombre
         : item.label
       : item.nombre;
+  const partes = multiple ? partesNombreEsquemaItem(item.nombre) : [];
 
   const actions =
     !editing && (canEdit || canEliminar) ? (
@@ -979,7 +1304,8 @@ function ItemCard({
       </div>
     ) : null;
 
-  const editControls = editing ? (
+  const editSeparadoActivo = Boolean(editing && multiple && editSeparado);
+  const editControls = editing && !editSeparadoActivo ? (
     <FechaEditRow
       compact={denseRow || compact}
       inline={denseRow || compact}
@@ -990,6 +1316,75 @@ function ItemCard({
       onSave={onSave}
       onCancel={onCancel}
     />
+  ) : null;
+
+  const mostrarToggleSeparado =
+    editing &&
+    multiple &&
+    (!editSeparado || canUnificarFechas?.(item) !== false);
+  const toggleSeparado = mostrarToggleSeparado ? (
+      <button
+        type="button"
+        className={`font-medium text-[#F26419] underline-offset-2 hover:underline disabled:opacity-60 ${
+          denseRow || compact ? "text-[10px]" : "text-[11px]"
+        }`}
+        disabled={busy}
+        onClick={() => onToggleSeparado?.(item, !editSeparado)}
+      >
+        {editSeparado ? "Usar una sola fecha" : "Fechas por separado"}
+      </button>
+    ) : null;
+
+  const separadoEditor = editSeparadoActivo ? (
+    <div className={`mt-1.5 space-y-1 ${denseRow || compact ? "" : "mt-2"}`}>
+      {partes.map((parte) => (
+        <div key={parte} className="flex min-w-0 items-center gap-1.5">
+          <span
+            className={`min-w-0 flex-1 truncate text-stone-600 ${
+              denseRow || compact ? "text-[10px]" : "text-xs"
+            }`}
+          >
+            {parte}
+          </span>
+          <FechaSoloPicker
+            compact={denseRow || compact}
+            value={editFechasPartes[parte] || ""}
+            minFecha={editMinFecha}
+            busy={busy}
+            ariaLabel={`Fecha de ${parte}`}
+            onChange={(next) =>
+              setEditFechasPartes?.((prev) => ({ ...(prev || {}), [parte]: next }))
+            }
+          />
+        </div>
+      ))}
+      <div className="flex items-center justify-end gap-0.5 pt-0.5">
+        <button
+          type="button"
+          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-emerald-700 transition hover:bg-emerald-50 disabled:opacity-60"
+          disabled={busy}
+          title="Guardar"
+          aria-label="Guardar fechas"
+          onClick={onSave}
+        >
+          <IconCheck className="h-3.5 w-3.5" />
+        </button>
+        <button
+          type="button"
+          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-red-600 transition hover:bg-red-50 disabled:opacity-60"
+          disabled={busy}
+          title="Cancelar"
+          aria-label="Cancelar"
+          onClick={onCancel}
+        >
+          <IconX className="h-3.5 w-3.5" />
+        </button>
+      </div>
+    </div>
+  ) : null;
+
+  const extraFechas = !editing ? (
+    <ComponentesFechas item={item} formatDate={formatDate} compact={denseRow || compact} />
   ) : null;
 
   if (denseRow || compact) {
@@ -1007,7 +1402,7 @@ function ItemCard({
               className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[9px] font-bold ${
                 item.estado === "al_dia"
                   ? "border-emerald-300 bg-emerald-50 text-emerald-800"
-                  : item.estado === "vencida"
+                  : item.estado === "vencida" || item.estado === "parcial"
                     ? "border-amber-300 bg-amber-50 text-amber-900"
                     : "border-[#F26419]/40 bg-[#F26419]/10 text-[#F26419]"
               }`}
@@ -1047,13 +1442,16 @@ function ItemCard({
                 </span>
               ) : null}
             </div>
+            {extraFechas}
             {item.nota ? (
               <p className="mt-0.5 line-clamp-1 text-[10px] text-stone-500">
                 {item.nota}
               </p>
             ) : null}
+            {toggleSeparado}
+            {separadoEditor}
           </div>
-          {editing ? editControls : actions}
+          {editing && !editSeparadoActivo ? editControls : !editing ? actions : null}
         </div>
       </div>
     );
@@ -1092,12 +1490,69 @@ function ItemCard({
               </span>
             ) : null}
           </div>
+          {extraFechas}
           {item.nota ? (
             <p className="text-[11px] text-stone-500">{item.nota}</p>
           ) : null}
+          {toggleSeparado}
+          {separadoEditor}
         </div>
-        {editing ? editControls : actions}
+        {editing && !editSeparadoActivo ? editControls : !editing ? actions : null}
       </div>
+    </div>
+  );
+}
+
+function FechaSoloPicker({
+  compact,
+  value,
+  minFecha = null,
+  busy,
+  ariaLabel,
+  onChange,
+}) {
+  const iso = parseDateToISO(value) || "";
+  const label = iso ? formatDateApp(iso) : value || "DD/MM/YY";
+  const minIso = minFecha ? String(minFecha).slice(0, 10) : undefined;
+  const fieldH = compact ? "h-7" : "h-8";
+
+  return (
+    <div
+      className={`relative flex ${fieldH} w-[6.75rem] shrink-0 items-center gap-1 overflow-hidden rounded-md border border-stone-200 bg-white px-1.5 ${
+        busy ? "opacity-60" : ""
+      } ${compact ? "text-[11px]" : "text-sm"}`}
+    >
+      <IconCalendar
+        className="pointer-events-none h-3.5 w-3.5 shrink-0 text-stone-400"
+        aria-hidden
+      />
+      <span
+        className={`pointer-events-none min-w-0 truncate tabular-nums ${
+          iso ? "text-aguara-ink" : "text-stone-400"
+        }`}
+      >
+        {label}
+      </span>
+      <input
+        type="date"
+        disabled={busy}
+        value={iso}
+        min={minIso}
+        onChange={(e) => {
+          let next = e.target.value;
+          if (next && minIso && next < minIso) next = minIso;
+          onChange?.(next ? formatDateApp(next) : "");
+        }}
+        onClick={(e) => {
+          try {
+            e.currentTarget.showPicker?.();
+          } catch {
+            /* ignore */
+          }
+        }}
+        className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
+        aria-label={ariaLabel || "Elegir fecha"}
+      />
     </div>
   );
 }

@@ -20,6 +20,7 @@ import {
   esEspecieAve,
 } from "@/lib/chapitas/especiesMascota";
 import RazaCombobox from "@/components/mascotas/RazaCombobox";
+import HelpHint from "@/components/shared/HelpHint";
 import { razasParaEspecie } from "@/lib/chapitas/razas";
 import { etiquetaClinicaNombreLocalidad } from "@/lib/chapitas/ubicacionesAr";
 import { confirmGuardar } from "@/lib/confirmAction";
@@ -509,13 +510,10 @@ export default function MascotaRegistroFields({
       </div>
 
       <div className="space-y-3 rounded-xl border border-stone-200 bg-stone-50/60 p-3">
-        <p className="text-sm font-medium text-stone-800">
+        <p className="flex items-center gap-1.5 text-sm font-medium text-stone-800">
           Clínica de cabecera{" "}
           <span className="font-normal text-stone-500">(opcional)</span>
-        </p>
-        <p className="text-xs text-stone-500">
-          Podés dejarla sin clínica de cabecera, elegir una de la lista o usar “Agregar clínica”
-          para una de referencia.
+          <HelpHint text="Podés dejarla sin clínica de cabecera, elegir una de la lista o usar “Agregar clínica” para una de referencia." />
         </p>
 
         <div>
@@ -584,15 +582,15 @@ export default function MascotaRegistroFields({
             className="w-full max-w-md space-y-4 rounded-xl bg-white p-5 shadow-xl"
             onClick={(event) => event.stopPropagation()}
           >
-            <h2
-              id={`${fotoInputId}-clinica-ref-title`}
-              className="text-lg font-semibold text-stone-900"
-            >
-              Clínica de referencia
-            </h2>
-            <p className="text-sm text-stone-500">
-              Aunque no esté en Aguará, queda como referencia de la mascota.
-            </p>
+            <div className="flex items-center gap-1.5">
+              <h2
+                id={`${fotoInputId}-clinica-ref-title`}
+                className="text-lg font-semibold text-stone-900"
+              >
+                Clínica de referencia
+              </h2>
+              <HelpHint text="Aunque no esté en Aguará, queda como referencia de la mascota." />
+            </div>
             <div>
               <label
                 htmlFor={`${fotoInputId}-clinica_ref_nombre`}

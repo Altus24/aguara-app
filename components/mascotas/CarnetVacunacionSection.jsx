@@ -10,6 +10,7 @@ import {
   IconTrash,
 } from "@/components/panel/icons";
 import ArchivoVistaModal from "@/components/mascotas/ArchivoVistaModal";
+import HelpHint from "@/components/shared/HelpHint";
 import { confirmEliminar, confirmGuardar } from "@/lib/confirmAction";
 import { formatDateTime } from "@/lib/dateFormat";
 
@@ -122,8 +123,10 @@ export default function CarnetVacunacionSection({
             <IconIdCard className="h-3.5 w-3.5" />
           </span>
           <div className="min-w-0">
-            <p className="text-sm font-medium text-aguara-ink">Carnet de vacunación</p>
-            <p className="text-[11px] text-stone-500">JPG, PNG, WebP o PDF</p>
+            <p className="flex items-center gap-1.5 text-sm font-medium text-aguara-ink">
+              Carnet de vacunación
+              <HelpHint text="JPG, PNG, WebP o PDF" />
+            </p>
           </div>
         </div>
         {puedeSubir ? (

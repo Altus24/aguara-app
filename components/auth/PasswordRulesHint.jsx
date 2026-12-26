@@ -1,4 +1,7 @@
+"use client";
+
 import { PASSWORD_HINT, passwordChecks } from "@/lib/chapitas/authPassword";
+import HelpHint from "@/components/shared/HelpHint";
 
 export default function PasswordRulesHint({ password, email }) {
   const checks = passwordChecks(password, email);
@@ -11,7 +14,10 @@ export default function PasswordRulesHint({ password, email }) {
 
   return (
     <div className="mt-1.5 space-y-1">
-      <p className="text-xs text-slate-500">{PASSWORD_HINT}</p>
+      <div className="flex items-center gap-1.5">
+        <p className="text-xs font-medium text-slate-600">Requisitos</p>
+        <HelpHint text={PASSWORD_HINT} label="Ayuda: Contraseña" />
+      </div>
       {password ? (
         <ul className="grid gap-0.5 text-xs sm:grid-cols-2">
           {items.map((item) => (

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 
+import HelpHint from "@/components/shared/HelpHint";
 import { confirmEliminar, confirmGuardar } from "@/lib/confirmAction";
 import {
   confirmarAltaTotp,
@@ -105,12 +106,10 @@ export default function MfaSettingsPanel({ compact = false, email = "" }) {
 
   return (
     <div className={compact ? "space-y-3" : "space-y-3 rounded-xl border border-slate-200 bg-white p-4"}>
-      <div>
+      <div className="flex items-center gap-1.5">
         <h3 className="text-sm font-semibold text-slate-900">Doble autenticación</h3>
-        <p className="mt-1 text-sm text-slate-500">
-          Opcional. Usá una app como Google Authenticator o Authy. Si perdés el teléfono, hay que
-          contactar a Aguará para recuperar el acceso.
-        </p>
+        <span className="text-xs font-normal text-slate-500">(opcional)</span>
+        <HelpHint text="Usá una app como Google Authenticator o Authy. Si perdés el teléfono, hay que contactar a Aguará para recuperar el acceso." />
       </div>
 
       {!hasSession ? (

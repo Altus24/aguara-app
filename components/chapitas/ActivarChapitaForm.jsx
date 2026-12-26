@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import AceptacionLegal from '@/components/auth/AceptacionLegal';
+import HelpHint from '@/components/shared/HelpHint';
 import { registrarAceptacionLegal } from '@/lib/chapitas/aceptacionLegal';
 import { MENSAJE_ACEPTACION_REQUERIDA, TERMS_VERSION } from '@/lib/legal';
 import MascotaRegistroFields, {
@@ -470,10 +471,10 @@ function ActivarChapitaForm({ chapitaId, onActivated }) {
   return (
     <form onSubmit={handleSubmit} className="mx-auto mt-8 max-w-xl space-y-6 rounded-lg bg-white p-6 shadow-md">
       <div className="text-center">
-        <h2 className="text-xl font-semibold text-orange-700 mb-2">Activar identificador {chapitaId}</h2>
-        <p className="text-gray-600">
-          Un mismo tutor puede vincular varias mascotas. Primero el tutor, después el animal.
-        </p>
+        <div className="mb-2 flex items-center justify-center gap-1.5">
+          <h2 className="text-xl font-semibold text-orange-700">Activar identificador {chapitaId}</h2>
+          <HelpHint text="Un mismo tutor puede vincular varias mascotas. Primero el tutor, después el animal." />
+        </div>
         <div className="mt-4 flex justify-center gap-2 text-sm">
           <span className={step === 1 ? 'font-semibold text-orange-700' : 'text-stone-400'}>
             1. Tutor
@@ -487,9 +488,12 @@ function ActivarChapitaForm({ chapitaId, onActivated }) {
 
       {step === 1 ? (
         <section className="space-y-4">
-          <h3 className="text-base font-semibold text-stone-900 border-b border-stone-200 pb-2">
-            Datos del tutor
-          </h3>
+          <div className="flex items-center gap-1.5 border-b border-stone-200 pb-2">
+            <h3 className="text-base font-semibold text-stone-900">Datos del tutor</h3>
+            {tutorMode === 'existente' ? (
+              <HelpHint text="Buscá por email o teléfono para vincular otra mascota al mismo tutor." />
+            ) : null}
+          </div>
 
           <div className="grid grid-cols-2 gap-1 rounded-xl bg-stone-100 p-1">
             <button
@@ -522,9 +526,6 @@ function ActivarChapitaForm({ chapitaId, onActivated }) {
 
           {tutorMode === 'existente' ? (
             <div className="space-y-3 rounded-xl border border-stone-200 bg-stone-50 p-4">
-              <p className="text-sm text-stone-600">
-                Buscá por email o teléfono para vincular otra mascota al mismo tutor.
-              </p>
               <div>
                 <label htmlFor="lookup_email" className="block text-sm font-medium text-gray-700 mb-1">
                   Email del tutor
@@ -600,8 +601,9 @@ function ActivarChapitaForm({ chapitaId, onActivated }) {
                 />
               </div>
               <div>
-                <label htmlFor="email_tutor" className="block text-sm font-medium text-gray-700 mb-1">
+                <label htmlFor="email_tutor" className="mb-1 flex items-center gap-1.5 text-sm font-medium text-gray-700">
                   Email *
+                  <HelpHint text="El primer ingreso al portal es con este email y el mismo email como contraseña. Después te pedimos crear una propia." label="Ayuda: Email" />
                 </label>
                 <input
                   id="email_tutor"
@@ -612,10 +614,6 @@ function ActivarChapitaForm({ chapitaId, onActivated }) {
                   onChange={handleTutorChange}
                   className={fieldClass}
                 />
-                <p className="mt-1 text-xs text-stone-500">
-                  El primer ingreso al portal es con este email y el mismo email como contraseña.
-                  Después te pedimos crear una propia.
-                </p>
               </div>
               <div>
                 <label htmlFor="telefono_contacto" className="block text-sm font-medium text-gray-700 mb-1">
@@ -634,6 +632,7 @@ function ActivarChapitaForm({ chapitaId, onActivated }) {
               <div>
                 <label htmlFor="telefono_secundario" className="block text-sm font-medium text-gray-700 mb-1">
                   Número de contacto secundario
+                  <span className="ml-1 font-normal text-gray-500">(opcional)</span>
                 </label>
                 <input
                   id="telefono_secundario"
@@ -643,11 +642,11 @@ function ActivarChapitaForm({ chapitaId, onActivated }) {
                   onChange={handleTutorChange}
                   className={fieldClass}
                 />
-                <p className="mt-1 text-xs text-gray-500">Opcional</p>
               </div>
               <div>
                 <label htmlFor="direccion" className="block text-sm font-medium text-gray-700 mb-1">
                   Dirección
+                  <span className="ml-1 font-normal text-gray-500">(opcional)</span>
                 </label>
                 <input
                   id="direccion"
@@ -657,7 +656,6 @@ function ActivarChapitaForm({ chapitaId, onActivated }) {
                   onChange={handleTutorChange}
                   className={fieldClass}
                 />
-                <p className="mt-1 text-xs text-gray-500">Opcional</p>
               </div>
             </div>
           )}

@@ -4,6 +4,7 @@ import OptionCombobox from "@/components/ui/OptionCombobox";
 
 import { useCallback, useEffect, useState } from "react";
 
+import HelpHint from "@/components/shared/HelpHint";
 import { IconEdit, IconPlus, IconTrash } from "@/components/panel/icons";
 import { confirmGuardar } from "@/lib/confirmAction";
 import {
@@ -308,15 +309,13 @@ export default function EsquemaVacunacionConfig({ clinicaId }) {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
+        <div className="flex items-center gap-1.5">
           <h3 className="text-base font-semibold text-aguara-ink">
             Esquemas de Vacunación
           </h3>
-          <p className="mt-0.5 text-xs text-stone-500">
-            Serie cachorro: vigencia {SERIE_VIGENCIA_DIAS} días entre dosis; la última
-            pasa a refuerzo anual. Los cambios aplican a pacientes nuevos; no alteran
-            el plan de mascotas ya existentes.
-          </p>
+          <HelpHint
+            text={`Serie cachorro: vigencia ${SERIE_VIGENCIA_DIAS} días entre dosis; la última pasa a refuerzo anual. Los cambios aplican a pacientes nuevos; no alteran el plan de mascotas ya existentes.`}
+          />
         </div>
         <div className="flex flex-wrap gap-2">
           <button

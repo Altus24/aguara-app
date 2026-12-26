@@ -617,17 +617,17 @@ export default function HistorialSection({ tutor }) {
             className="w-full max-w-md space-y-4 rounded-2xl bg-white p-5 shadow-xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div>
+            <div className="flex items-center gap-1.5">
               <h3
                 id="hist-download-title"
                 className="text-lg font-semibold text-aguara-ink"
               >
                 Descargar historial
               </h3>
-              <p className="mt-1 text-sm text-stone-500">
-                ¿De qué mascota querés descargar el historial clínico en PDF?
-              </p>
             </div>
+            <p className="text-sm text-stone-500">
+              ¿De qué mascota querés descargar el historial clínico en PDF?
+            </p>
             <label className="block text-sm" htmlFor="hist-download-mascota">
               <span className="mb-1 block font-medium text-stone-700">Mascota</span>
               <OptionCombobox

@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import HelpHint from '@/components/shared/HelpHint';
 import { pedirResetPassword } from '@/lib/chapitas/authAguara';
 
 function AdminRecuperarPassword() {
@@ -27,12 +28,12 @@ function AdminRecuperarPassword() {
 
   return (
     <section className="mx-auto max-w-md px-4 py-12">
-      <h1 className="text-xl font-semibold text-blue-800 text-center mb-2">
-        Recuperar contraseña de superadmin
-      </h1>
-      <p className="text-gray-600 text-center mb-8">
-        Te enviamos un enlace al email de la cuenta. Abrilo en este mismo navegador.
-      </p>
+      <div className="mb-8 flex items-center justify-center gap-1.5">
+        <h1 className="text-xl font-semibold text-blue-800 text-center">
+          Recuperar contraseña de superadmin
+        </h1>
+        <HelpHint text="Te enviamos un enlace al email de la cuenta. Abrilo en este mismo navegador." />
+      </div>
 
       {sent ? (
         <p className="rounded-lg border border-emerald-100 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">

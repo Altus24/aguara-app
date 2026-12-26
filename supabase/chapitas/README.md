@@ -62,6 +62,9 @@ Solo re-ejecutá algo si falta una migración puntual. Orden original:
 95. `95_clinica_cargos.sql` ← saldo pendiente del cliente: al finalizar un turno se genera un cargo con el precio del servicio; cuenta desde el día en que se ejecuta (requiere `11`)
 96. `96_aceptacion_legal.sql` ← `terms_version` / `accepted_at` en `tutores` + historial `tutor_aceptaciones_legales`; ejecutar **antes** de publicar las casillas de registro (requiere `09`)
 97. `97_visibilidad_ficha_publica.sql` ← `mascotas.visibilidad_publica`: el tutor elige qué datos muestra la ficha del QR (email y datos médicos ocultos por defecto) + RPC `ficha_publica_mascota` (requiere `09`, `31` y `66`)
+98. `98_auth_estado_tras_registro.sql` ← tras registrarse con contraseña, `tiene_auth` queda verdadero aunque `auth_user_id` todavía no esté vinculado; el vínculo busca el email en `auth.users` si el JWT no lo trae (requiere `92`)
+99. `99_aceptacion_legal_clinica.sql` ← `terms_version` / `accepted_at` en `clinicas` + historial `clinica_aceptaciones_legales`; ejecutar **antes** de publicar las casillas de registro de clínica (requiere `10` y `96`)
+100. `100_clinica_notif_canales.sql` ← preferencias de aviso de la clínica: push, WhatsApp y mail (requiere `10`)
 
 Configuración de Google, redirects y plantillas: `AUTH_SETUP.md`.
 

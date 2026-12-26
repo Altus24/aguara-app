@@ -15,6 +15,7 @@ import FichaTutorVista, {
   fichaBtnPrimario,
   fichaBtnSecundario,
 } from "@/components/shared/FichaTutorVista";
+import HelpHint from "@/components/shared/HelpHint";
 import { usePanelNav, usePanelNestedView } from "@/components/shared/PanelNavContext";
 import PanelVistaPreferida from "@/components/shared/PanelVistaPreferida";
 import ReadField from "@/components/shared/ReadField";
@@ -88,6 +89,7 @@ export default function PerfilSection({
   registroPendiente = false,
   diasRestantes = 0,
   onRegistroCompletado,
+  perfilFocus = null,
 }) {
   const { refreshTutor } = useTutorAuth();
   const irA = usePanelNav()?.selectTab;
@@ -245,6 +247,16 @@ export default function PerfilSection({
     setEditing(true);
   }
 
+  useEffect(() => {
+    if (!perfilFocus?.tick || !isActive) return;
+    if (perfilFocus.legal && registroPendiente) {
+      setRegistroAbierto(true);
+      return;
+    }
+    if (perfilFocus.editarPerfil) editar();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [perfilFocus?.tick, isActive]);
+
   async function descargarConsulta(c) {
     const nombre = c.mascota_nombre || c.clinica_pacientes?.nombre || "Mascota";
     setError("");
@@ -399,11 +411,11 @@ export default function PerfilSection({
       <PanelModal
         open={isActive && editing}
         title="Editar perfil"
+        help="Modificá los datos y guardá los cambios."
         size="lg"
         onClose={cancelEdit}
       >
         <form onSubmit={handleSubmit} className="config-v3 space-y-5">
-          <p className="text-sm text-stone-500">Modificá los datos y guardá los cambios.</p>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field
               label="Nombre y apellido"
@@ -568,17 +580,19 @@ export default function PerfilSection({
                   onChange={(e) => handleToggleNotifMobile(e.target.checked)}
                 />
                 <span>
-                  <span className="font-medium">Activar notificaciones push</span>
-                  <span className="mt-0.5 block text-stone-500">
-                    Avisos con sonido aunque la app esté cerrada (turnos, escaneos, recordatorios).
-                    En iPhone hace falta instalar Aguará en Inicio.
-                    {enablingNotif ? " Activando…" : ""}
+                  <span className="inline-flex items-center gap-1.5 font-medium">
+                    Activar notificaciones push
+                    <HelpHint text="Avisos con sonido aunque la app esté cerrada (turnos, escaneos, recordatorios). En iPhone hace falta instalar Aguará en Inicio." />
                   </span>
+                  {enablingNotif ? (
+                    <span className="mt-0.5 block text-stone-500">Activando…</span>
+                  ) : null}
                 </span>
               </label>
               {enablingNotif ? (
-                <p className="text-xs text-stone-500">
-                  Si el navegador pide permiso, aceptalo. Si no aparece nada, recargá la página.
+                <p className="flex items-center gap-1.5 text-xs text-stone-500">
+                  Activando notificaciones
+                  <HelpHint text="Si el navegador pide permiso, aceptalo. Si no aparece nada, recargá la página." />
                 </p>
               ) : null}
               {notifFeedback.text ? (
@@ -597,10 +611,10 @@ export default function PerfilSection({
           </div>
 
           <div className="space-y-3 border-t border-stone-100 pt-4">
-            <h3 className="text-sm font-semibold text-aguara-ink">Recordatorios</h3>
-            <p className="text-sm text-stone-500">
-              Elegí cuánto antes avisarte y por qué canales (podés marcar varios).
-            </p>
+            <div className="flex items-center gap-1.5">
+              <h3 className="text-sm font-semibold text-aguara-ink">Recordatorios</h3>
+              <HelpHint text="Elegí cuánto antes avisarte y por qué canales (podés marcar varios)." />
+            </div>
             <fieldset>
               <legend className="mb-2 text-sm font-medium text-aguara-ink">Anticipación</legend>
               <div className="grid gap-2 sm:grid-cols-2">

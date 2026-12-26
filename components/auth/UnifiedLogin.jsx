@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 
 import AuthShell from "@/components/auth/AuthShell";
+import HelpHint from "@/components/shared/HelpHint";
 import GoogleAuthButton from "@/components/auth/GoogleAuthButton";
 import MfaChallengeForm from "@/components/auth/MfaChallengeForm";
 import PasswordInput from "@/components/shared/PasswordInput";
@@ -189,9 +190,11 @@ export default function UnifiedLogin() {
   }
 
   const helpText =
-    rol === "clinica"
-      ? "Usá el email de la clínica. Si todavía no creaste una contraseña nueva, el ingreso temporal sigue disponible."
-      : "Usá el email con el que te registraron. En el primer ingreso, la contraseña es el mismo email. Después te pedimos crear una propia.";
+    registered || emailConfirmed
+      ? "Ingresá con el email y la contraseña que elegiste al registrarte."
+      : rol === "clinica"
+        ? "Usá el email y la contraseña de la clínica. Si la cuenta es anterior y todavía no tiene contraseña propia, el ingreso temporal con el email sigue disponible."
+        : "Usá el email y la contraseña que creaste. Si una clínica te cargó y todavía no elegiste una, en el primer ingreso la contraseña es el mismo email.";
 
   return (
     <AuthShell
@@ -216,20 +219,23 @@ export default function UnifiedLogin() {
           <MfaChallengeForm onVerify={handleMfa} onCancel={cancelMfa} />
         ) : (
           <>
-            <h2 className="text-lg font-semibold tracking-tight text-slate-900 sm:text-xl">
-              Iniciar sesión
-            </h2>
-            <p className="mt-1 text-sm leading-6 text-slate-500">{helpText}</p>
+            <div className="flex items-center gap-1.5">
+              <h2 className="text-lg font-semibold tracking-tight text-slate-900 sm:text-xl">
+                Iniciar sesión
+              </h2>
+              <HelpHint text={helpText} />
+            </div>
 
             {registered ? (
               <p className="mt-3 rounded-lg border border-emerald-100 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
-                Revisá tu email para confirmar la cuenta y después iniciá sesión.
+                Te enviamos un email para confirmar la cuenta. Después iniciá sesión con la
+                contraseña que elegiste.
               </p>
             ) : null}
 
             {emailConfirmed ? (
               <p className="mt-3 rounded-lg border border-emerald-100 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
-                Email confirmado. Ingresá con tu email y la contraseña nueva.
+                Email confirmado. Ingresá con tu email y la contraseña que elegiste al registrarte.
               </p>
             ) : null}
 

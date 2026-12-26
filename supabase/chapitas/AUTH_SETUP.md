@@ -7,7 +7,7 @@ Local: `http://localhost:3000`
 
 ## 1. SQL
 
-Supabase → SQL Editor → pegá y corré `92_auth_tutor_clinica.sql`.
+Supabase → SQL Editor → pegá y corré `92_auth_tutor_clinica.sql`. Si ya está aplicado, corré también `98_auth_estado_tras_registro.sql`.
 
 ## 2. Google Cloud
 
@@ -88,7 +88,7 @@ No hace falta SMS.
 
 ## 7. Probar
 
-1. Registro tutor con contraseña segura → email de confirmación → login.
+1. Registro tutor o clínica con contraseña segura → email de confirmación → login con esa misma contraseña (el email como contraseña ya no vale).
 2. Continuar con Google (tutor y clínica).
 3. Olvidé mi contraseña.
 4. Cuenta vieja: email + el mismo email como contraseña → aviso en el panel.

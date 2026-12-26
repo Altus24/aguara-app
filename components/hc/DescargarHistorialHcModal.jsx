@@ -90,6 +90,7 @@ export default function DescargarHistorialHcModal({
     <PanelModal
       open={open}
       title="Descargar historial clínico"
+      help={`Elegí qué historias de ${mascotaNombre} querés incluir en el PDF.`}
       size="md"
       onClose={() => {
         if (busy) return;
@@ -122,11 +123,6 @@ export default function DescargarHistorialHcModal({
         </div>
       }
     >
-      <p className="mb-3 text-sm text-slate-600">
-        Elegí qué historias de <strong>{mascotaNombre}</strong> querés incluir
-        en el PDF.
-      </p>
-
       <div className="mb-3 flex items-center justify-between gap-2 border-b border-slate-100 pb-2">
         <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-medium text-slate-800">
           <input

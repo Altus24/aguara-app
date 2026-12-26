@@ -36,6 +36,7 @@ import {
   panelSecondaryBtn,
 } from "@/components/panel/ui";
 import { IconArrowLeft } from "@/components/shared/BackButton";
+import HelpHint from "@/components/shared/HelpHint";
 import MascotaRegistroFields, {
   emptyPetFormConCabecera,
   especieParaGuardar,
@@ -1001,14 +1002,21 @@ export function ConsultaForm({
       onSubmit={handleSubmit}
       className={embedded ? "space-y-3" : `${cardClass} space-y-3`}
     >
-      {hideTitle ? null : (
-        <h3 className="font-semibold text-aguara-ink">
-          {initial?.id
-            ? consultaPendienteCompletar(initial)
-              ? "Completar historia clínica"
-              : "Editar historia clínica"
-            : "Nueva historia clínica"}
-        </h3>
+      {hideTitle && !initial?.cerrada ? null : (
+        <div className="flex items-center gap-1.5">
+          {hideTitle ? null : (
+            <h3 className="font-semibold text-aguara-ink">
+              {initial?.id
+                ? consultaPendienteCompletar(initial)
+                  ? "Completar historia clínica"
+                  : "Editar historia clínica"
+                : "Nueva historia clínica"}
+            </h3>
+          )}
+          {initial?.cerrada ? (
+            <HelpHint text="Historia firmada: los cambios se guardan y podés regenerar receta o pedido desde el detalle." />
+          ) : null}
+        </div>
       )}
       {initial?.id ? (
         <p className="text-sm text-stone-500">
@@ -1101,7 +1109,15 @@ export function ConsultaForm({
             </button>
           ) : null}
         </div>
-        <Field label="Veterinario" id="hc-vet">
+        <Field
+          label="Veterinario"
+          id="hc-vet"
+          help={
+            !initial?.cerrada
+              ? "El mismo veterinario firma al finalizar la historia clínica."
+              : undefined
+          }
+        >
           <OptionCombobox
             id="hc-vet"
             className={fieldClass}
@@ -1122,10 +1138,6 @@ export function ConsultaForm({
           !(vets || []).find((v) => v.id === form.veterinario_id)?.firma_digital ? (
             <p className="mt-1 text-xs text-amber-800">
               Ese veterinario no tiene firma digital. Cargala en Configuración → Veterinarios.
-            </p>
-          ) : !initial?.cerrada ? (
-            <p className="mt-1 text-xs text-stone-500">
-              El mismo veterinario firma al finalizar la historia clínica.
             </p>
           ) : null}
         </Field>
@@ -1269,7 +1281,12 @@ export function ConsultaForm({
                 }
               }}
             />
-            <span>Agregar pedido de estudio</span>
+            <span className="inline-flex items-center gap-1.5">
+              Agregar pedido de estudio
+              {form.agregar_pedido_estudio ? (
+                <HelpHint text="Cada pedido se guarda por separado. El documento usa el mismo encabezado que la receta; la firma y la fecha se agregan al generar el pedido (consulta firmada)." />
+              ) : null}
+            </span>
           </label>
           {form.agregar_pedido_estudio ? (
             <div className="mt-3 space-y-3 rounded-xl border border-stone-200 bg-stone-50/70 p-3">
@@ -1340,11 +1357,6 @@ export function ConsultaForm({
               >
                 + Otro pedido de estudio
               </button>
-              <p className="text-xs text-stone-500">
-                Cada pedido se guarda por separado. El documento usa el mismo encabezado que
-                la receta; la firma y la fecha se agregan al generar el pedido (consulta
-                firmada).
-              </p>
             </div>
           ) : null}
         </Field>
@@ -1509,12 +1521,6 @@ export function ConsultaForm({
       {showNuevaMascota ? (
         <p className="text-sm text-amber-800">
           Guardá la nueva mascota para poder continuar con la historia clínica.
-        </p>
-      ) : null}
-      {initial?.cerrada ? (
-        <p className="text-xs text-stone-500">
-          Historia firmada: los cambios se guardan y podés regenerar receta o pedido desde el
-          detalle.
         </p>
       ) : null}
       <div className="flex flex-wrap gap-2">

@@ -166,6 +166,7 @@ export default function MascotaPerfilCabecera({
   chip,
   fallecido = false,
   extraBadges = null,
+  juntoNombre = null,
   onEdit = null,
   onFotoClick = null,
   uploadingFoto = false,
@@ -233,9 +234,12 @@ export default function MascotaPerfilCabecera({
           </div>
 
           <div className={`min-w-0 flex-1 ${extraHeader ? "" : "pr-10"}`}>
-            <h1 className="text-[1.75rem] font-bold leading-tight tracking-tight text-slate-900 sm:text-[2rem]">
-              {nombre || "Sin nombre"}
-            </h1>
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 pr-10">
+              <h1 className="text-[1.75rem] font-bold leading-tight tracking-tight text-slate-900 sm:text-[2rem]">
+                {nombre || "Sin nombre"}
+              </h1>
+              {juntoNombre}
+            </div>
 
             {identidad.length ? (
               <div className="mt-2.5 flex flex-wrap gap-1.5">

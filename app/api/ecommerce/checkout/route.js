@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 
-import { calcularTotales, stockDisponibleTalle, talleTieneStock } from "@/lib/ecommerce/catalog";
+import {
+  calcularTotales,
+  normalizarItemsPedido,
+  stockDisponibleTalle,
+  talleTieneStock,
+} from "@/lib/ecommerce/catalog";
 import { catalogFromConfig, loadEcommerceConfig } from "@/lib/ecommerce/config";
 import { assertNaveConfigured, crearOrdenPagoNave, siteUrl } from "@/lib/ecommerce/nave";
 import {
@@ -21,25 +26,34 @@ export async function POST(request) {
 
     const config = await loadEcommerceConfig();
     const catalog = catalogFromConfig(config);
+    const items = normalizarItemsPedido({
+      items: body.items,
+      talleId,
+      cantidad,
+      catalog,
+    });
 
-    const talle = catalog.TALLES.find((t) => t.id === talleId);
-    if (!talle) {
-      return NextResponse.json({ error: "Elegí un talle válido." }, { status: 400 });
+    if (!items.length) {
+      return NextResponse.json({ error: "Elegí al menos un talle." }, { status: 400 });
     }
-    if (!talleTieneStock(talle, 1)) {
-      return NextResponse.json(
-        { error: "Ese talle no tiene stock disponible." },
-        { status: 400 },
-      );
-    }
-    if (!talleTieneStock(talle, cantidad)) {
-      const stock = stockDisponibleTalle(talle);
-      return NextResponse.json(
-        {
-          error: `Solo hay ${stock} identificador${stock === 1 ? "" : "es"} disponible${stock === 1 ? "" : "s"} en ese talle.`,
-        },
-        { status: 400 },
-      );
+
+    for (const item of items) {
+      const talle = item.talle;
+      if (!talleTieneStock(talle, 1)) {
+        return NextResponse.json(
+          { error: `${talle.label} no tiene stock disponible.` },
+          { status: 400 },
+        );
+      }
+      if (!talleTieneStock(talle, item.cantidad)) {
+        const stock = stockDisponibleTalle(talle);
+        return NextResponse.json(
+          {
+            error: `Solo hay ${stock} identificador${stock === 1 ? "" : "es"} disponible${stock === 1 ? "" : "s"} en ${talle.label}.`,
+          },
+          { status: 400 },
+        );
+      }
     }
     if (!catalog.ENTREGAS.some((e) => e.id === entregaId)) {
       return NextResponse.json({ error: "Elegí una opción de entrega." }, { status: 400 });
@@ -48,22 +62,24 @@ export async function POST(request) {
       return NextResponse.json({ error: "Elegí un método de pago." }, { status: 400 });
     }
 
-    const { subtotal, envio, total } = calcularTotales({
-      talleId,
+    const { subtotal, envio, total, cantidad: cantidadTotal } = calcularTotales({
+      items,
       entregaId,
-      cantidad,
       catalog,
     });
 
     const order = await createPendingOrder({
-      talleId,
+      talleId: items.map((item) => item.talleId).join(","),
       entregaId,
       pagoId,
-      cantidad,
+      cantidad: cantidadTotal,
       subtotal,
       envio,
       total,
-      metadata: { catalog_version: "nave-v1" },
+      metadata: {
+        catalog_version: "nave-v1",
+        items: items.map((item) => ({ talleId: item.talleId, cantidad: item.cantidad })),
+      },
     });
 
     const base = siteUrl();
@@ -73,10 +89,11 @@ export async function POST(request) {
     try {
       nave = await crearOrdenPagoNave({
         orderId: order.id,
-        talleId,
+        talleId: items[0].talleId,
         entregaId,
         pagoId,
-        cantidad,
+        cantidad: cantidadTotal,
+        items,
         catalog,
         callbackUrl,
       });

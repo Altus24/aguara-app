@@ -2,7 +2,7 @@
 
 import OptionCombobox from "@/components/ui/OptionCombobox";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import MedicacionExtrasFields, {
   formatHorariosLabel,
@@ -10,6 +10,7 @@ import MedicacionExtrasFields, {
 } from "@/components/mascotas/MedicacionExtrasFields";
 import { IconCalendar, IconEdit, IconPlus, IconTrash } from "@/components/panel/icons";
 import { PanelModal } from "@/components/panel/ui";
+import HelpHint from "@/components/shared/HelpHint";
 import {
   Field,
   fieldClass,
@@ -33,6 +34,11 @@ import {
   etiquetaDiasVencimiento,
 } from "@/lib/chapitas/recordatoriosVentana";
 import {
+  detalleRecordatorioVisible,
+  tituloRecordatorioVisible,
+  vacunasParaListaRecordatorio,
+} from "@/lib/chapitas/recordatorioVisible";
+import {
   actualizarRecordatorioTutor,
   crearRecordatorioTutor,
   eliminarRecordatorioTutor,
@@ -41,13 +47,6 @@ import {
   listarMascotasTutorCompletas,
 } from "@/lib/chapitas/tutorPortal";
 import { showErrorToast, showSuccessToast } from "@/lib/toastBus";
-
-/** Quita marcas internas `[esquema:…]` del texto visible. */
-function detalleVisible(texto) {
-  return String(texto || "")
-    .replace(/\s*\[esquema:[^\]]*\]/gi, "")
-    .trim();
-}
 
 function fechaSortKey(value) {
   if (!value) return "9999-12-31";
@@ -120,15 +119,6 @@ function fechaInputValue(value) {
   return String(value).slice(0, 10);
 }
 
-function IconShieldCheck({ className = "h-4 w-4" }) {
-  return (
-    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.7">
-      <path d="M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6l-7-3Z" strokeLinejoin="round" />
-      <path d="m9 12 2 2 4-4" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
 const TIPO_STYLE = {
   control: {
     wrap: "bg-emerald-50 text-emerald-700",
@@ -176,7 +166,7 @@ const actionBtnClass =
 const actionDangerBtnClass =
   "inline-flex size-7 items-center justify-center rounded-md text-slate-400 transition hover:bg-red-50 hover:text-red-600";
 
-export default function RecordatoriosSection({ tutor }) {
+export default function RecordatoriosSection({ tutor, isActive = true, refreshTick = 0 }) {
   const [data, setData] = useState({
     mascotas: [],
     vacunas: [],
@@ -192,6 +182,7 @@ export default function RecordatoriosSection({ tutor }) {
   const [showAllMeds, setShowAllMeds] = useState(false);
   const [showAddMed, setShowAddMed] = useState(false);
   const [editingMed, setEditingMed] = useState(null);
+  const loadedOnceRef = useRef(false);
 
   const reload = useCallback(async ({ silent = false } = {}) => {
     if (!silent) {
@@ -211,6 +202,7 @@ export default function RecordatoriosSection({ tutor }) {
         mascotas: pets.mascotas || hist.mascotas || [],
         citasProximas: citas.proximas || [],
       });
+      loadedOnceRef.current = true;
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudieron cargar recordatorios.");
     } finally {
@@ -243,6 +235,11 @@ export default function RecordatoriosSection({ tutor }) {
     };
   }, [reload, tutor.id]);
 
+  useEffect(() => {
+    if (!isActive || !loadedOnceRef.current) return;
+    void reload({ silent: true });
+  }, [isActive, refreshTick, reload]);
+
   const petsByKey = useMemo(() => {
     const map = new Map();
     for (const m of data.mascotas || []) {
@@ -265,7 +262,10 @@ export default function RecordatoriosSection({ tutor }) {
   const timeline = useMemo(() => {
     const rows = [];
 
-    for (const v of data.vacunas || []) {
+    for (const v of vacunasParaListaRecordatorio(
+      data.vacunas || [],
+      data.recordatorios || [],
+    )) {
       if (!enVentanaRecordatorio(v.proxima_fecha)) continue;
       const dias = diasHastaFecha(v.proxima_fecha);
       rows.push({
@@ -320,8 +320,8 @@ export default function RecordatoriosSection({ tutor }) {
         tipo: tipoLabel(r.tipo),
         mascota: petName(r),
         especie: petEspecie(r, petsByKey),
-        title: r.titulo,
-        detail: detalleVisible(r.detalle) || null,
+        title: tituloRecordatorioVisible(r.titulo) || r.titulo,
+        detail: detalleRecordatorioVisible(r.detalle) || null,
         date: r.fecha_proxima,
         dias,
         diasLabel: etiquetaDiasVencimiento(dias),
@@ -394,9 +394,12 @@ export default function RecordatoriosSection({ tutor }) {
     <div className="space-y-5">
       <div>
         <div className="flex items-center justify-between gap-3">
-          <h1 className="min-w-0 text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">
-            Recordatorios
-          </h1>
+          <div className="flex min-w-0 items-center gap-1.5">
+            <h1 className="min-w-0 text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">
+              Recordatorios
+            </h1>
+            <HelpHint text="Organizá y no olvides lo importante para el cuidado de tus mascotas. Cumplir con los recordatorios mejora la salud y el bienestar de tus mascotas." />
+          </div>
           <button
             type="button"
             aria-label="Agregar recordatorio"
@@ -415,9 +418,6 @@ export default function RecordatoriosSection({ tutor }) {
             <IconPlus className="h-4 w-4" />
           </button>
         </div>
-        <p className="mt-1 text-sm text-slate-500">
-          Organizá y no olvides lo importante para el cuidado de tus mascotas.
-        </p>
       </div>
 
       {error ? (
@@ -536,10 +536,6 @@ export default function RecordatoriosSection({ tutor }) {
         onError={setError}
       />
 
-      <p className="flex items-center justify-center gap-2 pb-2 text-center text-xs text-slate-400">
-        <IconShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
-        Cumplir con los recordatorios mejora la salud y el bienestar de tus mascotas.
-      </p>
     </div>
   );
 }
@@ -912,10 +908,8 @@ function MedicacionCard({
           <h3 className="flex items-center gap-1.5 text-sm font-semibold text-slate-900">
             <IconMedicacionRec className="h-3.5 w-3.5 text-[#F26419]" />
             Medicación
+            <HelpHint text="Medicamentos activos y próximos a administrar." />
           </h3>
-          <p className="mt-0.5 text-xs text-slate-500">
-            Medicamentos activos y próximos a administrar.
-          </p>
         </div>
         {items.length > 3 ? (
           <button

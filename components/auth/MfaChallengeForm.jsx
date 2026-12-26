@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { panelField, panelPrimaryBtn } from "@/components/panel/ui";
+import HelpHint from "@/components/shared/HelpHint";
 
 export default function MfaChallengeForm({ onVerify, onCancel }) {
   const [code, setCode] = useState("");
@@ -24,11 +25,9 @@ export default function MfaChallengeForm({ onVerify, onCancel }) {
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
-      <div>
+      <div className="flex items-center gap-1.5">
         <h2 className="text-lg font-semibold tracking-tight text-slate-900">Doble autenticación</h2>
-        <p className="mt-1 text-sm leading-6 text-slate-500">
-          Ingresá el código de 6 dígitos de tu app autenticadora.
-        </p>
+        <HelpHint text="Ingresá el código de 6 dígitos de tu app autenticadora." />
       </div>
       <div>
         <label htmlFor="mfa-code" className="mb-1 block text-sm font-medium text-slate-700">

@@ -194,7 +194,7 @@ export default function DashboardSection({ clinicaId, onNavigate, isActive = tru
           tone="blue"
           label="Mascotas registradas"
           value={String(pacientesCount)}
-          hint="Activas en la clínica"
+          help="Activas en la clínica"
           icon={<IconPaw className="h-5 w-5" />}
           onClick={() => onNavigate?.("mascotas")}
         />

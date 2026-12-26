@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
+import HelpHint from '@/components/shared/HelpHint';
 import PasswordInput from '@/components/shared/PasswordInput';
 import { useAuth } from '@/context/AuthContext';
 
@@ -49,10 +50,10 @@ function AdminLogin() {
 
   return (
     <section className="mx-auto max-w-md px-4 py-12">
-      <h1 className="text-xl font-semibold text-blue-800 text-center mb-2">Acceso superadmin</h1>
-      <p className="text-gray-600 text-center mb-8">
-        Ingresá para generar identificadores QR y gestionar mascotas.
-      </p>
+      <div className="mb-8 flex items-center justify-center gap-1.5">
+        <h1 className="text-xl font-semibold text-blue-800 text-center">Acceso superadmin</h1>
+        <HelpHint text="Ingresá para generar identificadores QR y gestionar mascotas." />
+      </div>
 
       {passwordActualizada && (
         <p className="mb-4 rounded-lg border border-emerald-100 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">

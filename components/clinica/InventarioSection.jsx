@@ -12,6 +12,7 @@ import {
   IconTrash,
 } from "@/components/panel/icons";
 import ProveedoresSection from "@/components/clinica/ProveedoresSection";
+import HelpHint from "@/components/shared/HelpHint";
 import {
   PanelBadge,
   PanelKpiCard,
@@ -441,21 +442,21 @@ export default function InventarioSection({ clinicaId, readOnly = false }) {
           tone="blue"
           label="Total de ítems"
           value={String(productos.length)}
-          hint="Productos en catálogo"
+          help="Productos en catálogo"
           icon={<IconBox className="h-5 w-5" />}
         />
         <PanelKpiCard
           tone="red"
           label="Bajo stock"
           value={String(bajoStock.length)}
-          hint="Según el mínimo de cada ítem"
+          help="Según el mínimo de cada ítem"
           icon={<IconBox className="h-5 w-5" />}
         />
         <PanelKpiCard
           tone="yellow"
           label="Próximos vencimientos"
           value={String(proximosVencimientos.length)}
-          hint="Dentro de la ventana de alerta o vencidos"
+          help="Dentro de la ventana de alerta o vencidos"
           icon={<IconBox className="h-5 w-5" />}
         />
       </div>
@@ -546,13 +547,9 @@ export default function InventarioSection({ clinicaId, readOnly = false }) {
         />
       ) : tab === "categoria" ? (
         <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-          <div>
+          <div className="flex items-center gap-1.5">
             <h2 className="text-base font-semibold text-slate-900">Categorías</h2>
-            <p className="mt-1 text-sm text-slate-500">
-              Fármacos, Accesorios Descartables y Alimentos vienen por defecto. Las marcadas
-              como Sistema tienen un identificador fijo: podés cambiar el nombre visible. Podés
-              agregar categorías personalizadas y editarlas o eliminarlas.
-            </p>
+            <HelpHint text="Fármacos, Accesorios Descartables y Alimentos vienen por defecto. Las marcadas como Sistema tienen un identificador fijo: podés cambiar el nombre visible. Podés agregar categorías personalizadas y editarlas o eliminarlas." />
           </div>
 
           <form
@@ -985,7 +982,12 @@ export default function InventarioSection({ clinicaId, readOnly = false }) {
               ) : null}
             </label>
             <label className="block space-y-1.5">
-              <span className="text-xs font-medium text-slate-600">Proveedor</span>
+              <span className="flex items-center gap-1.5 text-xs font-medium text-slate-600">
+                Proveedor
+                {proveedores.length === 0 ? (
+                  <HelpHint text="Cargá proveedores en la pestaña Proveedores para asignarlos acá." />
+                ) : null}
+              </span>
               <OptionCombobox
                 className={panelField}
                 value={form.proveedor_id}
@@ -999,9 +1001,7 @@ export default function InventarioSection({ clinicaId, readOnly = false }) {
                 ))}
               </OptionCombobox>
               {proveedores.length === 0 ? (
-                <span className="text-[11px] text-slate-400">
-                  Cargá proveedores en la pestaña Proveedores para asignarlos acá.
-                </span>
+                <span className="text-[11px] text-slate-400">Sin proveedores</span>
               ) : null}
             </label>
           </div>
@@ -1079,7 +1079,10 @@ export default function InventarioSection({ clinicaId, readOnly = false }) {
 
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="block space-y-1.5">
-              <span className="text-xs font-medium text-slate-600">% de ganancia</span>
+              <span className="flex items-center gap-1.5 text-xs font-medium text-slate-600">
+                % de ganancia
+                <HelpHint text="Calcula la venta sobre el costo con IVA. Podés editar el precio a mano." />
+              </span>
               <input
                 type="number"
                 min="0"
@@ -1089,9 +1092,6 @@ export default function InventarioSection({ clinicaId, readOnly = false }) {
                 value={form.ganancia_porcentaje}
                 onChange={(e) => onGananciaChange(e.target.value)}
               />
-              <span className="text-[11px] text-slate-400">
-                Calcula la venta sobre el costo con IVA. Podés editar el precio a mano.
-              </span>
             </label>
             <label className="block space-y-1.5">
               <span className="text-xs font-medium text-slate-600">Precio de venta</span>
@@ -1123,8 +1123,9 @@ export default function InventarioSection({ clinicaId, readOnly = false }) {
                 />
               </label>
               <label className="block space-y-1.5">
-                <span className="text-xs font-medium text-slate-600">
+                <span className="flex items-center gap-1.5 text-xs font-medium text-slate-600">
                   Días antes para alerta
+                  <HelpHint text="Ej: 30 = avisar cuando falten 30 días o menos." />
                 </span>
                 <input
                   type="number"
@@ -1137,9 +1138,6 @@ export default function InventarioSection({ clinicaId, readOnly = false }) {
                     setForm((f) => ({ ...f, dias_alerta_vencimiento: e.target.value }))
                   }
                 />
-                <span className="text-[11px] text-slate-400">
-                  Ej: 30 = avisar cuando falten 30 días o menos.
-                </span>
               </label>
             </div>
           </div>
@@ -1155,6 +1153,7 @@ export default function InventarioSection({ clinicaId, readOnly = false }) {
       <PanelModal
         open={downloadOpen}
         title="Descargar inventario"
+        help="Elegí una o varias categorías. El documento incluye encabezado de la clínica y las categorías seleccionadas."
         onClose={() => setDownloadOpen(false)}
         footer={
           <>
@@ -1196,10 +1195,6 @@ export default function InventarioSection({ clinicaId, readOnly = false }) {
         }
       >
         <div className="space-y-4">
-          <p className="text-sm text-slate-600">
-            Elegí una o varias categorías. El documento incluye encabezado de la clínica y
-            las categorías seleccionadas.
-          </p>
           <div className="flex flex-wrap gap-2">
             <button
               type="button"

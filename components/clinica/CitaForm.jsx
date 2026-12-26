@@ -15,6 +15,8 @@ import {
 } from "@/components/clinica/ui";
 import { IconCalendar } from "@/components/panel/icons";
 import RegistrarClienteMascotaPanel from "@/components/clinica/RegistrarClienteMascotaPanel";
+import HelpHint from "@/components/shared/HelpHint";
+import { PanelModal } from "@/components/panel/ui";
 import useClinicaCabeceraOptions from "@/components/clinica/useClinicaCabeceraOptions";
 import MascotaRegistroFields, {
   emptyPetFormConCabecera,
@@ -30,6 +32,7 @@ import {
   CITA_ESTADOS,
   actualizarCita,
   crearCita,
+  crearConsulta,
   crearDesparasitacion,
   crearPaciente,
   crearRecordatorio,
@@ -259,6 +262,16 @@ export default function CitaForm({
   const [error, setError] = useState("");
   const [consultasAsignables, setConsultasAsignables] = useState([]);
   const [loadingConsultas, setLoadingConsultas] = useState(false);
+  const [showHcModal, setShowHcModal] = useState(false);
+  const [hcNueva, setHcNueva] = useState(null);
+  const [hcModalError, setHcModalError] = useState("");
+  const [hcModalDraft, setHcModalDraft] = useState({
+    modo: "existente",
+    consulta_id: "",
+    motivo: "",
+    anamnesis: "",
+    diagnostico: "",
+  });
   const [showNuevoCliente, setShowNuevoCliente] = useState(false);
   const [slotsLibres, setSlotsLibres] = useState([]);
   const [slotsDia, setSlotsDia] = useState([]);
@@ -392,7 +405,7 @@ export default function CitaForm({
     );
   }, [pacientesLocal, form.cliente_id]);
 
-  // Siempre releer oferta activa de Config → Servicios (la agenda puede tener cache vieja).
+  // Siempre releer oferta activa de Config → Perfil (la agenda puede tener cache vieja).
   useEffect(() => {
     let cancelled = false;
     async function loadServiciosClinica() {
@@ -746,6 +759,8 @@ export default function CitaForm({
         consulta_id: sigueValido ? f.consulta_id : "",
       };
     });
+    setHcNueva(null);
+    setShowHcModal(false);
   }
 
   function handleClienteMascotaCreado({ cliente, paciente }) {
@@ -759,7 +774,10 @@ export default function CitaForm({
       ...f,
       cliente_id: cliente.id,
       paciente_id: paciente.id,
+      consulta_id: "",
     }));
+    setHcNueva(null);
+    setShowHcModal(false);
     setShowNuevoCliente(false);
     setShowNuevaMascota(false);
     setError("");
@@ -773,6 +791,55 @@ export default function CitaForm({
       cliente_id: paciente?.cliente_id || paciente?.clinica_clientes?.id || f.cliente_id,
       consulta_id: "",
     }));
+    setHcNueva(null);
+    setShowHcModal(false);
+    setHcModalError("");
+  }
+
+  const hcVinculada = Boolean(form.consulta_id || hcNueva);
+  const consultaVinculada =
+    consultasAsignables.find((c) => String(c.id) === String(form.consulta_id)) || null;
+
+  function abrirModalHc() {
+    setHcModalError("");
+    setHcModalDraft({
+      modo: consultasAsignables.length ? "existente" : "nueva",
+      consulta_id: form.consulta_id || consultasAsignables[0]?.id || "",
+      motivo: hcNueva?.motivo || form.motivo || "",
+      anamnesis: hcNueva?.anamnesis || "",
+      diagnostico: hcNueva?.diagnostico || "",
+    });
+    setShowHcModal(true);
+  }
+
+  function cerrarModalHc() {
+    setShowHcModal(false);
+    setHcModalError("");
+  }
+
+  function confirmarVinculoHc() {
+    if (hcModalDraft.modo === "nueva") {
+      const motivo = hcModalDraft.motivo.trim();
+      if (!motivo) {
+        setHcModalError("Indicá el motivo de la historia clínica.");
+        return;
+      }
+      setHcNueva({
+        motivo,
+        anamnesis: hcModalDraft.anamnesis.trim(),
+        diagnostico: hcModalDraft.diagnostico.trim(),
+      });
+      setForm((f) => ({ ...f, consulta_id: "" }));
+      cerrarModalHc();
+      return;
+    }
+    if (!hcModalDraft.consulta_id) {
+      setHcModalError("Elegí una historia clínica para vincular.");
+      return;
+    }
+    setHcNueva(null);
+    setForm((f) => ({ ...f, consulta_id: hcModalDraft.consulta_id }));
+    cerrarModalHc();
   }
 
   async function handleCrearMascota(event) {
@@ -815,7 +882,8 @@ export default function CitaForm({
       const nextList = [creado, ...pacientesLocal.filter((p) => p.id !== creado.id)];
       setPacientesLocal(nextList);
       onPacientesChange?.(nextList);
-      setForm((f) => ({ ...f, paciente_id: creado.id }));
+      setForm((f) => ({ ...f, paciente_id: creado.id, consulta_id: "" }));
+      setHcNueva(null);
       setShowNuevaMascota(false);
       setPetForm(emptyPetFormConCabecera(clinicaId));
       clearFoto();
@@ -968,12 +1036,25 @@ export default function CitaForm({
         : await crearCita(clinicaId, payload);
       if (saved?.id && form.paciente_id) {
         try {
-          await vincularConsultaACita({
-            clinicaId,
-            citaId: saved.id,
-            consultaId: form.consulta_id || null,
-            pacienteId: form.paciente_id,
-          });
+          if (hcNueva) {
+            await crearConsulta(clinicaId, {
+              paciente_id: form.paciente_id,
+              cliente_id: form.cliente_id || null,
+              veterinario_id: vetAsignado,
+              cita_id: saved.id,
+              fecha: payload.inicio || new Date().toISOString(),
+              motivo: hcNueva.motivo,
+              anamnesis: hcNueva.anamnesis || null,
+              diagnostico: hcNueva.diagnostico || null,
+            });
+          } else {
+            await vincularConsultaACita({
+              clinicaId,
+              citaId: saved.id,
+              consultaId: form.consulta_id || null,
+              pacienteId: form.paciente_id,
+            });
+          }
         } catch (linkErr) {
           throw new Error(
             linkErr instanceof Error
@@ -1199,7 +1280,18 @@ export default function CitaForm({
           </div>
         ) : null}
 
-        <Field label="Tipo de consulta / servicio" id="cita-srv">
+        <Field
+          label="Tipo de consulta / servicio"
+          id="cita-srv"
+          help={
+            !segunDisponibilidad &&
+            form.veterinario_id &&
+            Array.isArray(serviciosVet) &&
+            serviciosVet.length > 0
+              ? "Solo servicios que ofrece este veterinario y están activos en la clínica."
+              : "Oferta activa de la clínica (Configuración → Perfil)."
+          }
+        >
           <OptionCombobox
             id="cita-srv"
             className={fieldClass}
@@ -1216,7 +1308,7 @@ export default function CitaForm({
           {!serviciosClinica?.length ? (
             <p className="mt-1 text-xs text-amber-700">
               La clínica no tiene servicios activos. Activá los que ofrezcan en Configuración →
-              Servicios.
+              Perfil.
             </p>
           ) : !segunDisponibilidad &&
             form.veterinario_id &&
@@ -1238,20 +1330,17 @@ export default function CitaForm({
               Este veterinario no coincide con ningún servicio activo de la clínica. Revisá su
               perfil o la oferta de la clínica.
             </p>
-          ) : !segunDisponibilidad &&
-            form.veterinario_id &&
-            Array.isArray(serviciosVet) &&
-            serviciosVet.length > 0 ? (
-            <p className="mt-1 text-xs text-stone-500">
-              Solo servicios que ofrece este veterinario y están activos en la clínica.
-            </p>
-          ) : (
-            <p className="mt-1 text-xs text-stone-500">
-              Oferta activa de la clínica (Configuración → Servicios).
-            </p>
-          )}
+          ) : null}
         </Field>
-        <Field label="Veterinario *" id="cita-vet">
+        <Field
+          label="Veterinario *"
+          id="cita-vet"
+          help={
+            segunDisponibilidad
+              ? "Si hay un solo veterinario libre se asigna solo; si hay varios, elegí uno específico en la lista."
+              : undefined
+          }
+        >
           <OptionCombobox
             id="cita-vet"
             className={fieldClass}
@@ -1299,12 +1388,6 @@ export default function CitaForm({
             <p className="mt-1 text-xs text-amber-700">
               Hay veterinarios para este servicio, pero ninguno está libre a las{" "}
               {horaSeleccionada}. Cambiá el horario de inicio o usá “Según disponibilidad”.
-            </p>
-          ) : null}
-          {segunDisponibilidad ? (
-            <p className="mt-1 text-xs text-stone-500">
-              Si hay un solo veterinario libre se asigna solo; si hay varios, elegí uno
-              específico en la lista.
             </p>
           ) : null}
         </Field>
@@ -1366,32 +1449,50 @@ export default function CitaForm({
         </Field>
         {form.paciente_id ? (
           <div className="sm:col-span-2">
-            <Field label="Historia clínica" id="cita-hc">
-              <OptionCombobox
+            <label className="flex cursor-pointer items-start gap-2 text-sm text-aguara-ink">
+              <input
                 id="cita-hc"
-                className={fieldClass}
-                value={form.consulta_id}
-                onChange={(e) =>
-                  setForm((f) => ({ ...f, consulta_id: e.target.value }))
-                }
+                type="checkbox"
+                className="mt-0.5"
+                checked={hcVinculada || showHcModal}
                 disabled={loadingConsultas}
-              >
-                <option value="">
+                onChange={(e) => {
+                  if (!e.target.checked) {
+                    setForm((f) => ({ ...f, consulta_id: "" }));
+                    setHcNueva(null);
+                    cerrarModalHc();
+                    return;
+                  }
+                  abrirModalHc();
+                }}
+              />
+              <span>
+                <span className="flex items-center gap-1.5 font-medium">
+                  Historia clínica vinculada
+                  <HelpHint text="Según la mascota tenga o no historia, marcá esta opción para vincular una existente o completar una nueva." />
+                </span>
+                <span className="mt-0.5 block text-xs text-stone-500">
                   {loadingConsultas
                     ? "Buscando historias clínicas…"
-                    : "Sin historia vinculada"}
-                </option>
-                {consultasAsignables.map((consulta) => (
-                  <option key={consulta.id} value={consulta.id}>
-                    {etiquetaConsultaParaTurno(consulta)}
-                  </option>
-                ))}
-              </OptionCombobox>
-              <p className="mt-1 text-xs text-stone-500">
-                Opcional. Podés vincular una historia ya cargada de esta mascota.
-                Al marcar el turno como realizada se abre esa historia.
-              </p>
-            </Field>
+                    : hcNueva
+                      ? `Nueva historia: ${hcNueva.motivo}`
+                      : consultaVinculada
+                        ? etiquetaConsultaParaTurno(consultaVinculada)
+                        : consultasAsignables.length
+                          ? "Esta mascota ya tiene historia clínica. Marcá para vincularla al turno."
+                          : "Esta mascota no tiene historia clínica. Marcá para completar los datos y vincularla."}
+                </span>
+              </span>
+            </label>
+            {hcVinculada ? (
+              <button
+                type="button"
+                className="mt-1 text-xs font-medium text-aguara-orange hover:underline"
+                onClick={abrirModalHc}
+              >
+                Cambiar historia clínica
+              </button>
+            ) : null}
           </div>
         ) : null}
       </div>
@@ -1433,11 +1534,9 @@ export default function CitaForm({
 
       {esVacunacion ? (
         <div className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3">
-          <p className="text-sm font-semibold text-emerald-950">
+          <p className="flex items-center gap-1.5 text-sm font-semibold text-emerald-950">
             Vacunación y desparasitación
-          </p>
-          <p className="text-xs text-emerald-900/80">
-            Podés cargar la vacuna ahora o dejarla para después. La desparasitación es opcional.
+            <HelpHint text="Podés cargar la vacuna ahora o dejarla para después. La desparasitación es opcional." />
           </p>
 
           <label className="flex items-center gap-2 text-sm text-emerald-950">
@@ -1449,15 +1548,22 @@ export default function CitaForm({
               }
             />
             Cargar vacunación luego
+            {form.vacuna_cargar_luego ? (
+              <HelpHint text="El turno se crea igual; la vacuna se podrá cargar después en la ficha del paciente." />
+            ) : null}
           </label>
 
-          {form.vacuna_cargar_luego ? (
-            <p className="text-xs text-emerald-900/70">
-              El turno se crea igual; la vacuna se podrá cargar después en la ficha del paciente.
-            </p>
-          ) : (
+          {form.vacuna_cargar_luego ? null : (
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Vacuna *" id="cita-vac-nom">
+              <Field
+                label="Vacuna *"
+                id="cita-vac-nom"
+                help={
+                  especieParaVacunas
+                    ? undefined
+                    : "Sin mascota elegida se listan perro y gato."
+                }
+              >
                 <OptionCombobox
                   id="cita-vac-nom"
                   className={fieldClass}
@@ -1490,11 +1596,11 @@ export default function CitaForm({
                   ))}
                   <option value={VACUNA_OTRA}>Otra…</option>
                 </OptionCombobox>
-                <p className="mt-1 text-[11px] text-emerald-900/70">
-                  {especieParaVacunas
-                    ? `Catálogo según especie: ${especieParaVacunas}`
-                    : "Sin mascota elegida se listan perro y gato."}
-                </p>
+                {especieParaVacunas ? (
+                  <p className="mt-1 text-[11px] text-emerald-900/70">
+                    Catálogo según especie: {especieParaVacunas}
+                  </p>
+                ) : null}
               </Field>
               <Field label="Próxima dosis / refuerzo" id="cita-vac-prox">
                 <DatePickerDdMmYy
@@ -1653,6 +1759,116 @@ export default function CitaForm({
           Última edición: {formatDateTime(initial.creado_en)}
         </p>
       ) : null}
+
+      <PanelModal
+        open={showHcModal}
+        title="Vincular historia clínica"
+        help="Elegí una historia ya cargada o completá los datos para crear una nueva y vincularla a este turno."
+        onClose={cerrarModalHc}
+        size="md"
+        footer={
+          <>
+            <button type="button" className={secondaryBtnClass} onClick={cerrarModalHc}>
+              Cancelar
+            </button>
+            <button type="button" className={primaryBtnClass} onClick={confirmarVinculoHc}>
+              Vincular
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          {consultasAsignables.length ? (
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                className={
+                  hcModalDraft.modo === "existente" ? primaryBtnClass : secondaryBtnClass
+                }
+                onClick={() =>
+                  setHcModalDraft((d) => ({
+                    ...d,
+                    modo: "existente",
+                    consulta_id: d.consulta_id || consultasAsignables[0]?.id || "",
+                  }))
+                }
+              >
+                Historia existente
+              </button>
+              <button
+                type="button"
+                className={hcModalDraft.modo === "nueva" ? primaryBtnClass : secondaryBtnClass}
+                onClick={() => setHcModalDraft((d) => ({ ...d, modo: "nueva" }))}
+              >
+                Crear historia nueva
+              </button>
+            </div>
+          ) : (
+            <p className="text-sm text-stone-600">
+              Esta mascota todavía no tiene historia clínica. Completá los datos para crearla
+              y vincularla al turno.
+            </p>
+          )}
+
+          {hcModalDraft.modo === "existente" && consultasAsignables.length ? (
+            <Field label="Historia clínica" id="cita-hc-existente">
+              <OptionCombobox
+                id="cita-hc-existente"
+                className={fieldClass}
+                value={hcModalDraft.consulta_id}
+                onChange={(e) =>
+                  setHcModalDraft((d) => ({ ...d, consulta_id: e.target.value }))
+                }
+              >
+                <option value="">Seleccionar…</option>
+                {consultasAsignables.map((consulta) => (
+                  <option key={consulta.id} value={consulta.id}>
+                    {etiquetaConsultaParaTurno(consulta)}
+                  </option>
+                ))}
+              </OptionCombobox>
+            </Field>
+          ) : (
+            <div className="space-y-3">
+              <Field label="Motivo *" id="cita-hc-motivo">
+                <input
+                  id="cita-hc-motivo"
+                  className={fieldClass}
+                  value={hcModalDraft.motivo}
+                  onChange={(e) =>
+                    setHcModalDraft((d) => ({ ...d, motivo: e.target.value }))
+                  }
+                  placeholder="Control, vacunación, consulta…"
+                />
+              </Field>
+              <Field label="Anamnesis" id="cita-hc-ana">
+                <textarea
+                  id="cita-hc-ana"
+                  rows={2}
+                  className={fieldClass}
+                  value={hcModalDraft.anamnesis}
+                  onChange={(e) =>
+                    setHcModalDraft((d) => ({ ...d, anamnesis: e.target.value }))
+                  }
+                />
+              </Field>
+              <Field label="Diagnóstico" id="cita-hc-dx">
+                <textarea
+                  id="cita-hc-dx"
+                  rows={2}
+                  className={fieldClass}
+                  value={hcModalDraft.diagnostico}
+                  onChange={(e) =>
+                    setHcModalDraft((d) => ({ ...d, diagnostico: e.target.value }))
+                  }
+                />
+              </Field>
+            </div>
+          )}
+
+          {hcModalError ? <p className="text-sm text-red-700">{hcModalError}</p> : null}
+        </div>
+      </PanelModal>
     </form>
   );
 }

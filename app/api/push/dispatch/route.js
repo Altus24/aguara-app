@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { sendPushToAudience } from "@/lib/chapitas/webPush";
+import { enviarNotificacionAudiencia } from "@/lib/chapitas/enviarNotificacionAudiencia";
 
 export async function POST(request) {
   try {
@@ -18,7 +18,7 @@ export async function POST(request) {
       return NextResponse.json({ ok: false, error: "datos_incompletos" }, { status: 400 });
     }
 
-    const result = await sendPushToAudience({
+    const result = await enviarNotificacionAudiencia({
       audience,
       audienceId,
       title,

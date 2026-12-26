@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { PanelPageHeader } from "@/components/panel/ui";
+import HelpHint from "@/components/shared/HelpHint";
 import { cardClass, formatDate, secondaryBtnClass } from "@/components/tutor/ui";
 import { confirmAccion } from "@/lib/confirmAction";
 import {
@@ -136,11 +137,10 @@ export default function PermisosSection({ tutor }) {
       {message ? <p className="text-sm text-emerald-700">{message}</p> : null}
 
       <div className={cardClass}>
-        <h3 className="font-semibold text-aguara-ink">Clínicas de cabecera</h3>
-        <p className="mt-1 text-sm text-stone-500">
-          Las elegiste desde el perfil de cada mascota. Esa clínica puede ver y gestionar la
-          mascota; no es lo mismo que autorizar el historial completo a otra clínica.
-        </p>
+        <div className="flex items-center gap-1.5">
+          <h3 className="font-semibold text-aguara-ink">Clínicas de cabecera</h3>
+          <HelpHint text="Las elegiste desde el perfil de cada mascota. Esa clínica puede ver y gestionar la mascota; no es lo mismo que autorizar el historial completo a otra clínica." />
+        </div>
         {loading ? (
           <p className="mt-3 text-sm text-stone-500">Cargando…</p>
         ) : cabeceras.length === 0 ? (
@@ -193,12 +193,10 @@ export default function PermisosSection({ tutor }) {
       </div>
 
       <div className={cardClass}>
-        <h3 className="font-semibold text-aguara-ink">Permisos para compartir historial</h3>
-        <p className="mt-1 text-sm text-stone-500">
-          Clínicas que autorizaste a ver tu historia clínica completa (por solicitud en Red
-          Aguará o al pedir un turno). Podés quitar el permiso cuando quieras: conservás las
-          historias, y esa clínica solo sigue viendo las HC que generó.
-        </p>
+        <div className="flex items-center gap-1.5">
+          <h3 className="font-semibold text-aguara-ink">Permisos para compartir historial</h3>
+          <HelpHint text="Clínicas que autorizaste a ver tu historia clínica completa (por solicitud en Red Aguará o al pedir un turno). Podés quitar el permiso cuando quieras: conservás las historias, y esa clínica solo sigue viendo las HC que generó." />
+        </div>
         {loading ? (
           <p className="mt-3 text-sm text-stone-500">Cargando permisos…</p>
         ) : permisos.length === 0 ? (

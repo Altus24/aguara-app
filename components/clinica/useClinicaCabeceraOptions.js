@@ -20,7 +20,8 @@ function normalizarOpciones(rows) {
  * Nunca inventa opciones desde sesión / nombres en caché.
  */
 export default function useClinicaCabeceraOptions(clinicaId) {
-  const [clinicas, setClinicas] = useState([]);
+  // null = todavía no cargó. Evita tratar la lista vacía inicial como “no hay clínicas”.
+  const [clinicas, setClinicas] = useState(null);
 
   useEffect(() => {
     let cancelled = false;

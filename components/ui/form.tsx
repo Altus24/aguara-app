@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 
+import HelpHint from "@/components/shared/HelpHint";
+
 export const controlClass =
   "w-full rounded-xl border border-stone-200 bg-white px-3 text-sm text-aguara-ink outline-none transition placeholder:text-stone-400 focus:border-aguara-orange focus:ring-4 focus:ring-aguara-orange/15";
 
@@ -25,13 +27,12 @@ export function Field({
 }) {
   return (
     <label className="block">
-      <span className="mb-1.5 block text-sm font-medium text-aguara-ink">{label}</span>
+      <span className="mb-1.5 flex items-center gap-1.5 text-sm font-medium text-aguara-ink">
+        {label}
+        {hint ? <HelpHint text={hint} /> : null}
+      </span>
       {children}
-      {error ? (
-        <span className="mt-1.5 block text-sm text-red-700">{error}</span>
-      ) : hint ? (
-        <span className="mt-1.5 block text-sm text-stone-500">{hint}</span>
-      ) : null}
+      {error ? <span className="mt-1.5 block text-sm text-red-700">{error}</span> : null}
     </label>
   );
 }

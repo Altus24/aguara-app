@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 
 import BackButton from "@/components/shared/BackButton";
+import HelpHint from "@/components/shared/HelpHint";
 
 /** Panel clínica — diseño común — acento Aguará naranja #f37021 */
 
@@ -73,10 +75,12 @@ export function PanelPageHeader({ title, subtitle, action, onBack, actionInline 
       <div className={merge("flex min-w-0 items-start gap-3", actionInline && "flex-1")}>
         {onBack ? <BackButton onClick={onBack} className="mt-0.5" /> : null}
         <div className="min-w-0">
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">
-            {title}
-          </h1>
-          {subtitle ? <p className="mt-1 text-sm text-slate-500">{subtitle}</p> : null}
+          <div className="flex min-w-0 items-center gap-2">
+            <h1 className="text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">
+              {title}
+            </h1>
+            {subtitle ? <HelpHint text={subtitle} label={`Ayuda: ${title}`} /> : null}
+          </div>
         </div>
       </div>
       {action ? (
@@ -109,6 +113,7 @@ export function PanelKpiCard({
   label,
   value,
   hint,
+  help,
   tone = "blue",
   icon,
   children,
@@ -159,8 +164,9 @@ export function PanelKpiCard({
           </p>
         </div>
         <div className="min-w-0 flex-1 @min-[12rem]:pt-0.5 @min-[22rem]:pt-0">
-          <p className="text-[13px] font-medium leading-snug break-words text-slate-700 @min-[22rem]:text-sm @min-[22rem]:text-slate-800">
-            {label}
+          <p className="flex items-center gap-1 text-[13px] font-medium leading-snug break-words text-slate-700 @min-[22rem]:text-sm @min-[22rem]:text-slate-800">
+            <span className="min-w-0">{label}</span>
+            {help ? <HelpHint text={help} label={`Ayuda: ${label}`} /> : null}
           </p>
           {hint ? (
             <p className="mt-1 text-xs leading-snug break-words text-slate-500">{hint}</p>
@@ -194,11 +200,18 @@ const PANEL_MODAL_SIZE = {
   xl: "max-w-5xl",
 };
 
-export function PanelModal({ open, title, onClose, children, footer, size = "md", hideHeader = false }) {
+export function PanelModal({ open, title, help, onClose, children, footer, size = "md", hideHeader = false }) {
+  const dialogRef = useRef(null);
+
   useEffect(() => {
     if (!open) return undefined;
     function onKey(e) {
-      if (e.key === "Escape") onClose?.();
+      if (e.key !== "Escape") return;
+      if (document.getElementById("confirm-host-title")) return;
+      const dialogs = document.querySelectorAll('[role="dialog"][aria-modal="true"]');
+      const top = dialogs[dialogs.length - 1];
+      if (top && dialogRef.current && top !== dialogRef.current) return;
+      onClose?.();
     }
     document.addEventListener("keydown", onKey);
     const prev = document.body.style.overflow;
@@ -210,12 +223,13 @@ export function PanelModal({ open, title, onClose, children, footer, size = "md"
   }, [open, onClose]);
 
   if (!open) return null;
+  if (typeof document === "undefined") return null;
 
   const widthClass = PANEL_MODAL_SIZE[size] || PANEL_MODAL_SIZE.md;
   const bodyMaxH = size === "md" ? "max-h-[min(70vh,32rem)]" : "max-h-[min(85vh,48rem)]";
   const showHeader = !hideHeader && (title || title === "");
 
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="presentation">
       <button
         type="button"
@@ -224,6 +238,7 @@ export function PanelModal({ open, title, onClose, children, footer, size = "md"
         onClick={() => onClose?.()}
       />
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={title ? "panel-modal-title" : undefined}
@@ -236,9 +251,12 @@ export function PanelModal({ open, title, onClose, children, footer, size = "md"
         {showHeader ? (
           <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
             {title ? (
-              <h2 id="panel-modal-title" className="text-lg font-semibold text-slate-900">
-                {title}
-              </h2>
+              <div className="flex min-w-0 items-center gap-1.5">
+                <h2 id="panel-modal-title" className="text-lg font-semibold text-slate-900">
+                  {title}
+                </h2>
+                {help ? <HelpHint text={help} /> : null}
+              </div>
             ) : (
               <span />
             )}
@@ -263,7 +281,8 @@ export function PanelModal({ open, title, onClose, children, footer, size = "md"
           </div>
         ) : null}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

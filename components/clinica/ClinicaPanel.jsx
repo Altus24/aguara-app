@@ -4,9 +4,11 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
-import AuthUpgradeBanner from "@/components/auth/AuthUpgradeBanner";
 import PushEnableControl from "@/components/chapitas/PushEnableControl";
-import { ClinicaLogoMark } from "@/components/clinica/ui";
+import { ClinicaLogoMark, IncompleteDot } from "@/components/clinica/ui";
+import TareasPendientesCard from "@/components/shared/TareasPendientesCard";
+import AvisosSetupFila from "@/components/shared/AvisosSetupFila";
+import { useClinicaSetupStatus } from "@/lib/chapitas/useClinicaSetupStatus";
 import DashboardSection from "@/components/clinica/DashboardSection";
 import {
   IconBox,
@@ -38,6 +40,8 @@ import {
   listarNotificacionesClinica,
   marcarTodasNotificacionesLeidas,
 } from "@/lib/chapitas/clinicaOps";
+import { obtenerAceptacionLegalClinica } from "@/lib/chapitas/aceptacionLegal";
+import { actualizarClinica } from "@/lib/chapitas/clinicas";
 import {
   PLAZO_APROBACION_DIAS,
   clinicaEstaPendiente,
@@ -140,8 +144,6 @@ export default function ClinicaPanel() {
     signOut,
     refreshClinica,
     needsAuthUpgrade,
-    upgradePassword,
-    signInWithGoogle,
   } = useClinicAuth();
   const { vista } = usePanelView();
   useBindPanelView("clinica", clinica?.id);
@@ -154,6 +156,9 @@ export default function ClinicaPanel() {
   const [pendientes, setPendientes] = useState(0);
   const [notifs, setNotifs] = useState([]);
   const [alertDismissed, setAlertDismissed] = useState(false);
+  const [legalPendiente, setLegalPendiente] = useState(false);
+  const [setupTick, setSetupTick] = useState(0);
+  const [configFocus, setConfigFocus] = useState(null);
   const [mascotasClienteFiltro, setMascotasClienteFiltro] = useState(null);
   const [mascotasPacienteFocusId, setMascotasPacienteFocusId] = useState(null);
   /** Pide reset de vista anidada sin remount (keep-alive de secciones). */
@@ -302,6 +307,16 @@ export default function ClinicaPanel() {
   const acceso = resolveClinicaAcceso(clinica);
   const navItems = acceso.canViewOps ? NAV : NAV_PENDIENTE;
   const readOnly = acceso.modo === "lectura";
+  const setup = useClinicaSetupStatus(clinica, {
+    legalPendiente,
+    needsAuthUpgrade,
+    refreshKey: setupTick,
+  });
+
+  function irAConfig(destino = {}) {
+    selectTab("config");
+    setConfigFocus({ ...destino, tick: Date.now() });
+  }
 
   async function handleSignOut() {
     setMenuOpen(false);
@@ -319,6 +334,23 @@ export default function ClinicaPanel() {
       router.replace(`${CLINICA_LOGIN_HREF}&from=${encodeURIComponent("/clinica")}`);
     }
   }, [authLoading, isAuthenticated, router]);
+
+  useEffect(() => {
+    const id = clinica?.id;
+    if (!id) {
+      setLegalPendiente(false);
+      return undefined;
+    }
+    let cancelled = false;
+    (async () => {
+      const estado = await obtenerAceptacionLegalClinica(id).catch(() => null);
+      if (cancelled) return;
+      setLegalPendiente(Boolean(estado?.pendiente));
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [clinica?.id, tab]);
 
   // Pendiente de alta: forzar pestaña Configuración (único acceso permitido).
   useEffect(() => {
@@ -568,13 +600,29 @@ export default function ClinicaPanel() {
                     {pendientes}
                   </span>
                 ) : null}
+                {item.id === "config" && setup.incompleto ? (
+                  <IncompleteDot show className="!h-2 !w-2" />
+                ) : null}
               </button>
             );
           })}
         </nav>
 
         <div className="space-y-3 border-t border-slate-100 px-5 py-4">
-          <PushEnableControl audience="clinica" audienceId={clinica.id} />
+          <PushEnableControl
+            audience="clinica"
+            audienceId={clinica.id}
+            onEnabledChange={async (enabled) => {
+              try {
+                const updated = await actualizarClinica(clinica.id, {
+                  notif_push_mobile: enabled,
+                });
+                refreshClinica(updated);
+              } catch {
+                /* ignore */
+              }
+            }}
+          />
           <button
             type="button"
             className="relative z-20 min-h-[44px] w-full text-left text-sm font-medium text-slate-600 hover:text-slate-900"
@@ -614,14 +662,16 @@ export default function ClinicaPanel() {
   const panelContent = (
     <>
       {!useMobileShell ? <PanelBackBar /> : null}
-      {needsAuthUpgrade ? (
-        <AuthUpgradeBanner
-          email={clinica.email}
-          rol="clinica"
-          onUpgradePassword={upgradePassword}
-          onGoogle={() => signInWithGoogle("/clinica")}
-        />
-      ) : null}
+      <AvisosSetupFila
+        derecha={
+          !setup.loading ? (
+            <TareasPendientesCard
+              tareas={setup.tareas}
+              onAccion={(tarea) => irAConfig(tarea.destino)}
+            />
+          ) : null
+        }
+      />
       {pendienteBanner}
       {lecturaBanner}
       {acceso.canViewOps ? alertsBanner : null}
@@ -727,7 +777,22 @@ export default function ClinicaPanel() {
 
       {mountedTabs.has("config") || acceso.modo === "config" ? (
         <div hidden={tab !== "config" && acceso.modo !== "config"}>
-          <ConfigSection clinica={clinica} onSaved={refreshClinica} compactHeader />
+          <ConfigSection
+            clinica={clinica}
+            onSaved={(updated) => {
+              refreshClinica(updated);
+              setSetupTick((n) => n + 1);
+            }}
+            compactHeader
+            legalPendiente={legalPendiente}
+            onLegalAceptado={() => {
+              setLegalPendiente(false);
+              setSetupTick((n) => n + 1);
+            }}
+            configFocus={configFocus}
+            tabsIncompletas={setup.tabsIncompletas}
+            onSetupChanged={() => setSetupTick((n) => n + 1)}
+          />
         </div>
       ) : null}
     </>
@@ -797,9 +862,12 @@ export default function ClinicaPanel() {
             title="Configuración"
             aria-label="Ir a configuración"
             onClick={() => selectTab("config")}
-            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:border-[#f37021]/40 hover:bg-[#fff4eb] hover:text-[#f37021]"
+            className="relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:border-[#f37021]/40 hover:bg-[#fff4eb] hover:text-[#f37021]"
           >
             <IconSettings className="h-5 w-5" />
+            {setup.incompleto ? (
+              <IncompleteDot show className="absolute right-1.5 top-1.5 !h-2 !w-2" />
+            ) : null}
           </button>
         </div>
       </header>

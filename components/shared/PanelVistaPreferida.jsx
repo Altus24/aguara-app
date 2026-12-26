@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { primaryBtnClass, secondaryBtnClass } from "@/components/clinica/ui";
+import HelpHint from "@/components/shared/HelpHint";
 import { IconEdit } from "@/components/panel/icons";
 import { usePanelView } from "@/context/PanelViewContext";
 import { confirmGuardar } from "@/lib/confirmAction";
@@ -125,12 +126,12 @@ export default function PanelVistaPreferida({
       >
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+            <p className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-slate-500">
               Vista del panel
+              <HelpHint text={currentOpt.desc} label="Ayuda: Vista del panel" />
             </p>
             <p className="mt-0.5 truncate text-sm font-semibold text-slate-900">
               {currentOpt.label}
-              <span className="ml-2 font-normal text-slate-500">{currentOpt.desc}</span>
             </p>
           </div>
           <button
@@ -152,11 +153,9 @@ export default function PanelVistaPreferida({
       className={`rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 ${className}`.trim()}
     >
       <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
-        <div>
+        <div className="flex items-center gap-1.5">
           <h3 className="text-base font-semibold text-slate-900">Vista del panel</h3>
-          <p className="mt-1 text-sm text-slate-500">
-            Elegí cómo se ve el panel en este dispositivo y guardá los cambios.
-          </p>
+          <HelpHint text="Elegí cómo se ve el panel en este dispositivo y guardá los cambios." />
         </div>
         <button
           type="button"
@@ -175,25 +174,29 @@ export default function PanelVistaPreferida({
         {PANEL_VISTAS.map((opt) => {
           const selected = draft === opt.id;
           return (
-            <button
+            <div
               key={opt.id}
-              type="button"
-              role="radio"
-              aria-checked={selected}
-              onClick={() => {
-                setDraft(opt.id);
-                setMessage("");
-                setError("");
-              }}
-              className={`rounded-xl border px-3 py-3 text-left transition ${
+              className={`flex items-center gap-1.5 rounded-xl border px-3 py-3 transition ${
                 selected
                   ? "border-[#f37021] bg-[#fff4eb] shadow-sm"
                   : "border-slate-200 bg-slate-50/50 hover:border-slate-300 hover:bg-white"
               }`}
             >
-              <span className="block text-sm font-semibold text-slate-900">{opt.label}</span>
-              <span className="mt-0.5 block text-xs leading-5 text-slate-500">{opt.desc}</span>
-            </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                onClick={() => {
+                  setDraft(opt.id);
+                  setMessage("");
+                  setError("");
+                }}
+                className="min-w-0 flex-1 text-left"
+              >
+                <span className="block text-sm font-semibold text-slate-900">{opt.label}</span>
+              </button>
+              <HelpHint text={opt.desc} label={`Ayuda: ${opt.label}`} />
+            </div>
           );
         })}
       </div>

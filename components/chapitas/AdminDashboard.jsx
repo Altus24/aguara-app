@@ -1,5 +1,6 @@
 'use client';
 
+import HelpHint from "@/components/shared/HelpHint";
 import OptionCombobox from "@/components/ui/OptionCombobox";
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -1030,11 +1031,9 @@ export default function AdminDashboard() {
           {tab === 'clinicas' ? (
             <div className="mb-10 space-y-4">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-                <div>
+                <div className="flex items-center gap-1.5">
                   <h2 className="text-xl font-semibold text-blue-700">Clínicas</h2>
-                  <p className="text-sm text-gray-600">
-                    Últimas 5 creadas. Buscá por nombre, email, teléfono o ciudad para encontrar otras.
-                  </p>
+                  <HelpHint text="Últimas 5 creadas. Buscá por nombre, email, teléfono o ciudad para encontrar otras." />
                 </div>
                 <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
                   <form
@@ -1082,9 +1081,12 @@ export default function AdminDashboard() {
                   onSubmit={handleSaveClinica}
                   className="space-y-3 rounded-lg bg-white p-5 shadow-md"
                 >
-                  <h3 className="font-semibold text-blue-800">
-                    {editingClinicaId ? 'Editar clínica' : 'Agregar clínica'}
-                  </h3>
+                  <div className="flex items-center gap-1.5">
+                    <h3 className="font-semibold text-blue-800">
+                      {editingClinicaId ? 'Editar clínica' : 'Agregar clínica'}
+                    </h3>
+                    <HelpHint text="La clínica ingresa con su email y la contraseña que haya creado, o con Google." />
+                  </div>
                   <div className="grid gap-3 sm:grid-cols-2">
                     <label className="block text-sm">
                       <span className="mb-1 block font-medium text-gray-700">Nombre</span>
@@ -1198,9 +1200,6 @@ export default function AdminDashboard() {
                       />
                     </label>
                   </div>
-                  <p className="text-xs text-gray-500">
-                    La clínica ingresa con su email y la contraseña que haya creado, o con Google.
-                  </p>
                   <div className="flex flex-wrap gap-2">
                     <button
                       type="submit"
@@ -1339,11 +1338,9 @@ export default function AdminDashboard() {
           {tab === 'tutores' ? (
             <div className="mb-10 space-y-4">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-                <div>
+                <div className="flex items-center gap-1.5">
                   <h2 className="text-xl font-semibold text-blue-700">Tutores</h2>
-                  <p className="text-sm text-gray-600">
-                    Últimos 5 creados. Buscá por nombre, email, teléfono o DNI para encontrar otros.
-                  </p>
+                  <HelpHint text="Últimos 5 creados. Buscá por nombre, email, teléfono o DNI para encontrar otros." />
                 </div>
                 <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
                   <form
@@ -1383,9 +1380,12 @@ export default function AdminDashboard() {
                   onSubmit={handleSaveTutor}
                   className="space-y-3 rounded-lg bg-white p-5 shadow-md"
                 >
-                  <h3 className="font-semibold text-blue-800">
-                    {editingTutorId ? 'Editar tutor' : 'Agregar tutor'}
-                  </h3>
+                  <div className="flex items-center gap-1.5">
+                    <h3 className="font-semibold text-blue-800">
+                      {editingTutorId ? 'Editar tutor' : 'Agregar tutor'}
+                    </h3>
+                    <HelpHint text="El primer ingreso al portal es con el email y el mismo email como contraseña. Después se le pide crear una propia." />
+                  </div>
                   <div className="grid gap-3 sm:grid-cols-2">
                     <label className="block text-sm">
                       <span className="mb-1 block font-medium text-gray-700">Nombre y apellido</span>
@@ -1446,10 +1446,6 @@ export default function AdminDashboard() {
                       />
                     </label>
                   </div>
-                  <p className="text-xs text-gray-500">
-                    El primer ingreso al portal es con el email y el mismo email como contraseña.
-                    Después se le pide crear una propia.
-                  </p>
                   <div className="flex flex-wrap gap-2">
                     <button
                       type="submit"
@@ -1839,13 +1835,15 @@ export default function AdminDashboard() {
           </div>
 
           <div className="mb-10">
-            <h2 className="text-xl font-semibold text-blue-700 mb-1">
-              Últimos identificadores activados
-            </h2>
+            <div className="mb-4 flex items-center gap-1.5">
+              <h2 className="text-xl font-semibold text-blue-700">
+                Últimos identificadores activados
+              </h2>
+              <HelpHint text="Usá la búsqueda de arriba para encontrar otros." />
+            </div>
             <p className="mb-4 text-sm text-gray-600">
               Mostrando los 5 más recientes
               {mascotasActivadas.length > 5 ? ` de ${mascotasActivadas.length} activados` : ''}.
-              Usá la búsqueda de arriba para encontrar otros.
             </p>
             <div className="overflow-x-auto rounded-lg bg-white shadow-md">
               <table className="min-w-full text-sm">

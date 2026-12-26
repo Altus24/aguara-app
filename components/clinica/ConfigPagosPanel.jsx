@@ -8,6 +8,7 @@ import {
   etiquetaModoAcceso,
 } from "@/lib/chapitas/clinicaAcceso";
 import { listarPagosClinica } from "@/lib/chapitas/clinicaPagos";
+import HelpHint from "@/components/shared/HelpHint";
 import { formatDate, formatDateTime } from "@/lib/dateFormat";
 
 export default function ConfigPagosPanel({ clinica }) {
@@ -47,11 +48,12 @@ export default function ConfigPagosPanel({ clinica }) {
   return (
     <div className="space-y-5">
       <div className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
-        <h3 className="text-sm font-semibold text-slate-900">Estado de acceso</h3>
-        <p className="mt-1 text-sm text-slate-500">
-          Al aprobarse el alta, la clínica tiene {DIAS_PRUEBA_AL_APROBAR} días de uso completo
-          gratis. Después hace falta registrar el pago en Aguará para renovar.
-        </p>
+        <div className="flex items-center gap-1.5">
+          <h3 className="text-sm font-semibold text-slate-900">Estado de acceso</h3>
+          <HelpHint
+            text={`Al aprobarse el alta, la clínica tiene ${DIAS_PRUEBA_AL_APROBAR} días de uso completo gratis. Después hace falta registrar el pago en Aguará para renovar.`}
+          />
+        </div>
         <dl className="mt-4 grid gap-3 sm:grid-cols-2">
           <div className="rounded-lg bg-slate-50 px-3 py-2">
             <dt className="text-xs font-medium text-slate-500">Modo</dt>

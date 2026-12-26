@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 
+import HelpHint from "@/components/shared/HelpHint";
 import EscaneoMapa from "@/components/tutor/EscaneoMapa";
 import { listarEscaneosMascota } from "@/lib/chapitas/tutorPortal";
 import { formatDateTime } from "@/lib/dateFormat";
@@ -53,15 +54,13 @@ export default function EscaneosMascotaSection({ mascotaId, embedded = false }) 
 
   return (
     <section className={shellClass}>
-      <div>
+      <div className="flex items-center gap-1.5">
         {embedded ? (
           <h3 className="text-base font-semibold text-aguara-ink">Escaneos del QR</h3>
         ) : (
           <h2 className="text-lg font-semibold text-aguara-ink">Escaneos del QR</h2>
         )}
-        <p className="mt-1 text-sm text-stone-500">
-          Historial de veces que alguien abrió el identificador, con ubicación cuando está disponible.
-        </p>
+        <HelpHint text="Historial de veces que alguien abrió el identificador, con ubicación cuando está disponible." />
       </div>
 
       {loading ? (

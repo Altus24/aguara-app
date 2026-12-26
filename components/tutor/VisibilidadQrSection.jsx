@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 
+import HelpHint from "@/components/shared/HelpHint";
 import { IconEdit } from "@/components/panel/icons";
 import { PanelModal } from "@/components/panel/ui";
 import { cardClass, primaryBtnClass, secondaryBtnClass } from "@/components/tutor/ui";
@@ -49,7 +50,7 @@ function Casillas({ valor, onChange }) {
 function GrupoDatos({ titulo, opciones, chipClass }) {
   if (!opciones.length) return null;
   return (
-    <div>
+    <div className="min-w-0">
       <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-stone-500">{titulo}</p>
       <ul className="mt-1.5 flex flex-wrap gap-1.5">
         {opciones.map(({ key, label }) => (
@@ -133,11 +134,11 @@ export default function VisibilidadQrSection({ mascotaId }) {
   return (
     <section className={`${cardClass} mb-5 !p-4 sm:!p-4`}>
       <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
+        <div className="flex min-w-0 items-center gap-1.5">
           <h2 className="text-base font-semibold text-aguara-ink">Qué se ve al escanear el QR</h2>
-          <p className="text-xs text-stone-500">
-            {configurada ? SIEMPRE_VISIBLE : `Marcá los datos públicos. ${SIEMPRE_VISIBLE}`}
-          </p>
+          <HelpHint
+            text={configurada ? SIEMPRE_VISIBLE : `Marcá los datos públicos. ${SIEMPRE_VISIBLE}`}
+          />
         </div>
         {configurada ? (
           <button
@@ -156,16 +157,18 @@ export default function VisibilidadQrSection({ mascotaId }) {
 
       {guardada && configurada ? (
         <div className="mt-3 space-y-3">
-          <GrupoDatos
-            titulo="Se ve"
-            opciones={OPCIONES_VISIBILIDAD.filter(({ key }) => guardada[key])}
-            chipClass="bg-emerald-50 text-emerald-800 ring-1 ring-emerald-100"
-          />
-          <GrupoDatos
-            titulo="Oculto"
-            opciones={OPCIONES_VISIBILIDAD.filter(({ key }) => !guardada[key])}
-            chipClass="bg-stone-100 text-stone-500"
-          />
+          <div className="grid grid-cols-2 gap-3">
+            <GrupoDatos
+              titulo="Se ve"
+              opciones={OPCIONES_VISIBILIDAD.filter(({ key }) => guardada[key])}
+              chipClass="bg-emerald-50 text-emerald-800 ring-1 ring-emerald-100"
+            />
+            <GrupoDatos
+              titulo="Oculto"
+              opciones={OPCIONES_VISIBILIDAD.filter(({ key }) => !guardada[key])}
+              chipClass="bg-stone-100 text-stone-500"
+            />
+          </div>
           {sinTelefonos(guardada) ? <AvisoSinTelefono /> : null}
           {msg ? (
             <p className="text-sm text-emerald-700" role="status">
@@ -212,7 +215,10 @@ export default function VisibilidadQrSection({ mascotaId }) {
       >
         {editando ? (
           <form id={FORM_ID} onSubmit={handleSubmit} className="space-y-3">
-            <p className="text-xs text-stone-500">Marcá los datos públicos. {SIEMPRE_VISIBLE}</p>
+            <div className="flex items-center gap-1.5">
+              <p className="text-sm font-medium text-aguara-ink">Datos públicos</p>
+              <HelpHint text={`Marcá los datos públicos. ${SIEMPRE_VISIBLE}`} />
+            </div>
             <Casillas valor={borrador} onChange={setBorrador} />
             {sinTelefonos(borrador) ? <AvisoSinTelefono /> : null}
             {errorTexto}

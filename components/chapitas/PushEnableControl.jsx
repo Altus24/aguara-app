@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 
+import HelpHint from "@/components/shared/HelpHint";
+
 import {
   disablePushNotifications,
   enablePushNotifications,
@@ -95,30 +97,33 @@ export default function PushEnableControl({ audience, audienceId, onEnabledChang
 
   return (
     <div className="flex flex-col items-start gap-1 sm:items-end">
-      {status === "on" ? (
-        <button
-          type="button"
-          disabled={busy}
-          onClick={handleDisable}
-          className="text-sm text-stone-500 underline-offset-2 transition hover:text-aguara-ink hover:underline disabled:opacity-60"
-        >
-          {busy ? "…" : "Desactivar notificaciones"}
-        </button>
-      ) : (
-        <button
-          type="button"
-          disabled={busy || !audienceId}
-          onClick={handleEnable}
-          className="text-sm font-medium text-aguara-orange underline-offset-2 transition hover:underline disabled:opacity-60"
-        >
-          {busy ? "Activando…" : "Activar notificaciones"}
-        </button>
-      )}
-      {iosHint ? (
-        <p className="max-w-[16rem] text-right text-[11px] leading-snug text-stone-400">
-          En iPhone: instalá Aguará en Inicio para recibir avisos con la app cerrada.
-        </p>
-      ) : null}
+      <div className="flex items-center gap-1.5">
+        {status === "on" ? (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={handleDisable}
+            className="text-sm text-stone-500 underline-offset-2 transition hover:text-aguara-ink hover:underline disabled:opacity-60"
+          >
+            {busy ? "…" : "Desactivar notificaciones"}
+          </button>
+        ) : (
+          <button
+            type="button"
+            disabled={busy || !audienceId}
+            onClick={handleEnable}
+            className="text-sm font-medium text-aguara-orange underline-offset-2 transition hover:underline disabled:opacity-60"
+          >
+            {busy ? "Activando…" : "Activar notificaciones"}
+          </button>
+        )}
+        {iosHint ? (
+          <HelpHint
+            text="En iPhone: instalá Aguará en Inicio para recibir avisos con la app cerrada."
+            label="Ayuda: Notificaciones"
+          />
+        ) : null}
+      </div>
       {error ? (
         <p className="max-w-[16rem] text-right text-[11px] text-red-600">{error}</p>
       ) : null}

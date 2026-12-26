@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import HelpHint from "@/components/shared/HelpHint";
 import PasswordInput from "@/components/shared/PasswordInput";
 import { useClinicAuth } from "@/context/ClinicAuthContext";
 
@@ -52,12 +53,12 @@ export default function ClinicaLogin() {
   return (
     <section className="mx-auto w-full max-w-md px-4 py-12">
       <p className="text-center text-sm font-medium text-aguara-orange">Acceso clínicas</p>
-      <h1 className="mt-2 text-center text-2xl font-semibold tracking-tight text-aguara-ink">
-        Iniciar sesión
-      </h1>
-      <p className="mt-2 text-center text-sm leading-6 text-stone-600">
-        Usá el email de la clínica e ingresá tu contraseña.
-      </p>
+      <div className="mt-2 flex items-center justify-center gap-1.5">
+        <h1 className="text-center text-2xl font-semibold tracking-tight text-aguara-ink">
+          Iniciar sesión
+        </h1>
+        <HelpHint text="Usá el email de la clínica e ingresá tu contraseña." />
+      </div>
 
       <form
         onSubmit={handleSubmit}
@@ -80,9 +81,10 @@ export default function ClinicaLogin() {
         <div>
           <label
             htmlFor="clinic-password"
-            className="mb-1 block text-sm font-medium text-stone-800"
+            className="mb-1 flex items-center gap-1.5 text-sm font-medium text-stone-800"
           >
             Contraseña
+            <HelpHint text="Si la cuenta es anterior y todavía no tiene contraseña propia, el ingreso temporal con el email sigue disponible." />
           </label>
           <PasswordInput
             id="clinic-password"
@@ -92,9 +94,6 @@ export default function ClinicaLogin() {
             onChange={(event) => setPassword(event.target.value)}
             className={fieldClass}
           />
-          <p className="mt-1.5 text-xs text-stone-500">
-            Si todavía no creaste una contraseña nueva, el ingreso temporal sigue disponible.
-          </p>
         </div>
 
         {error ? (

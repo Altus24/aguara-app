@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { LogoLink } from "@/components/logo";
+import HelpHint from "@/components/shared/HelpHint";
 import { RegisterForm } from "@/components/qr/register-form";
 import { FormSkeleton } from "@/components/patients/skeletons";
 import { SetupRequired } from "@/components/patients/states";
@@ -49,13 +50,12 @@ export default function RegistrarPage({
 
       <main className="mx-auto w-full max-w-3xl flex-1 px-5 py-8 sm:px-8">
         <p className="text-sm font-medium text-aguara-orange">Registro por QR</p>
-        <h1 className="mt-2 text-3xl font-semibold tracking-tight text-aguara-ink">
-          Formulario en blanco
-        </h1>
-        <p className="mt-2 max-w-xl text-sm leading-6 text-stone-600">
-          Completá tutor y mascota. Los datos se guardan en Supabase y el mismo QR abre el perfil
-          público.
-        </p>
+        <div className="mt-2 flex items-center gap-1.5">
+          <h1 className="text-3xl font-semibold tracking-tight text-aguara-ink">
+            Formulario en blanco
+          </h1>
+          <HelpHint text="Completá tutor y mascota. Los datos se guardan en Supabase y el mismo QR abre el perfil público." />
+        </div>
 
         <div className="mt-8">
           {!isSupabaseConfigured() ? (

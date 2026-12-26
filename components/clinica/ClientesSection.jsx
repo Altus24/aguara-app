@@ -20,6 +20,7 @@ import FichaTutorVista, {
   fichaBtnSecundario,
 } from "@/components/shared/FichaTutorVista";
 import { IconArrowLeft } from "@/components/shared/BackButton";
+import HelpHint from "@/components/shared/HelpHint";
 import {
   IconCalendarPlus,
   IconCard,
@@ -55,7 +56,7 @@ import {
   secondaryBtnClass,
 } from "@/components/clinica/ui";
 import MascotaRegistroFields, {
-  EMPTY_PET_FORM,
+  emptyPetFormConCabecera,
   especieParaGuardar,
   validateMascotaRegistroForm,
 } from "@/components/mascotas/MascotaRegistroFields";
@@ -504,6 +505,7 @@ export default function ClientesSection({
         open={Boolean(clienteEditId)}
         size="xl"
         title={`Editar cliente${clienteEditNombre ? `: ${clienteEditNombre}` : ""}`}
+        help="Si el tutor tiene cuenta Aguará, deberá aceptar el cambio antes de que se aplique a su perfil. Si no, los cambios se aplican solo en esta clínica."
         onClose={() => setClienteEditId(null)}
         footer={
           <button
@@ -544,7 +546,7 @@ export function NuevoClienteForm({ clinicaId, clinicaNombre, onCreated }) {
     dni: "",
   });
   const [mascotaModo, setMascotaModo] = useState("ninguna"); // ninguna | crear | asociar
-  const [petForm, setPetForm] = useState(() => ({ ...EMPTY_PET_FORM }));
+  const [petForm, setPetForm] = useState(() => emptyPetFormConCabecera(clinicaId));
   const [codigoIdentificador, setCodigoIdentificador] = useState("");
   const [mascotaPreview, setMascotaPreview] = useState(null);
   const [pacienteExistenteId, setPacienteExistenteId] = useState("");
@@ -558,6 +560,12 @@ export function NuevoClienteForm({ clinicaId, clinicaNombre, onCreated }) {
   const previewRef = useRef(null);
 
   const clinicasCabecera = useClinicaCabeceraOptions(clinicaId);
+
+  useEffect(() => {
+    setPetForm((f) =>
+      f.clinica_cabecera_id === clinicaId ? f : { ...f, clinica_cabecera_id: clinicaId || "" },
+    );
+  }, [clinicaId]);
 
   useEffect(() => {
     return () => {
@@ -727,12 +735,10 @@ export function NuevoClienteForm({ clinicaId, clinicaNombre, onCreated }) {
   if (creadoOk) {
     return (
       <div className={`${cardClass} space-y-3`}>
-        <h3 className="font-semibold text-aguara-ink">Cliente creado</h3>
-        <p className="text-sm text-stone-600">
-          El tutor entra al portal con su email y el mismo email como contraseña. En el primer
-          ingreso le pedimos crear una contraseña propia. Recordá pedirle que complete calle,
-          localidad y Maps. En este alta solo se guarda una dirección simple, si la cargaste.
-        </p>
+        <h3 className="flex items-center gap-1.5 font-semibold text-aguara-ink">
+          Cliente creado
+          <HelpHint text="El tutor entra al portal con su email y el mismo email como contraseña. En el primer ingreso le pedimos crear una contraseña propia. Recordá pedirle que complete calle, localidad y Maps. En este alta solo se guarda una dirección simple, si la cargaste." />
+        </h3>
         <AvisoAltaTutorClinica />
         <button
           type="button"
@@ -747,13 +753,10 @@ export function NuevoClienteForm({ clinicaId, clinicaNombre, onCreated }) {
 
   return (
     <form onSubmit={handleSubmit} className={`${cardClass} space-y-4`}>
-      <h3 className="font-semibold text-aguara-ink">Nuevo cliente</h3>
-      <p className="text-xs text-stone-500">
-        Con email y teléfono también se crea/vincula el tutor Aguará y aparece en el buscador de
-        Tutores. El primer ingreso al portal es con el email y el mismo email como contraseña;
-        después le pedimos crear una propia. Pedile que complete calle, barrio y Maps en su perfil
-        Aguará (acá solo hay una dirección simple).
-      </p>
+      <div className="flex items-center gap-1.5">
+        <h3 className="font-semibold text-aguara-ink">Nuevo cliente</h3>
+        <HelpHint text="Con email y teléfono también se crea/vincula el tutor Aguará y aparece en el buscador de Tutores. El primer ingreso al portal es con el email y el mismo email como contraseña; después le pedimos crear una propia. Pedile que complete calle, barrio y Maps en su perfil Aguará (acá solo hay una dirección simple)." />
+      </div>
       <AvisoAltaTutorClinica />
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Nombre y apellido" id="cli-nom">
@@ -802,7 +805,12 @@ export function NuevoClienteForm({ clinicaId, clinicaNombre, onCreated }) {
             onChange={(e) => setForm((f) => ({ ...f, dni: e.target.value }))}
           />
         </Field>
-        <Field label="Dirección (opcional)" id="cli-dir" className="sm:col-span-2">
+        <Field
+          label="Dirección (opcional)"
+          id="cli-dir"
+          className="sm:col-span-2"
+          help="El detalle (calle, localidad, Maps) lo completa el tutor en su perfil."
+        >
           <input
             id="cli-dir"
             className={fieldClass}
@@ -810,9 +818,6 @@ export function NuevoClienteForm({ clinicaId, clinicaNombre, onCreated }) {
             onChange={(e) => setForm((f) => ({ ...f, direccion: e.target.value }))}
             placeholder="Referencia breve"
           />
-          <p className="mt-1 text-xs text-stone-500">
-            El detalle (calle, localidad, Maps) lo completa el tutor en su perfil.
-          </p>
         </Field>
       </div>
 
@@ -895,7 +900,11 @@ export function NuevoClienteForm({ clinicaId, clinicaNombre, onCreated }) {
               </p>
             ) : null}
 
-            <Field label="O elegir mascota ya cargada en esta clínica" id="cli-asoc-pac">
+            <Field
+              label="O elegir mascota ya cargada en esta clínica"
+              id="cli-asoc-pac"
+              help="Si elegís una mascota de la clínica, pasa a este cliente. Si usás el identificador, se importa o vincula la ficha Aguará."
+            >
               <OptionCombobox
                 id="cli-asoc-pac"
                 className={fieldClass}
@@ -920,10 +929,6 @@ export function NuevoClienteForm({ clinicaId, clinicaNombre, onCreated }) {
                 ))}
               </OptionCombobox>
             </Field>
-            <p className="text-xs text-stone-500">
-              Si elegís una mascota de la clínica, pasa a este cliente. Si usás el identificador,
-              se importa o vincula la ficha Aguará.
-            </p>
           </div>
         ) : null}
       </div>
@@ -950,7 +955,7 @@ function NuevaMascotaEnClienteForm({
 }) {
   /** 'elegir' | 'crear' | 'existente' */
   const [paso, setPaso] = useState("elegir");
-  const [petForm, setPetForm] = useState(() => ({ ...EMPTY_PET_FORM }));
+  const [petForm, setPetForm] = useState(() => emptyPetFormConCabecera(clinicaId));
   const [chapitaCodigo, setChapitaCodigo] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -964,6 +969,12 @@ function NuevaMascotaEnClienteForm({
   const [busquedaMsg, setBusquedaMsg] = useState("");
 
   const clinicasCabecera = useClinicaCabeceraOptions(clinicaId);
+
+  useEffect(() => {
+    setPetForm((f) =>
+      f.clinica_cabecera_id === clinicaId ? f : { ...f, clinica_cabecera_id: clinicaId || "" },
+    );
+  }, [clinicaId]);
 
   useEffect(() => {
     return () => {
@@ -1133,9 +1144,9 @@ function NuevaMascotaEnClienteForm({
   if (paso === "elegir") {
     return (
       <div className="space-y-4">
-        <p className="text-sm font-medium text-aguara-ink">Agregar mascota</p>
-        <p className="text-sm text-stone-600">
-          ¿La mascota ya está registrada en el sistema Aguará?
+        <p className="flex items-center gap-1.5 text-sm font-medium text-aguara-ink">
+          Agregar mascota
+          <HelpHint text="¿La mascota ya está registrada en el sistema Aguará? Sí, ya existe: buscá por N° de sistema o QR para asociar o pedir acceso en Red Aguará. No, es nueva: creá la ficha acá y asociala a este cliente." />
         </p>
         <div className="grid gap-3 sm:grid-cols-2">
           <button
@@ -1148,9 +1159,6 @@ function NuevaMascotaEnClienteForm({
             }}
           >
             <p className="text-sm font-semibold text-aguara-ink">Sí, ya existe</p>
-            <p className="mt-1 text-xs text-stone-600">
-              Buscá por N° de sistema o QR: asociar o pedir acceso en Red Aguará.
-            </p>
           </button>
           <button
             type="button"
@@ -1162,9 +1170,6 @@ function NuevaMascotaEnClienteForm({
             }}
           >
             <p className="text-sm font-semibold text-aguara-ink">No, es nueva</p>
-            <p className="mt-1 text-xs text-stone-600">
-              Creá la ficha acá y asociála a este cliente.
-            </p>
           </button>
         </div>
         {onCancel ? (
@@ -1179,9 +1184,9 @@ function NuevaMascotaEnClienteForm({
   if (paso === "existente") {
     return (
       <div className="space-y-4">
-        <p className="text-sm font-medium text-aguara-ink">Mascota en Red Aguará</p>
-        <p className="text-sm text-stone-500">
-          Ingresá el N° de sistema (AG-…) o el código del identificador QR.
+        <p className="flex items-center gap-1.5 text-sm font-medium text-aguara-ink">
+          Mascota en Red Aguará
+          <HelpHint text="Ingresá el N° de sistema (AG-…) o el código del identificador QR." />
         </p>
         <form onSubmit={handleBuscarExistente} className="flex flex-col gap-3 sm:flex-row">
           <input
@@ -1443,11 +1448,6 @@ export function EditarClienteForm({
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
-      <p className="text-sm text-stone-500">
-        {cliente.tutor_id
-          ? "Si el tutor tiene cuenta Aguará, deberá aceptar el cambio antes de que se aplique a su perfil."
-          : "Los cambios se aplican solo en esta clínica."}
-      </p>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Nombre y apellido" id="modal-edit-nom">
           <input
@@ -1792,12 +1792,16 @@ export function FichaCliente({
             <form onSubmit={handleSavePerfil} className="space-y-3 p-4 sm:p-5">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
-                  <h2 className="text-base font-semibold text-slate-900">Editar tutor</h2>
-                  <p className="mt-0.5 text-xs text-slate-500">
-                    {cliente.tutor_id
-                      ? "Si el tutor tiene cuenta Aguará, deberá aceptar el cambio antes de que se aplique a su perfil."
-                      : "Los cambios se aplican solo en esta clínica."}
-                  </p>
+                  <h2 className="flex items-center gap-1.5 text-base font-semibold text-slate-900">
+                    Editar tutor
+                    <HelpHint
+                      text={
+                        cliente.tutor_id
+                          ? "Si el tutor tiene cuenta Aguará, deberá aceptar el cambio antes de que se aplique a su perfil."
+                          : "Los cambios se aplican solo en esta clínica."
+                      }
+                    />
+                  </h2>
                 </div>
                 <button
                   type="button"

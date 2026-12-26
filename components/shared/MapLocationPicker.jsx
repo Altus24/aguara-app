@@ -14,6 +14,7 @@ import {
   IncompleteDot,
   withIncompleteFieldClass,
 } from "@/components/clinica/ui";
+import HelpHint from "@/components/shared/HelpHint";
 import {
   GPS_AUTO_SEND_MAX_ACCURACY_M,
   formatAccuracyLabel,
@@ -598,6 +599,7 @@ export default function MapLocationPicker({
           <IncompleteDot show={addressIncomplete} />
           Dirección{" "}
           {required ? "*" : <span className="font-normal text-stone-500">(opcional)</span>}
+          <HelpHint text="Escribí para buscar, acercá con +/−, tocá el mapa o arrastrá el pin." />
         </label>
         <div className="flex gap-2">
           <input
@@ -730,10 +732,6 @@ export default function MapLocationPicker({
           placeholder="https://maps.google.com/… o marcá el punto abajo"
         />
       </div>
-
-      <p className="text-xs text-stone-500">
-        Escribí para buscar, acercá con +/−, tocá el mapa o arrastrá el pin.
-      </p>
 
       <div className="overflow-hidden rounded-xl border border-stone-200 bg-white">
         <div className="relative h-52 w-full sm:h-64">

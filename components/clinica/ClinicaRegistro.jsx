@@ -4,11 +4,14 @@ import OptionCombobox from "@/components/ui/OptionCombobox";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
+import AceptacionLegal from "@/components/auth/AceptacionLegal";
+import HelpHint from "@/components/shared/HelpHint";
 import MapLocationPicker from "@/components/shared/MapLocationPicker";
 import PasswordRulesHint from "@/components/auth/PasswordRulesHint";
 import PasswordInput from "@/components/shared/PasswordInput";
+import { MENSAJE_ACEPTACION_REQUERIDA } from "@/lib/legal";
 import { getAuthSession, sessionEmail } from "@/lib/chapitas/authAguara";
 import { validarPasswordNueva } from "@/lib/chapitas/authPassword";
 import { confirmGuardar } from "@/lib/confirmAction";
@@ -57,23 +60,54 @@ const emptyForm = {
 };
 
 export default function ClinicaRegistro({ embedded = false, google = false }) {
-  const { register, isAuthenticated, authLoading } = useClinicAuth();
+  const { register, isAuthenticated, authLoading, hydrateFromAuth } = useClinicAuth();
   const router = useRouter();
   const [form, setForm] = useState(emptyForm);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [needsEmailConfirm, setNeedsEmailConfirm] = useState(false);
+  const [aceptaTerminos, setAceptaTerminos] = useState(false);
+  const [aceptaPrivacidad, setAceptaPrivacidad] = useState(false);
+  const registradoRef = useRef(false);
 
   const provincias = useMemo(() => provinciasDisponibles(), []);
   const ciudades = useMemo(() => ciudadesDeProvincia(form.provincia), [form.provincia]);
   const serviciosOpts = useMemo(() => nombresCatalogoServicios(), []);
   const [serviciosAbiertos, setServiciosAbiertos] = useState(false);
 
+  // Next oculta la página al navegar en vez de desmontarla: las contraseñas se
+  // vacían siempre; el resto del formulario, solo si el registro ya se envió.
+  useLayoutEffect(() => {
+    return () => {
+      setForm((prev) => ({ ...prev, password: "", passwordConfirm: "" }));
+      if (!registradoRef.current) return;
+      registradoRef.current = false;
+      setForm(emptyForm);
+      setServiciosAbiertos(false);
+      setAceptaTerminos(false);
+      setAceptaPrivacidad(false);
+      setError("");
+    };
+  }, []);
+
   useEffect(() => {
     if (!authLoading && isAuthenticated) {
       router.replace("/clinica");
     }
   }, [authLoading, isAuthenticated, router]);
+
+  // Si el mail ya se confirmó y la ficha existe, no volver a pedir el alta.
+  useEffect(() => {
+    if (authLoading || isAuthenticated) return;
+    let cancelled = false;
+    hydrateFromAuth()
+      .then((row) => {
+        if (!cancelled && row?.id) router.replace("/clinica");
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [authLoading, hydrateFromAuth, isAuthenticated, router]);
 
   useEffect(() => {
     if (!google) return;
@@ -140,8 +174,13 @@ export default function ClinicaRegistro({ embedded = false, google = false }) {
         return;
       }
     }
+    if (!aceptaTerminos || !aceptaPrivacidad) {
+      setError(MENSAJE_ACEPTACION_REQUERIDA);
+      return;
+    }
     if (!(await confirmGuardar("el registro de la clínica"))) return;
     setSubmitting(true);
+    registradoRef.current = true;
     try {
       const seleccion = [...(form.servicios || [])];
       const otra = String(form.servicio_otro || "").trim();
@@ -165,6 +204,7 @@ export default function ClinicaRegistro({ embedded = false, google = false }) {
         director_nombre: form.director_nombre,
         director_matricula: form.director_matricula,
         director_email: form.director_email,
+        aceptaLegal: aceptaTerminos && aceptaPrivacidad,
       };
       if (!payload.sin_local_comercial && !String(payload.ciudad || "").trim()) {
         const coords = coordsDesdeMapsUrl(payload.maps_url);
@@ -198,11 +238,12 @@ export default function ClinicaRegistro({ embedded = false, google = false }) {
 
       const result = await register(payload);
       if (result?.needsEmailConfirm) {
-        setNeedsEmailConfirm(true);
+        router.replace("/login?rol=clinica&registered=1");
         return;
       }
       router.replace("/clinica");
     } catch (err) {
+      registradoRef.current = false;
       setError(err instanceof Error ? err.message : "No se pudo registrar la clínica.");
     } finally {
       setSubmitting(false);
@@ -285,6 +326,7 @@ export default function ClinicaRegistro({ embedded = false, google = false }) {
               >
                 <IncompleteDot show={isBlankValue(form.password)} />
                 Contraseña
+                <HelpHint text="Después de confirmar el email, vas a entrar con esta contraseña." />
               </label>
               <PasswordInput
                 id="reg-password"
@@ -352,12 +394,9 @@ export default function ClinicaRegistro({ embedded = false, google = false }) {
                 }))
               }
             />
-            <span>
+            <span className="inline-flex items-center gap-1.5">
               <span className="font-medium">Sin local comercial</span>
-              <span className="mt-0.5 block text-xs text-stone-500">
-                Para servicio a domicilio. No se pide dirección; los departamentos son las zonas
-                de cobertura.
-              </span>
+              <HelpHint text="Para servicio a domicilio. No se pide dirección; los departamentos son las zonas de cobertura." />
             </span>
           </label>
         </div>
@@ -389,9 +428,7 @@ export default function ClinicaRegistro({ embedded = false, google = false }) {
               <p className="mb-1 flex items-center gap-1.5 text-sm font-medium text-stone-800">
                 <IncompleteDot show={isBlankValue(form.zonas_cobertura)} />
                 Zonas de cobertura
-              </p>
-              <p className="mb-2 text-xs text-stone-500">
-                Marcá los departamentos donde ofrecés atención a domicilio.
+                <HelpHint text="Marcá los departamentos donde ofrecés atención a domicilio." />
               </p>
               <div
                 className={`grid max-h-56 gap-2 overflow-y-auto p-3 sm:grid-cols-2 ${
@@ -463,12 +500,9 @@ export default function ClinicaRegistro({ embedded = false, google = false }) {
         </div>
 
         <div className="relative">
-          <p className="mb-1 text-sm font-medium text-stone-800">
+          <p className="mb-1 flex items-center gap-1.5 text-sm font-medium text-stone-800">
             Servicios que ofrecen (opcional)
-          </p>
-          <p className="mb-2 text-xs text-stone-500">
-            Se activan en la agenda. Si no marcás ninguno, quedan los servicios básicos por
-            defecto (consulta, vacunación, urgencias).
+            <HelpHint text="Se activan en la agenda. Si no marcás ninguno, quedan los servicios básicos por defecto (consulta, vacunación, urgencias)." />
           </p>
           <button
             type="button"
@@ -541,11 +575,10 @@ export default function ClinicaRegistro({ embedded = false, google = false }) {
         </div>
 
         <div className="border-t border-stone-100 pt-4">
-          <h2 className="text-sm font-semibold text-aguara-ink">Director técnico</h2>
-          <p className="mt-1 text-xs leading-5 text-stone-500">
-            Obligatorio. Debe ser un veterinario matriculado; queda asociado al perfil de la
-            clínica.
-          </p>
+          <div className="flex items-center gap-1.5">
+            <h2 className="text-sm font-semibold text-aguara-ink">Director técnico</h2>
+            <HelpHint text="Obligatorio. Debe ser un veterinario matriculado; queda asociado al perfil de la clínica." />
+          </div>
           <div className="mt-3 space-y-4">
             <div>
               <label
@@ -608,11 +641,16 @@ export default function ClinicaRegistro({ embedded = false, google = false }) {
           </div>
         </div>
 
-        {needsEmailConfirm ? (
-          <p className="text-sm text-emerald-700" role="status">
-            Te enviamos un email para confirmar la cuenta. Después iniciá sesión.
-          </p>
-        ) : null}
+        <div className="border-t border-stone-100 pt-4">
+          <AceptacionLegal
+            idPrefix="reg-clinica"
+            audience="clinica"
+            terminos={aceptaTerminos}
+            privacidad={aceptaPrivacidad}
+            onTerminosChange={setAceptaTerminos}
+            onPrivacidadChange={setAceptaPrivacidad}
+          />
+        </div>
 
         {error ? (
           <p className="text-sm text-red-700" role="alert">
@@ -636,13 +674,12 @@ export default function ClinicaRegistro({ embedded = false, google = false }) {
   return (
     <section className="mx-auto w-full max-w-lg px-4 py-12">
       <p className="text-center text-sm font-medium text-aguara-orange">Clínicas</p>
-      <h1 className="mt-2 text-center text-2xl font-semibold tracking-tight text-aguara-ink">
-        Registrar clínica
-      </h1>
-      <p className="mt-2 text-center text-sm leading-6 text-stone-600">
-        Solo veterinarios matriculados pueden crear una cuenta. Debés designar un director
-        técnico al crear el perfil.
-      </p>
+      <div className="mt-2 flex items-center justify-center gap-1.5">
+        <h1 className="text-center text-2xl font-semibold tracking-tight text-aguara-ink">
+          Registrar clínica
+        </h1>
+        <HelpHint text="Solo veterinarios matriculados pueden crear una cuenta. Debés designar un director técnico al crear el perfil." />
+      </div>
 
       {formBody}
 

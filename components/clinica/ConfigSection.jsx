@@ -5,6 +5,7 @@ import OptionCombobox from "@/components/ui/OptionCombobox";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import SignaturePad from "@/components/clinica/SignaturePad";
+import HelpHint from "@/components/shared/HelpHint";
 import PanelVistaPreferida from "@/components/shared/PanelVistaPreferida";
 import ReadField from "@/components/shared/ReadField";
 import { confirmEliminar } from "@/lib/confirmAction";
@@ -20,7 +21,7 @@ import {
   secondaryBtnClass,
   withIncompleteFieldClass,
 } from "@/components/clinica/ui";
-import { IconEdit, IconEye, IconPlus, IconTrash } from "@/components/panel/icons";
+import { IconCopy, IconEdit, IconEye, IconExternalLink, IconMapPin, IconPhone, IconPlus, IconTrash } from "@/components/panel/icons";
 import { PanelModal, PanelPageHeader, panelPrimaryBtn, panelSecondaryBtn } from "@/components/panel/ui";
 import {
   actualizarVeterinario,
@@ -67,52 +68,131 @@ import {
   IMAGE_UPLOAD_TYPES,
   prepareImageFileForUpload,
 } from "@/lib/compressImage";
+import ClinicaNotificacionesCampos from "@/components/clinica/ClinicaNotificacionesCampos";
+import RegistroLegalClinica from "@/components/clinica/RegistroLegalClinica";
 import ConfigPagosPanel from "@/components/clinica/ConfigPagosPanel";
+import BackupDatosPanel from "@/components/clinica/BackupDatosPanel";
 import EsquemaVacunacionConfig from "@/components/clinica/EsquemaVacunacionConfig";
 import RecetaConfigPanel from "@/components/clinica/RecetaConfigPanel";
 import MfaSettingsPanel from "@/components/auth/MfaSettingsPanel";
+import AuthUpgradeForm from "@/components/auth/AuthUpgradeForm";
+import { useClinicAuth } from "@/context/ClinicAuthContext";
 import { useClinicAccess } from "@/context/ClinicAccessContext";
+import { faltantesPerfilClinica } from "@/lib/chapitas/setupTareas";
+import {
+  emptyClinicaNotifForm,
+  pedirPermisoNotificacionesClinica,
+} from "@/lib/chapitas/clinicaNotifPrefs";
+import { labelsFromCanales } from "@/lib/chapitas/notifCanales";
 
 const SUBTABS = [
   { id: "ubicacion", label: "Perfil" },
   { id: "receta", label: "Receta" },
-  { id: "horarios", label: "Horario" },
-  { id: "servicios", label: "Servicios" },
   { id: "esquemas", label: "Esquemas" },
   { id: "vets", label: "Veterinarios" },
   { id: "pagos", label: "Pagos" },
   { id: "seguridad", label: "Seguridad" },
+  { id: "datos", label: "Datos" },
 ];
 
 const CONFIG_TAB_KEY = "aguara_clinica_config_tab";
 const CONFIG_TAB_IDS = new Set(SUBTABS.map((item) => item.id));
+/** Pestañas que ahora viven dentro del perfil. */
+const CONFIG_TAB_ALIASES = { horarios: "ubicacion", servicios: "ubicacion" };
+
+function normalizeConfigTab(tab) {
+  const mapped = CONFIG_TAB_ALIASES[tab] || tab;
+  return CONFIG_TAB_IDS.has(mapped) ? mapped : "ubicacion";
+}
 
 function readConfigTab() {
   if (typeof window === "undefined") return "ubicacion";
   try {
     const stored = window.sessionStorage.getItem(CONFIG_TAB_KEY);
-    return CONFIG_TAB_IDS.has(stored) ? stored : "ubicacion";
+    return normalizeConfigTab(stored);
   } catch {
     return "ubicacion";
   }
 }
 
-export default function ConfigSection({ clinica, onSaved, compactHeader = false }) {
+export default function ConfigSection({
+  clinica,
+  onSaved,
+  compactHeader = false,
+  legalPendiente = false,
+  onLegalAceptado,
+  configFocus = null,
+  tabsIncompletas = null,
+  onSetupChanged,
+}) {
   const [tab, setTab] = useState(readConfigTab);
-  const { canConfig } = useClinicAccess();
+  const { needsAuthUpgrade, upgradePassword, signInWithGoogle } = useClinicAuth();
+  const { canConfig, canViewOps } = useClinicAccess();
+  const subtabs = canViewOps ? SUBTABS : SUBTABS.filter((item) => item.id !== "datos");
+  const tabActivo = tab === "datos" && !canViewOps ? "ubicacion" : tab;
+  const tabSinBloqueo = tabActivo === "pagos" || tabActivo === "seguridad" || tabActivo === "datos";
+  const [editarPerfilTick, setEditarPerfilTick] = useState(0);
+  const [abrirHorariosTick, setAbrirHorariosTick] = useState(0);
+  const [abrirServiciosTick, setAbrirServiciosTick] = useState(0);
+  const [abrirNuevoVetTick, setAbrirNuevoVetTick] = useState(0);
+  const incompletas = tabsIncompletas || new Set();
 
   function selectTab(next) {
-    setTab(next);
+    const mapped = normalizeConfigTab(next);
+    setTab(mapped);
     try {
-      window.sessionStorage.setItem(CONFIG_TAB_KEY, next);
+      window.sessionStorage.setItem(CONFIG_TAB_KEY, mapped);
     } catch {
       /* ignore */
     }
   }
 
+  const [legalAbierto, setLegalAbierto] = useState(false);
+
+  useEffect(() => {
+    if (!configFocus?.tick) return;
+    const rawTab = configFocus.tab;
+    if (rawTab) {
+      selectTab(rawTab);
+    }
+    if (configFocus.legal) setLegalAbierto(true);
+    if (configFocus.editarPerfil) setEditarPerfilTick((n) => n + 1);
+    if (configFocus.abrirHorarios || rawTab === "horarios") {
+      setAbrirHorariosTick((n) => n + 1);
+    }
+    if (configFocus.abrirServicios || rawTab === "servicios") {
+      setAbrirServiciosTick((n) => n + 1);
+    }
+    if (configFocus.abrirNuevoVet) {
+      setAbrirNuevoVetTick((n) => n + 1);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [configFocus?.tick]);
+
+  function marcarSetupCambiado() {
+    onSetupChanged?.();
+  }
+
   const content = (
     <>
-      {!canConfig && tab !== "pagos" && tab !== "seguridad" ? (
+      {legalPendiente ? (
+        <>
+          <PanelModal
+            open={legalAbierto}
+            title="Completá el registro"
+            onClose={() => setLegalAbierto(false)}
+          >
+            <RegistroLegalClinica
+              clinicaId={clinica.id}
+              onCompletado={() => {
+                setLegalAbierto(false);
+                onLegalAceptado?.();
+              }}
+            />
+          </PanelModal>
+        </>
+      ) : null}
+      {!canConfig && !tabSinBloqueo ? (
         <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
           Acceso en solo lectura: podés consultar la configuración, pero no modificarla hasta
           renovar el plan.
@@ -120,20 +200,65 @@ export default function ConfigSection({ clinica, onSaved, compactHeader = false 
       ) : null}
       <div
         className={
-          !canConfig && tab !== "pagos" && tab !== "seguridad"
+          !canConfig && !tabSinBloqueo
             ? "pointer-events-none opacity-70"
             : undefined
         }
       >
-        {tab === "ubicacion" ? <Ubicacion clinica={clinica} onSaved={onSaved} /> : null}
-        {tab === "receta" ? <RecetaConfigPanel clinica={clinica} onSaved={onSaved} /> : null}
-        {tab === "vets" ? <Veterinarios clinicaId={clinica.id} /> : null}
-        {tab === "servicios" ? <Servicios clinicaId={clinica.id} /> : null}
-        {tab === "esquemas" ? <EsquemaVacunacionConfig clinicaId={clinica.id} /> : null}
-        {tab === "horarios" ? <Horarios clinicaId={clinica.id} /> : null}
-        {tab === "seguridad" ? <MfaSettingsPanel email={clinica.email} /> : null}
+        <div hidden={tabActivo !== "ubicacion"}>
+          <Ubicacion
+            clinica={clinica}
+            onSaved={(updated) => {
+              onSaved?.(updated);
+              marcarSetupCambiado();
+            }}
+            legalPendiente={legalPendiente}
+            startEditTick={editarPerfilTick}
+            startHorariosTick={abrirHorariosTick}
+            startServiciosTick={abrirServiciosTick}
+            onSetupChanged={marcarSetupCambiado}
+          />
+        </div>
+        {tabActivo === "receta" ? <RecetaConfigPanel clinica={clinica} onSaved={onSaved} /> : null}
+        {tabActivo === "vets" ? (
+          <Veterinarios
+            clinicaId={clinica.id}
+            onChanged={marcarSetupCambiado}
+            startCreateTick={abrirNuevoVetTick}
+          />
+        ) : null}
+        {tabActivo === "esquemas" ? <EsquemaVacunacionConfig clinicaId={clinica.id} /> : null}
+        {tabActivo === "seguridad" ? (
+          <div className="space-y-4">
+            {needsAuthUpgrade ? (
+              <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+                <div className="flex items-center gap-1.5">
+                  <h3 className="text-sm font-semibold text-slate-900">Creá tu contraseña</h3>
+                  <HelpHint text="Ingresaste con tu email como contraseña temporal. Elegí una contraseña segura o vinculá Google para proteger la cuenta." />
+                </div>
+                {clinica.email ? (
+                  <p className="text-sm text-slate-500">
+                    Cuenta: <span className="font-medium text-slate-700">{clinica.email}</span>
+                  </p>
+                ) : null}
+                <AuthUpgradeForm
+                  email={clinica.email}
+                  rol="clinica"
+                  onUpgradePassword={upgradePassword}
+                  onGoogle={() => signInWithGoogle("/clinica")}
+                  className="space-y-3"
+                />
+              </div>
+            ) : null}
+            <MfaSettingsPanel
+              key={clinica.auth_user_id || "legacy"}
+              email={clinica.email}
+            />
+          </div>
+        ) : null}
+        {tabActivo === "datos" && canViewOps ? <BackupDatosPanel clinica={clinica} /> : null}
       </div>
-      {tab === "pagos" ? <ConfigPagosPanel clinica={clinica} /> : null}
+      {tabActivo === "pagos" ? <ConfigPagosPanel clinica={clinica} /> : null}
     </>
   );
 
@@ -142,23 +267,30 @@ export default function ConfigSection({ clinica, onSaved, compactHeader = false 
       <div className="config-v3 space-y-6">
         <PanelPageHeader
           title="Configuración"
-          subtitle="Perfil, receta, horarios, servicios, equipo y pagos"
+          subtitle="Perfil, receta, esquemas, equipo, pagos y backup"
         />
         <div className="flex flex-wrap gap-1 border-b border-slate-200">
-          {SUBTABS.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => selectTab(item.id)}
-              className={`px-4 py-2 text-sm font-medium transition ${
-                tab === item.id
-                  ? "border-b-2 border-[#f37021] text-[#f37021]"
-                  : "text-slate-500 hover:text-slate-800"
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
+          {subtabs.map((item) => {
+            const incompleta = incompletas.has(item.id);
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => selectTab(item.id)}
+                className={`relative px-4 py-2 text-sm font-medium transition ${
+                  tabActivo === item.id
+                    ? "border-b-2 border-[#f37021] text-[#f37021]"
+                    : "text-slate-500 hover:text-slate-800"
+                }`}
+                aria-label={incompleta ? `${item.label} (información incompleta)` : item.label}
+              >
+                {item.label}
+                {incompleta ? (
+                  <IncompleteDot show className="absolute right-1.5 top-1.5 !h-2 !w-2" />
+                ) : null}
+              </button>
+            );
+          })}
         </div>
         {content}
       </div>
@@ -167,25 +299,32 @@ export default function ConfigSection({ clinica, onSaved, compactHeader = false 
 
   return (
     <div className="space-y-5">
-      <div>
+      <div className="flex items-center gap-1.5">
         <h2 className="text-lg font-semibold text-aguara-ink">Configuración</h2>
-        <p className="text-sm text-stone-500">Datos del local, equipo y servicios</p>
+        <HelpHint text="Datos del local, equipo y backup" label="Ayuda: Configuración" />
       </div>
       <div className="flex flex-wrap gap-2">
-        {SUBTABS.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => selectTab(item.id)}
-            className={`rounded-lg px-3 py-1.5 text-sm font-medium ${
-              tab === item.id
-                ? "bg-aguara-orange text-white"
-                : "bg-stone-100 text-stone-700 hover:bg-stone-200"
-            }`}
-          >
-            {item.label}
-          </button>
-        ))}
+        {subtabs.map((item) => {
+          const incompleta = incompletas.has(item.id);
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => selectTab(item.id)}
+              className={`relative rounded-lg px-3 py-1.5 text-sm font-medium ${
+                tabActivo === item.id
+                  ? "bg-aguara-orange text-white"
+                  : "bg-stone-100 text-stone-700 hover:bg-stone-200"
+              }`}
+              aria-label={incompleta ? `${item.label} (información incompleta)` : item.label}
+            >
+              {item.label}
+              {incompleta ? (
+                <IncompleteDot show className="absolute -right-0.5 -top-0.5 !h-2 !w-2 ring-2 ring-white" />
+              ) : null}
+            </button>
+          );
+        })}
       </div>
       {content}
     </div>
@@ -215,27 +354,92 @@ function buildClinicaPerfilForm(clinica) {
     descripcion: clinica.descripcion || "",
     maps_url: clinica.maps_url || "",
     permite_citas_tutor: clinica.permite_citas_tutor !== false,
+    ...emptyClinicaNotifForm(clinica),
   };
 }
 
-function clinicaPerfilCompleto(clinica) {
-  if (!String(clinica?.nombre || "").trim() || !String(clinica?.telefono || "").trim()) {
-    return false;
-  }
-  if (clinica.sin_local_comercial) {
-    const zonas = normalizeZonasCobertura(
-      clinica.zonas_cobertura?.length
-        ? clinica.zonas_cobertura
-        : clinica.ciudad
-          ? String(clinica.ciudad).split(",")
-          : [],
-    );
-    return zonas.length > 0;
-  }
-  return Boolean(String(clinica.direccion || "").trim() && String(clinica.ciudad || "").trim());
+function LinkTurneroCard({
+  turneroPath,
+  turneroUrl,
+  enabled,
+  linkMsg,
+  onCopy,
+}) {
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm sm:px-5">
+      <div className="flex items-center justify-between gap-3">
+        <p className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-slate-500">
+          Link del turnero
+          {!enabled ? (
+            <HelpHint text="Activá los turnos online en el perfil para compartir este link." />
+          ) : null}
+        </p>
+        {enabled ? (
+          <div className="flex shrink-0 items-center gap-0.5">
+            <button
+              type="button"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 transition hover:bg-[#fff4eb] hover:text-[#f37021]"
+              title="Copiar link del turnero"
+              aria-label="Copiar link del turnero"
+              onClick={onCopy}
+            >
+              <IconCopy className="h-4 w-4" />
+            </button>
+            <a
+              href={turneroPath}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 transition hover:bg-[#fff4eb] hover:text-[#f37021]"
+              title="Abrir turnero"
+              aria-label="Abrir turnero"
+            >
+              <IconExternalLink className="h-4 w-4" />
+            </a>
+          </div>
+        ) : null}
+      </div>
+      {enabled ? (
+        <p className="mt-0.5 break-all text-xs font-medium text-slate-700">{turneroUrl}</p>
+      ) : (
+        <p className="mt-0.5 text-sm text-slate-500">—</p>
+      )}
+      {enabled && linkMsg ? (
+        <p className="mt-1 text-xs text-emerald-700">{linkMsg}</p>
+      ) : null}
+    </div>
+  );
 }
 
-function Ubicacion({ clinica, onSaved }) {
+function PerfilSeccionTitulo({ title, onAdd, addLabel, incomplete = false, help }) {
+  return (
+    <div className="flex items-center gap-1.5">
+      <p className="text-sm font-semibold text-aguara-ink">{title}</p>
+      {help ? <HelpHint text={help} /> : null}
+      <IncompleteDot show={incomplete} />
+      {onAdd ? (
+        <button
+          type="button"
+          className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-[#f37021] transition hover:bg-[#fff4eb]"
+          title={addLabel}
+          aria-label={addLabel}
+          onClick={onAdd}
+        >
+          <IconPlus className="h-4 w-4" />
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+function Ubicacion({
+  clinica,
+  onSaved,
+  legalPendiente = false,
+  startEditTick = 0,
+  startHorariosTick = 0,
+  startServiciosTick = 0,
+  onSetupChanged,
+}) {
   const [form, setForm] = useState(() => buildClinicaPerfilForm(clinica));
   const [logoUrl, setLogoUrl] = useState(clinica.logo_url || "");
   const [logoFile, setLogoFile] = useState(null);
@@ -248,7 +452,10 @@ function Ubicacion({ clinica, onSaved }) {
   const [error, setError] = useState("");
   const [logoError, setLogoError] = useState("");
   const [linkMsg, setLinkMsg] = useState("");
-  const [editing, setEditing] = useState(() => !clinicaPerfilCompleto(clinica));
+  const [editing, setEditing] = useState(false);
+  const [enablingNotif, setEnablingNotif] = useState(false);
+  const [notifPendingChecked, setNotifPendingChecked] = useState(null);
+  const [notifFeedback, setNotifFeedback] = useState({ type: "", text: "" });
   const clinicaIdRef = useRef(clinica.id);
 
   const turneroPath = pathTurneroClinica(clinica.id);
@@ -283,6 +490,9 @@ function Ubicacion({ clinica, onSaved }) {
   const provincias = useMemo(() => provinciasDisponibles(), []);
   const ciudades = useMemo(() => ciudadesDeProvincia(form.provincia), [form.provincia]);
   const [serviciosActivos, setServiciosActivos] = useState([]);
+  const [horariosApertura, setHorariosApertura] = useState([]);
+  const [horarioModalOpen, setHorarioModalOpen] = useState(false);
+  const [serviciosModalOpen, setServiciosModalOpen] = useState(false);
 
   function resetFromClinica(next = clinica) {
     setForm(buildClinicaPerfilForm(next));
@@ -294,6 +504,8 @@ function Ubicacion({ clinica, onSaved }) {
     setError("");
     setLogoError("");
     setMessage("");
+    setNotifFeedback({ type: "", text: "" });
+    setNotifPendingChecked(null);
   }
 
   useEffect(() => {
@@ -306,21 +518,51 @@ function Ubicacion({ clinica, onSaved }) {
       .catch(() => {
         if (!cancelled) setServiciosActivos([]);
       });
+    listarHorarios(clinica.id)
+      .then((rows) => {
+        if (cancelled) return;
+        setHorariosApertura(
+          (rows || [])
+            .filter((h) => !h.veterinario_id && h.activo !== false)
+            .sort((a, b) => Number(a.dia_semana) - Number(b.dia_semana)),
+        );
+      })
+      .catch(() => {
+        if (!cancelled) setHorariosApertura([]);
+      });
     return () => {
       cancelled = true;
     };
-  }, [clinica.id, editing]);
+  }, [clinica.id, editing, horarioModalOpen, serviciosModalOpen]);
+
+  useEffect(() => {
+    if (!startEditTick) return;
+    setEditing(true);
+  }, [startEditTick]);
+
+  useEffect(() => {
+    if (!startHorariosTick) return;
+    setEditing(false);
+    setServiciosModalOpen(false);
+    setHorarioModalOpen(true);
+  }, [startHorariosTick]);
+
+  useEffect(() => {
+    if (!startServiciosTick) return;
+    setEditing(false);
+    setHorarioModalOpen(false);
+    setServiciosModalOpen(true);
+  }, [startServiciosTick]);
 
   useEffect(() => {
     resetFromClinica(clinica);
-    // Solo forzar edición al cambiar de clínica o en el primer mount si falta completar.
-    // Tras guardar, onSaved actualiza `clinica` y no debe reabrir el formulario.
+    // Al cambiar de clínica, volver a la vista. El formulario no se abre solo si faltan datos.
     if (clinicaIdRef.current !== clinica.id) {
       clinicaIdRef.current = clinica.id;
-      setEditing(!clinicaPerfilCompleto(clinica));
+      setEditing(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clinica.id, clinica.logo_url, clinica.nombre, clinica.telefono, clinica.direccion, clinica.sin_local_comercial, clinica.ciudad, clinica.provincia, clinica.zonas_cobertura, clinica.especies_aceptadas, clinica.especies_otros, clinica.descripcion, clinica.maps_url, clinica.permite_citas_tutor]);
+  }, [clinica.id, clinica.logo_url, clinica.nombre, clinica.telefono, clinica.direccion, clinica.sin_local_comercial, clinica.ciudad, clinica.provincia, clinica.zonas_cobertura, clinica.especies_aceptadas, clinica.especies_otros, clinica.descripcion, clinica.maps_url, clinica.permite_citas_tutor, clinica.notif_push_mobile, clinica.notif_canales]);
 
   useEffect(() => {
     return () => {
@@ -358,6 +600,40 @@ function Ubicacion({ clinica, onSaved }) {
     }
     resetFromClinica(clinica);
     setEditing(false);
+  }
+
+  async function handleToggleNotifMobile(checked) {
+    setError("");
+    setNotifFeedback({ type: "", text: "" });
+    setNotifPendingChecked(checked);
+    setEnablingNotif(true);
+    try {
+      if (!checked) {
+        const { disablePushNotifications } = await import("@/lib/chapitas/pushClient");
+        await disablePushNotifications();
+        setForm((f) => ({ ...f, notif_push_mobile: false }));
+        setNotifFeedback({
+          type: "ok",
+          text: "Notificaciones push desactivadas. Guardá el perfil para confirmar.",
+        });
+        return;
+      }
+      await pedirPermisoNotificacionesClinica(clinica.id);
+      setForm((f) => ({ ...f, notif_push_mobile: true }));
+      setNotifFeedback({
+        type: "ok",
+        text: "Notificaciones push activadas. Guardá el perfil para confirmar.",
+      });
+    } catch (err) {
+      setForm((f) => ({ ...f, notif_push_mobile: false }));
+      setNotifFeedback({
+        type: "error",
+        text: err instanceof Error ? err.message : "No se pudieron activar las notificaciones.",
+      });
+    } finally {
+      setNotifPendingChecked(null);
+      setEnablingNotif(false);
+    }
   }
 
   async function handleSubmit(event) {
@@ -408,6 +684,8 @@ function Ubicacion({ clinica, onSaved }) {
         maps_url: form.maps_url.trim() || null,
         permite_citas_tutor: Boolean(form.permite_citas_tutor),
         logo_url: nextLogoUrl,
+        notif_push_mobile: Boolean(form.notif_push_mobile),
+        notif_canales: form.notif_canales,
       });
       setLogoUrl(updated.logo_url || "");
       setLogoPreview(updated.logo_url || "");
@@ -433,32 +711,55 @@ function Ubicacion({ clinica, onSaved }) {
         ? String(clinica.ciudad).split(",")
         : [],
   );
+  const ubicacionPrincipal = clinica.sin_local_comercial
+    ? zonasVista.join(", ")
+    : String(clinica.direccion || "").trim();
+  const ubicacionSecundaria = clinica.sin_local_comercial
+    ? String(clinica.provincia || "").trim()
+    : [clinica.ciudad, clinica.provincia]
+        .map((v) => String(v || "").trim())
+        .filter(Boolean)
+        .join(", ");
+  const mostrarUbicacionSecundaria =
+    Boolean(ubicacionSecundaria) &&
+    !ubicacionPrincipal.toLowerCase().includes(ubicacionSecundaria.toLowerCase());
+  const faltantesPerfil = faltantesPerfilClinica(clinica);
+  const faltantes = [
+    ...faltantesPerfil,
+    legalPendiente && "términos y privacidad",
+  ].filter(Boolean);
+  const datosIncompletos = faltantes.length > 0;
+  const etiquetaEditar = datosIncompletos
+    ? "Editar perfil (hay datos incompletos)"
+    : "Editar perfil";
 
   return (
     <div className="space-y-4">
-      <PanelVistaPreferida audience="clinica" audienceId={clinica.id} />
+      <div className="grid gap-3 md:grid-cols-2 md:items-start">
+        <PanelVistaPreferida audience="clinica" audienceId={clinica.id} />
+        <LinkTurneroCard
+          turneroPath={turneroPath}
+          turneroUrl={turneroUrl}
+          enabled={clinica.permite_citas_tutor !== false}
+          linkMsg={linkMsg}
+          onCopy={copiarLinkTurnero}
+        />
+      </div>
 
       {!editing ? (
         <div className={`${cardClass} space-y-4`}>
-          <div>
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="min-w-0 font-semibold text-aguara-ink">Datos de la clínica</h3>
-              <button
-                type="button"
-                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-500 transition hover:bg-[#fff4eb] hover:text-[#f37021]"
-                title="Editar perfil"
-                aria-label="Editar datos de la clínica"
-                onClick={() => setEditing(true)}
-              >
-                <IconEdit className="h-4 w-4" />
-              </button>
+          {faltantesPerfil.length ? (
+            <div className="rounded-xl border border-orange-200 bg-orange-50 px-4 py-3 text-sm text-orange-950">
+              <p className="font-semibold">Tenés datos incompletos</p>
+              <p className="mt-1 text-orange-900/80">
+                Falta completar: {faltantesPerfil.join(", ")}. Usá el ícono de editar para
+                cargarlos.
+              </p>
             </div>
-            <p className="mt-1 text-sm text-stone-500">
-              Información actual. Tocá el lápiz para modificarla.
-            </p>
-          </div>
+          ) : null}
+          <h3 className="font-semibold text-aguara-ink">Datos de la clínica</h3>
 
-          <div className="flex flex-wrap items-center gap-4 border-b border-stone-100 pb-4">
+          <div className="flex flex-wrap items-start gap-4 rounded-xl border border-stone-200 bg-stone-50 px-4 py-3">
             {clinica.logo_url ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
@@ -467,59 +768,79 @@ function Ubicacion({ clinica, onSaved }) {
                 className="h-20 w-20 rounded-xl border border-stone-200 bg-white object-contain p-1"
               />
             ) : (
-              <div className="flex h-20 w-20 items-center justify-center rounded-xl border border-dashed border-stone-300 bg-stone-50 text-xs text-stone-400">
+              <div className="flex h-20 w-20 items-center justify-center rounded-xl border border-dashed border-stone-300 bg-white text-xs text-stone-400">
                 Sin logo
               </div>
             )}
-            <div className="min-w-0">
-              <p className="text-lg font-semibold text-aguara-ink">{clinica.nombre || "—"}</p>
-              <p className="text-sm text-stone-600">{clinica.telefono || "Sin teléfono"}</p>
+            <div className="min-w-0 flex-1">
+              <div className="flex min-w-0 items-center gap-1">
+                <p className="min-w-0 truncate text-lg font-semibold text-aguara-ink">
+                  {clinica.nombre || "—"}
+                </p>
+                <button
+                  type="button"
+                  className="relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-500 transition hover:bg-[#fff4eb] hover:text-[#f37021]"
+                  title={etiquetaEditar}
+                  aria-label={etiquetaEditar}
+                  onClick={() => setEditing(true)}
+                >
+                  <IconEdit className="h-4 w-4" />
+                  <IncompleteDot
+                    show={datosIncompletos}
+                    className="absolute -right-1 -top-1 !h-2.5 !w-2.5 ring-2 ring-white"
+                  />
+                </button>
+              </div>
+              <p className="mt-0.5 flex items-center gap-1.5 text-sm text-stone-600">
+                <IconPhone className="h-3.5 w-3.5 shrink-0 text-stone-400" />
+                {clinica.telefono || "Sin teléfono"}
+              </p>
+              <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+                <p className="flex min-w-0 items-start gap-1.5 text-sm text-stone-600">
+                  <IconMapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-stone-400" />
+                  <span className="min-w-0">
+                    <span className="font-medium text-aguara-ink">
+                      {ubicacionPrincipal || "—"}
+                    </span>
+                    {mostrarUbicacionSecundaria ? (
+                      <span className="mt-0.5 block text-xs text-stone-500">
+                        {ubicacionSecundaria}
+                      </span>
+                    ) : null}
+                    {clinica.sin_local_comercial ? (
+                      <span className="mt-0.5 block text-[10px] font-medium uppercase tracking-wide text-stone-400">
+                        Zonas de cobertura
+                      </span>
+                    ) : null}
+                  </span>
+                </p>
+                {clinica.maps_url ? (
+                  <a
+                    href={clinica.maps_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex shrink-0 items-center gap-1 text-sm font-medium text-aguara-orange underline-offset-2 hover:underline"
+                  >
+                    Google Maps
+                    <IconExternalLink className="h-3.5 w-3.5" />
+                  </a>
+                ) : null}
+              </div>
             </div>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <ReadField label="Modalidad" value={clinica.sin_local_comercial ? "Sin local comercial (a domicilio)" : "Con local comercial"} />
-            {!clinica.sin_local_comercial ? (
-              <ReadField label="Dirección" value={clinica.direccion} className="sm:col-span-2" />
-            ) : (
-              <ReadField label="Zonas de cobertura" value={zonasVista} className="sm:col-span-2" />
-            )}
-            <ReadField label="Provincia" value={clinica.provincia} />
-            {!clinica.sin_local_comercial ? (
-              <ReadField label="Ciudad / departamento" value={clinica.ciudad} />
-            ) : null}
-            <ReadField label="Google Maps" className="sm:col-span-2">
-              {clinica.maps_url ? (
-                <a
-                  href={clinica.maps_url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="break-all text-sm text-aguara-orange underline-offset-2 hover:underline"
-                >
-                  {clinica.maps_url}
-                </a>
-              ) : (
-                <p className="text-sm text-aguara-ink">—</p>
-              )}
-            </ReadField>
-            <ReadField label="Descripción" value={clinica.descripcion} className="sm:col-span-2" />
-            <div className="space-y-4 sm:col-span-2">
-              <ReadField label="Servicios que ofrece">
-                {serviciosActivos.length ? (
-                  <ul className="mt-0.5 space-y-0.5 text-sm text-aguara-ink">
-                    {serviciosActivos.map((s) => (
-                      <li key={s.id}>{s.nombre}</li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="text-sm text-aguara-ink">
-                    —{" "}
-                    <span className="text-stone-500">
-                      Activá servicios en la pestaña Servicios.
-                    </span>
-                  </p>
-                )}
-              </ReadField>
+          <section className="space-y-3">
+            <p className="text-sm font-semibold text-aguara-ink">Datos generales</p>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <ReadField
+                label="Modalidad"
+                value={
+                  clinica.sin_local_comercial
+                    ? "Sin local comercial (a domicilio)"
+                    : "Con local comercial"
+                }
+              />
+              <ReadField label="Descripción" value={clinica.descripcion} />
               <ReadField label="Especies que acepta">
                 {(() => {
                   const list = etiquetasEspeciesAceptadas(
@@ -530,9 +851,13 @@ function Ubicacion({ clinica, onSaved }) {
                     return <p className="text-sm text-aguara-ink">—</p>;
                   }
                   return (
-                    <ul className="mt-1 grid grid-cols-1 gap-x-4 gap-y-1 text-sm text-aguara-ink sm:grid-cols-2 md:grid-cols-3">
+                    <ul className="mt-1 flex flex-wrap gap-1.5">
                       {list.map((esp) => (
-                        <li key={esp} className="min-w-0 truncate" title={esp}>
+                        <li
+                          key={esp}
+                          className="inline-flex rounded-full bg-stone-100 px-2.5 py-0.5 text-xs font-medium text-aguara-ink"
+                          title={esp}
+                        >
                           {esp}
                         </li>
                       ))}
@@ -541,56 +866,115 @@ function Ubicacion({ clinica, onSaved }) {
                 })()}
               </ReadField>
             </div>
-            <ReadField
-              label="Turnos online"
-              value={
-                clinica.permite_citas_tutor === false
-                  ? "Los tutores no pueden solicitar ni reprogramar turnos"
-                  : "Los tutores pueden solicitar / reprogramar turnos"
-              }
-              className="sm:col-span-2"
+          </section>
+
+          <section className="space-y-3">
+            <PerfilSeccionTitulo
+              title="Horario"
+              onAdd={() => setHorarioModalOpen(true)}
+              addLabel="Cargar horario"
+              incomplete={horariosApertura.length === 0}
+              help="Usá el + para cargar el horario de apertura."
             />
-            {clinica.permite_citas_tutor !== false ? (
-              <div className="sm:col-span-2 space-y-2 rounded-xl border border-aguara-orange/20 bg-[#fff4eb]/60 px-3 py-3">
-                <p className="text-sm font-medium text-aguara-ink">Link del turnero</p>
-                <p className="break-all text-xs text-stone-600">{turneroUrl}</p>
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    className={secondaryBtnClass}
-                    onClick={copiarLinkTurnero}
+            {horariosApertura.length ? (
+              <ul className="flex flex-wrap gap-1.5">
+                {horariosApertura.map((slot) => (
+                  <li
+                    key={slot.id}
+                    className="inline-flex rounded-full bg-stone-100 px-2.5 py-1 text-xs font-medium text-aguara-ink"
                   >
-                    Copiar link
-                  </button>
-                  <a
-                    href={turneroPath}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-sm font-medium text-aguara-orange hover:underline"
-                  >
-                    Abrir turnero
-                  </a>
-                </div>
-                {linkMsg ? <p className="text-xs text-emerald-700">{linkMsg}</p> : null}
+                    {DIAS_SEMANA[slot.dia_semana]} · {formatTime(slot.hora_inicio)}–
+                    {formatTime(slot.hora_fin)}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-aguara-ink">—</p>
+            )}
+          </section>
+
+          <div className="grid gap-4 md:grid-cols-2 md:items-start">
+            <section className="space-y-3">
+              <PerfilSeccionTitulo
+                title="Servicios que ofrece"
+                onAdd={() => setServiciosModalOpen(true)}
+                addLabel="Gestionar servicios"
+                incomplete={serviciosActivos.length === 0}
+                help="Usá el + para activar o agregar servicios."
+              />
+              {serviciosActivos.length ? (
+                <ul className="flex flex-wrap gap-1.5">
+                  {serviciosActivos.map((s) => (
+                    <li
+                      key={s.id}
+                      className="inline-flex rounded-full bg-[#fff4eb] px-2.5 py-1 text-xs font-medium text-aguara-orange"
+                    >
+                      {s.nombre}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-aguara-ink">—</p>
+              )}
+            </section>
+
+            <section className="space-y-2">
+              <div className="flex items-center gap-1.5">
+                <p className="text-sm font-semibold text-aguara-ink">Turnos online</p>
+                <HelpHint
+                  text={
+                    clinica.permite_citas_tutor === false
+                      ? "Los tutores no pueden solicitar ni reprogramar turnos"
+                      : "Los tutores pueden solicitar / reprogramar turnos"
+                  }
+                />
               </div>
-            ) : null}
+              <p
+                className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                  clinica.permite_citas_tutor === false
+                    ? "bg-stone-100 text-stone-600"
+                    : "bg-[#fff4eb] text-aguara-orange"
+                }`}
+              >
+                {clinica.permite_citas_tutor === false
+                  ? "Turnos online desactivados"
+                  : "Turnos online activos"}
+              </p>
+            </section>
           </div>
+
+          <section className="space-y-3">
+            <p className="text-sm font-semibold text-aguara-ink">Notificaciones</p>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <ReadField
+                label="Push en el celular"
+                value={clinica.notif_push_mobile ? "Activadas" : "Desactivadas"}
+              />
+              <ReadField
+                label="Canales"
+                value={labelsFromCanales(clinica.notif_canales)}
+              />
+            </div>
+          </section>
         </div>
       ) : (
         <form onSubmit={handleSubmit} className={`${cardClass} space-y-4`}>
           <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
+            <div className="flex items-center gap-1.5">
               <h3 className="font-semibold text-aguara-ink">Editar perfil</h3>
-              <p className="mt-1 text-sm text-stone-500">Modificá los datos y guardá los cambios.</p>
+              <HelpHint text="Modificá los datos y guardá los cambios. El horario y la oferta de la clínica se gestionan con el + en la vista del perfil." />
             </div>
-            {clinicaPerfilCompleto(clinica) ? (
-              <button type="button" className={secondaryBtnClass} onClick={cancelEdit} disabled={saving}>
-                Cancelar
-              </button>
-            ) : null}
+            <button type="button" className={secondaryBtnClass} onClick={cancelEdit} disabled={saving}>
+              Cancelar
+            </button>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Logo de la clínica" id="cfg-logo" className="sm:col-span-2">
+            <Field
+              label="Logo de la clínica"
+              id="cfg-logo"
+              className="sm:col-span-2"
+              help="JPG, PNG o WebP · máx. 2 MB (comprimimos automáticamente si hace falta). Lo ven los tutores en turnos y perfil."
+            >
               <div className="flex flex-wrap items-center gap-4">
                 {logoPreview ? (
                   // eslint-disable-next-line @next/next/no-img-element
@@ -613,10 +997,6 @@ function Ubicacion({ clinica, onSaved }) {
                     className={fieldClass}
                     onChange={onLogoChange}
                   />
-                  <p className="text-xs text-stone-400">
-                    JPG, PNG o WebP · máx. 2 MB (comprimimos automáticamente si hace falta). Lo ven
-                    los tutores en turnos y perfil.
-                  </p>
                   {logoPreview || logoUrl ? (
                     <button
                       type="button"
@@ -684,11 +1064,9 @@ function Ubicacion({ clinica, onSaved }) {
                   }))
                 }
               />
-              <span>
+              <span className="inline-flex items-center gap-1.5">
                 <span className="font-medium">Sin local comercial</span>
-                <span className="mt-0.5 block text-xs text-stone-500">
-                  Servicio a domicilio: sin dirección; los departamentos son las zonas de cobertura.
-                </span>
+                <HelpHint text="Servicio a domicilio: sin dirección; los departamentos son las zonas de cobertura." />
               </span>
             </label>
             {!form.sin_local_comercial ? (
@@ -743,9 +1121,7 @@ function Ubicacion({ clinica, onSaved }) {
                 <p className="mb-1 flex items-center gap-1.5 text-sm font-medium text-stone-800">
                   <IncompleteDot show={isBlankValue(form.zonas_cobertura)} />
                   Zonas de cobertura
-                </p>
-                <p className="mb-2 text-xs text-stone-500">
-                  Departamentos donde ofrecés atención a domicilio.
+                  <HelpHint text="Departamentos donde ofrecés atención a domicilio." />
                 </p>
                 <div
                   className={`grid max-h-56 gap-2 overflow-y-auto p-3 sm:grid-cols-2 ${
@@ -827,14 +1203,10 @@ function Ubicacion({ clinica, onSaved }) {
                 onChange={(e) => setForm((f) => ({ ...f, descripcion: e.target.value }))}
               />
             </Field>
-            <div className="sm:col-span-2 rounded-xl border border-stone-200 bg-stone-50 px-3 py-2.5 text-sm text-stone-600">
-              La oferta de la clínica (qué aparece en turnos y para tutores) se gestiona en la
-              pestaña <span className="font-medium text-stone-800">Servicios</span>.
-            </div>
             <div className="sm:col-span-2">
-              <p className="mb-1 text-sm font-medium text-stone-800">Especies que acepta</p>
-              <p className="mb-2 text-xs text-stone-500">
-                Marcá las especies que atienden en esta clínica.
+              <p className="mb-1 flex items-center gap-1.5 text-sm font-medium text-stone-800">
+                Especies que acepta
+                <HelpHint text="Marcá las especies que atienden en esta clínica." />
               </p>
               <div className="grid max-h-64 gap-2 overflow-y-auto rounded-xl border border-stone-200 bg-stone-50 p-3 sm:grid-cols-2">
                 {CATALOGO_ESPECIES_CLINICA.map((especie) => {
@@ -874,45 +1246,53 @@ function Ubicacion({ clinica, onSaved }) {
               />
               Permitir que tutores soliciten / reprogramen turnos online
             </label>
-            {form.permite_citas_tutor ? (
-              <div className="sm:col-span-2 space-y-2 rounded-xl border border-aguara-orange/20 bg-[#fff4eb]/60 px-3 py-3">
-                <p className="text-sm font-medium text-aguara-ink">Link del turnero</p>
-                <p className="break-all text-xs text-stone-600">{turneroUrl}</p>
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    className={secondaryBtnClass}
-                    onClick={copiarLinkTurnero}
-                  >
-                    Copiar link
-                  </button>
-                  <a
-                    href={turneroPath}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-sm font-medium text-aguara-orange hover:underline"
-                  >
-                    Abrir turnero
-                  </a>
-                </div>
-                {linkMsg ? <p className="text-xs text-emerald-700">{linkMsg}</p> : null}
-              </div>
-            ) : null}
           </div>
+          <ClinicaNotificacionesCampos
+            form={form}
+            setForm={setForm}
+            enablingNotif={enablingNotif}
+            notifPendingChecked={notifPendingChecked}
+            notifFeedback={notifFeedback}
+            onTogglePush={handleToggleNotifMobile}
+          />
           {error ? <p className="text-sm text-red-700">{error}</p> : null}
           {message ? <p className="text-sm text-emerald-700">{message}</p> : null}
           <div className="flex flex-wrap gap-2">
             <button type="submit" disabled={saving} className={primaryBtnClass}>
               {saving ? "Guardando…" : "Guardar"}
             </button>
-            {clinicaPerfilCompleto(clinica) ? (
-              <button type="button" className={secondaryBtnClass} onClick={cancelEdit} disabled={saving}>
-                Cancelar
-              </button>
-            ) : null}
+            <button type="button" className={secondaryBtnClass} onClick={cancelEdit} disabled={saving}>
+              Cancelar
+            </button>
           </div>
         </form>
       )}
+
+      <PanelModal
+        open={horarioModalOpen}
+        title="Horario de apertura"
+        onClose={() => setHorarioModalOpen(false)}
+        size="lg"
+      >
+        <Horarios
+          clinicaId={clinica.id}
+          embedded
+          onChanged={() => onSetupChanged?.()}
+        />
+      </PanelModal>
+
+      <PanelModal
+        open={serviciosModalOpen}
+        title="Servicios que ofrece"
+        onClose={() => setServiciosModalOpen(false)}
+        size="xl"
+      >
+        <Servicios
+          clinicaId={clinica.id}
+          embedded
+          onChanged={() => onSetupChanged?.()}
+        />
+      </PanelModal>
     </div>
   );
 }
@@ -924,7 +1304,7 @@ const emptyVetForm = {
   firma_digital: "",
 };
 
-function Veterinarios({ clinicaId }) {
+function Veterinarios({ clinicaId, onChanged, startCreateTick = 0 }) {
   const [items, setItems] = useState([]);
   const [form, setForm] = useState(emptyVetForm);
   const [editingId, setEditingId] = useState(null);
@@ -941,12 +1321,19 @@ function Veterinarios({ clinicaId }) {
 
   async function reload() {
     setItems(await listarVeterinarios(clinicaId));
+    onChanged?.();
   }
 
   useEffect(() => {
     reload().catch((err) => setError(err.message));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clinicaId]);
+
+  useEffect(() => {
+    if (!startCreateTick) return;
+    openCreate();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [startCreateTick]);
 
   function openCreate() {
     setEditingId(null);
@@ -1070,11 +1457,9 @@ function Veterinarios({ clinicaId }) {
   return (
     <div className="space-y-4">
       <div className={`${cardClass} flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between`}>
-        <div>
+        <div className="flex items-center gap-1.5">
           <h3 className="font-semibold text-aguara-ink">Perfiles de veterinarios</h3>
-          <p className="text-sm text-stone-500">
-            Cada vet define su agenda y elige entre los servicios activos de la clínica.
-          </p>
+          <HelpHint text="Cada vet define su agenda y elige entre los servicios activos de la clínica." />
         </div>
         <button
           type="button"
@@ -1205,7 +1590,15 @@ function Veterinarios({ clinicaId }) {
       >
         <form id="vet-perfil-form" onSubmit={handleSubmit} className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Nombre y apellido" id="vet-nombre">
+            <Field
+              label="Nombre y apellido"
+              id="vet-nombre"
+              help={
+                editingId
+                  ? undefined
+                  : "Después de registrar vas a poder cargar su horario y servicios en este mismo modal."
+              }
+            >
               <input
                 id="vet-nombre"
                 required
@@ -1234,25 +1627,19 @@ function Veterinarios({ clinicaId }) {
               />
             </Field>
           </div>
-          <Field label="Firma digital (dibujar o subir imagen)" id="vet-firma">
+          <Field
+            label="Firma digital (dibujar o subir imagen)"
+            id="vet-firma"
+            help="Podés firmar en pantalla o subir una foto/escaneo (JPG, PNG o WebP, máx. 2 MB; comprimimos si hace falta). Se usa al cerrar historias clínicas."
+          >
             <SignaturePad
               key={firmaKey}
               value={form.firma_digital}
               onChange={(dataUrl) => setForm((f) => ({ ...f, firma_digital: dataUrl }))}
             />
-            <p className="mt-1 text-xs text-stone-500">
-              Podés firmar en pantalla o subir una foto/escaneo (JPG, PNG o WebP, máx. 2 MB; comprimimos
-              si hace falta). Se usa
-              al cerrar historias clínicas.
-            </p>
           </Field>
           {error ? <p className="text-sm text-red-700">{error}</p> : null}
           {message ? <p className="text-sm text-emerald-700">{message}</p> : null}
-          {!editingId ? (
-            <p className="text-xs text-stone-500">
-              Después de registrar vas a poder cargar su horario y servicios en este mismo modal.
-            </p>
-          ) : null}
         </form>
         {editingId ? (
           <div className="mt-4 space-y-4 border-t border-stone-100 pt-4">
@@ -1695,15 +2082,14 @@ function VetHorariosPanel({ clinicaId, veterinarioId }) {
   return (
     <div className="space-y-3 rounded-xl border border-stone-200 bg-stone-50/70 p-3">
       <div>
-        <h5 className="text-sm font-semibold text-aguara-ink">Su agenda semanal</h5>
-        <p className="text-xs text-stone-500">
-          Podés cargar un día o un rango (ej. lunes a viernes) con el mismo horario. Debe quedar
-          dentro de la apertura del local.
-        </p>
+        <div className="flex items-center gap-1.5">
+          <h5 className="text-sm font-semibold text-aguara-ink">Su agenda semanal</h5>
+          <HelpHint text="Podés cargar un día o un rango (ej. lunes a viernes) con el mismo horario. Debe quedar dentro de la apertura del local." />
+        </div>
         {apertura.length === 0 ? (
           <p className="mt-1 text-xs text-amber-800">
-            Todavía no hay horario de apertura. Configuralo en Configuración → Horario antes de
-            cargar la agenda del veterinario.
+            Todavía no hay horario de apertura. Configuralo en Configuración → Perfil, en
+            Horario, antes de cargar la agenda del veterinario.
           </p>
         ) : (
           <div className="mt-2">
@@ -1824,7 +2210,7 @@ function VetServiciosPanel({ clinicaId, veterinarioId, onSaved, saveRef }) {
       listarServicios(clinicaId),
       listarIdsServiciosDeVeterinario(veterinarioId),
     ]);
-    // Solo los que la clínica ofrece (activos en Config → Servicios).
+    // Solo los que la clínica ofrece (activos en Config → Perfil).
     const disponibles = (all || [])
       .filter((s) => s.activo !== false)
       .slice()
@@ -1863,17 +2249,13 @@ function VetServiciosPanel({ clinicaId, veterinarioId, onSaved, saveRef }) {
 
   return (
     <div className="space-y-3 rounded-xl border border-stone-200 bg-stone-50/70 p-3">
-      <div>
+      <div className="flex items-center gap-1.5">
         <h5 className="text-sm font-semibold text-aguara-ink">Servicios que atiende</h5>
-        <p className="text-xs text-stone-500">
-          Marcá los servicios activos de la clínica que este veterinario ofrece. Se guardan al
-          pulsar <span className="font-medium text-stone-700">Guardar</span> abajo o el botón de
-          esta sección.
-        </p>
+        <HelpHint text="Marcá los servicios activos de la clínica que este veterinario ofrece. Se guardan al pulsar Guardar abajo o el botón de esta sección." />
       </div>
       {servicios.length === 0 ? (
         <p className="text-sm text-stone-500">
-          No hay servicios activos. Activá u ofrecé servicios en la pestaña Servicios.
+          No hay servicios activos. Activá u ofrecé servicios en Configuración → Perfil.
         </p>
       ) : (
         <ul className="grid gap-2 sm:grid-cols-2">
@@ -1923,7 +2305,7 @@ function VetServiciosPanel({ clinicaId, veterinarioId, onSaved, saveRef }) {
   );
 }
 
-function Servicios({ clinicaId }) {
+function Servicios({ clinicaId, onChanged, embedded = false }) {
   const [items, setItems] = useState([]);
   const [catalogoCodigos, setCatalogoCodigos] = useState(() => new Set());
   const [nombre, setNombre] = useState("");
@@ -1942,6 +2324,7 @@ function Servicios({ clinicaId }) {
     ]);
     setCatalogoCodigos(new Set(catalogo.map((g) => String(g.codigo).toLowerCase())));
     setItems(rows);
+    onChanged?.();
   }
 
   useEffect(() => {
@@ -1989,6 +2372,7 @@ function Servicios({ clinicaId }) {
       const next = item.activo === false;
       await actualizarServicio(item.id, { activo: next });
       setItems((prev) => prev.map((s) => (s.id === item.id ? { ...s, activo: next } : s)));
+      onChanged?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo actualizar.");
     } finally {
@@ -2032,14 +2416,11 @@ function Servicios({ clinicaId }) {
     <div className="space-y-5">
       {error ? <p className="text-sm text-red-700">{error}</p> : null}
 
-      <div className={`${cardClass} space-y-4`}>
+      <div className={`${embedded ? "space-y-4" : `${cardClass} space-y-4`}`}>
         <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
+          <div className="flex min-w-0 items-center gap-1.5">
             <h3 className="font-semibold text-aguara-ink">Servicios generales</h3>
-            <p className="mt-1 text-sm text-stone-500">
-              Catálogo común a todas las clínicas. Activá solo los que ofrezcan en este local. La
-              vacunación, si está activa, registra historial y recordatorio.
-            </p>
+            <HelpHint text="Catálogo común a todas las clínicas. Activá solo los que ofrezcan en este local. La vacunación, si está activa, registra historial y recordatorio." />
           </div>
           <button
             type="button"
@@ -2128,10 +2509,10 @@ function Servicios({ clinicaId }) {
         </ul>
 
         <div className="border-t border-slate-100 pt-4">
-          <h4 className="text-sm font-semibold text-slate-900">Servicios propios de esta clínica</h4>
-          <p className="mt-1 text-xs text-slate-500">
-            Agregalos con el botón +. No forman parte del catálogo general.
-          </p>
+          <div className="flex items-center gap-1.5">
+            <h4 className="text-sm font-semibold text-slate-900">Servicios propios de esta clínica</h4>
+            <HelpHint text="Agregalos con el botón +. No forman parte del catálogo general." />
+          </div>
           <ul className="mt-3 divide-y divide-slate-100 rounded-xl border border-slate-100">
             {propios.length === 0 ? (
               <li className="px-4 py-6 text-center text-sm text-slate-500">
@@ -2268,7 +2649,7 @@ function Servicios({ clinicaId }) {
   );
 }
 
-function Horarios({ clinicaId }) {
+function Horarios({ clinicaId, onChanged, embedded = false }) {
   const [items, setItems] = useState([]);
   const [error, setError] = useState("");
   const [editing, setEditing] = useState(null);
@@ -2276,6 +2657,7 @@ function Horarios({ clinicaId }) {
   async function reload() {
     const horarios = await listarHorarios(clinicaId);
     setItems(horarios.filter((h) => !h.veterinario_id));
+    onChanged?.();
   }
 
   useEffect(() => {
@@ -2284,13 +2666,14 @@ function Horarios({ clinicaId }) {
   }, [clinicaId]);
 
   return (
-    <div className={`${cardClass} space-y-4`}>
-      <div>
-        <h3 className="font-semibold text-aguara-ink">Horario de apertura del local</h3>
-        <p className="text-sm text-stone-500">
-          Definí un día o un rango (ej. lunes a viernes) con el mismo horario. Los veterinarios
-          cargan su agenda dentro de esta apertura.
-        </p>
+    <div className={`${embedded ? "space-y-4" : `${cardClass} space-y-4`}`}>
+      <div className="flex items-center gap-1.5">
+        {embedded ? (
+          <p className="text-sm font-semibold text-aguara-ink">Horario de apertura del local</p>
+        ) : (
+          <h3 className="font-semibold text-aguara-ink">Horario de apertura del local</h3>
+        )}
+        <HelpHint text="Definí un día o un rango (ej. lunes a viernes) con el mismo horario. Los veterinarios cargan su agenda dentro de esta apertura." />
       </div>
       <HorarioFranjaForm
         confirmLabel={

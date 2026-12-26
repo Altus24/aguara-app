@@ -8,6 +8,7 @@ import {
   primaryBtnClass,
   secondaryBtnClass,
 } from "@/components/clinica/ui";
+import HelpHint from "@/components/shared/HelpHint";
 import {
   buscarDirectorioRedAguara,
   solicitarCompartirPerfilTutor,
@@ -161,15 +162,20 @@ export default function TutoresDirectorySection({
   return (
     <div className="flex min-h-[min(70vh,40rem)] flex-col gap-5">
       <div className="shrink-0 space-y-5">
-        <div>
-          {compactHeader ? null : (
-            <h2 className="text-lg font-semibold text-aguara-ink">Red Aguará</h2>
-          )}
-          <p className={`text-sm text-stone-500 ${compactHeader ? "" : "mt-1"}`}>
-            Buscá por N° de sistema, identificador QR o número de chip. Si la mascota ya es
-            paciente de esta clínica (o te eligió como cabecera), podés ver el perfil sin pedir
-            acceso.
-          </p>
+        <div className="flex items-center gap-1.5">
+          <h2
+            className={
+              compactHeader
+                ? "text-base font-semibold text-aguara-ink"
+                : "text-lg font-semibold text-aguara-ink"
+            }
+          >
+            Red Aguará
+          </h2>
+          <HelpHint
+            text="Buscá por N° de sistema, identificador QR o número de chip. Si la mascota ya es paciente de esta clínica (o te eligió como cabecera), podés ver el perfil sin pedir acceso. Completá el dato y presioná Enter (o Buscar) para ver resultados."
+            label="Ayuda: Red Aguará"
+          />
         </div>
 
         {error ? (
@@ -199,10 +205,6 @@ export default function TutoresDirectorySection({
             {loading ? "Buscando…" : "Buscar"}
           </button>
         </form>
-        <p className="text-xs text-stone-500">
-          Completá el dato y presioná Enter (o Buscar) para ver resultados.
-        </p>
-
         {loading || searched ? (
           <div className={cardClass}>
             {loading ? (

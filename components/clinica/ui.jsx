@@ -1,3 +1,5 @@
+import HelpHint from "@/components/shared/HelpHint";
+
 export {
   formatDate,
   formatDateTime,
@@ -45,7 +47,7 @@ export const primaryBtnClass =
 export const secondaryBtnClass =
   "inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-stone-300 bg-white px-4 text-sm font-medium text-stone-700 hover:border-stone-400 disabled:opacity-60";
 
-export function Field({ label, id, children, className = "", incomplete = false }) {
+export function Field({ label, id, children, className = "", incomplete = false, help }) {
   return (
     <div className={className}>
       <label
@@ -54,6 +56,7 @@ export function Field({ label, id, children, className = "", incomplete = false 
       >
         <IncompleteDot show={incomplete} />
         {label}
+        {help ? <HelpHint text={help} /> : null}
       </label>
       {children}
     </div>

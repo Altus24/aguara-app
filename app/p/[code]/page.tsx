@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 
+import HelpHint from "@/components/shared/HelpHint";
 import { LogoLink } from "@/components/logo";
 import { PublicProfile } from "@/components/qr/public-profile";
 import { RegisterForm } from "@/components/qr/register-form";
@@ -42,12 +43,12 @@ async function QrRoute({ params }: { params: Promise<{ code: string }> }) {
   return (
     <div>
       <p className="text-sm font-medium text-aguara-orange">QR sin registrar</p>
-      <h1 className="mt-2 text-3xl font-semibold tracking-tight text-aguara-ink">
-        Formulario en blanco
-      </h1>
-      <p className="mt-2 max-w-xl text-sm leading-6 text-stone-600">
-        Este tag todavía no tiene mascota. Completá tutor y paciente para activarlo.
-      </p>
+      <div className="mt-2 flex items-center gap-1.5">
+        <h1 className="text-3xl font-semibold tracking-tight text-aguara-ink">
+          Formulario en blanco
+        </h1>
+        <HelpHint text="Este tag todavía no tiene mascota. Completá tutor y paciente para activarlo." />
+      </div>
       <div className="mt-8">
         <RegisterForm initialCode={code} lockedCode />
       </div>

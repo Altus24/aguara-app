@@ -14,6 +14,7 @@ import {
   proximaFechaDesparasitacion,
 } from "@/lib/chapitas/desparasitaciones";
 import { formatDate as formatDateApp } from "@/lib/dateFormat";
+import HelpHint from "@/components/shared/HelpHint";
 import { confirmGuardar } from "@/lib/confirmAction";
 
 /** Muestra DD/MM/YY; el value interno sigue siendo YYYY-MM-DD. */
@@ -340,8 +341,9 @@ export default function DesparasitacionesCatalogoList({
                         />
                       </label>
                       <label className="space-y-0.5">
-                        <span className="block text-[10px] text-stone-500">
+                        <span className="flex items-center gap-1 text-[10px] text-stone-500">
                           Vencimiento
+                          <HelpHint text="Se crea un recordatorio para la fecha de vencimiento." />
                         </span>
                         <DatePickerDdMmYy
                           aria-label={`Vencimiento de ${fila.producto}`}
@@ -376,9 +378,6 @@ export default function DesparasitacionesCatalogoList({
                           <IconX className="h-3.5 w-3.5" />
                         </button>
                       </div>
-                      <p className="basis-full text-[10px] text-stone-400">
-                        Se crea un recordatorio para la fecha de vencimiento.
-                      </p>
                     </div>
                   ) : null}
                 </div>

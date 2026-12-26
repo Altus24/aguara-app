@@ -1,5 +1,6 @@
-const WHATSAPP_NUMBER = "5492616251863";
-const WHATSAPP_HREF = `https://wa.me/${WHATSAPP_NUMBER}`;
+import { whatsappHref } from "@/lib/ecommerce/whatsapp";
+
+const WHATSAPP_HREF = whatsappHref();
 
 function WhatsAppIcon({ className }: { className?: string }) {
   return (

@@ -6,6 +6,7 @@ import { useEffect, useLayoutEffect, useState } from "react";
 
 import AuthShell from "@/components/auth/AuthShell";
 import { panelField, panelPrimaryBtn } from "@/components/panel/ui";
+import HelpHint from "@/components/shared/HelpHint";
 import { estadoCuentaParaRecuperar, pedirResetPassword } from "@/lib/chapitas/authAguara";
 
 const NOMBRE_ROL = { tutor: "tutor", clinica: "clínica" };
@@ -88,13 +89,12 @@ export default function RecuperarPasswordForm() {
       }
     >
       <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-        <h2 className="text-lg font-semibold tracking-tight text-slate-900">
-          Restablecer contraseña de {NOMBRE_ROL[rol]}
-        </h2>
-        <p className="mt-1 text-sm leading-6 text-slate-500">
-          Te enviamos un enlace al email de la cuenta. Si todavía usás el ingreso temporal, también
-          podés crear la contraseña desde el aviso del panel.
-        </p>
+        <div className="flex items-center gap-1.5">
+          <h2 className="text-lg font-semibold tracking-tight text-slate-900">
+            Restablecer contraseña de {NOMBRE_ROL[rol]}
+          </h2>
+          <HelpHint text="Te enviamos un enlace al email de la cuenta. Si todavía usás el ingreso temporal, también podés crear la contraseña desde el panel." />
+        </div>
         {sent ? (
           <p className="mt-4 rounded-lg border border-emerald-100 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
             {estado === "sin_password"

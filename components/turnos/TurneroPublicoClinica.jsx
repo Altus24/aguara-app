@@ -8,6 +8,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { ClinicaLogoMark } from "@/components/clinica/ui";
 import { Logo } from "@/components/logo";
+import HelpHint from "@/components/shared/HelpHint";
 import {
   IconBuilding,
   IconCalendar,
@@ -204,9 +205,12 @@ export default function TurneroPublicoClinica({ clinica }) {
               <p className="text-xs font-semibold uppercase tracking-wide text-aguara-orange">
                 Turnos online
               </p>
-              <h1 className="mt-1 text-2xl font-semibold tracking-tight text-aguara-ink">
-                {clinica.nombre || "Clínica"}
-              </h1>
+              <div className="mt-1 flex items-center gap-1.5">
+                <h1 className="text-2xl font-semibold tracking-tight text-aguara-ink">
+                  {clinica.nombre || "Clínica"}
+                </h1>
+                <HelpHint text="Elegí servicio, día y horario. Para confirmar el turno vas a iniciar sesión o crear tu cuenta de tutor. Podés elegir un horario o continuar y completarlo después." />
+              </div>
               {ubicacion ? (
                 <p className="mt-2 flex items-start gap-2 text-sm text-stone-600">
                   <IconMapPin className="mt-0.5 h-4 w-4 shrink-0 text-stone-400" />
@@ -237,11 +241,6 @@ export default function TurneroPublicoClinica({ clinica }) {
         </div>
 
         <div className="space-y-5 px-5 py-5 sm:px-6">
-          <p className="text-sm text-stone-600">
-            Elegí servicio, día y horario. Para confirmar el turno vas a iniciar sesión o
-            crear tu cuenta de tutor.
-          </p>
-
           {servicios.length > 0 ? (
             <div>
               <label
@@ -335,11 +334,13 @@ export default function TurneroPublicoClinica({ clinica }) {
           </div>
 
           <div className="flex flex-col gap-3 border-t border-stone-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-xs text-stone-500">
-              {hora
-                ? `Seleccionaste ${formatFechaCorta(fecha)} · ${hora} hs`
-                : "Podés elegir un horario o continuar y completarlo después."}
-            </p>
+            {hora ? (
+              <p className="text-xs text-stone-500">
+                Seleccionaste {formatFechaCorta(fecha)} · {hora} hs
+              </p>
+            ) : (
+              <span />
+            )}
             <div className="flex flex-wrap gap-2">
               {!isAuthenticated ? (
                 <Link

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import HelpHint from "@/components/shared/HelpHint";
 import { answerFotoPerfilCrop, subscribeFotoPerfilCrop } from "@/lib/fotoPerfilCropBus";
 
 const VIEW = 280;
@@ -301,16 +302,14 @@ export default function FotoPerfilCropHost() {
         className="w-full max-w-md space-y-4 rounded-xl bg-white p-5 shadow-xl"
         onClick={(event) => event.stopPropagation()}
       >
-        <div>
+        <div className="flex items-center gap-1.5">
           <h2
             id="foto-perfil-crop-title"
             className="text-lg font-semibold text-stone-900"
           >
             Ajustar foto de perfil
           </h2>
-          <p className="mt-1 text-sm text-stone-500">
-            Arrastrá para mover. Usá el control o la rueda para agrandar o achicar.
-          </p>
+          <HelpHint text="Arrastrá para mover. Usá el control o la rueda para agrandar o achicar." />
         </div>
 
         <div className="flex justify-center">

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 
+import HelpHint from "@/components/shared/HelpHint";
 import { startDevSwCleanup } from "@/lib/chapitas/devServiceWorker";
 
 function isIos() {
@@ -92,8 +93,10 @@ export default function PwaProvider() {
             className="h-10 w-10 rounded-xl"
           />
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold text-aguara-ink">Instalar Aguará</p>
-            <p className="text-xs text-stone-500">Agregala a tu pantalla de inicio</p>
+            <p className="flex items-center gap-1.5 text-sm font-semibold text-aguara-ink">
+              Instalar Aguará
+              <HelpHint text="Agregala a tu pantalla de inicio" />
+            </p>
           </div>
           <button
             type="button"
@@ -128,10 +131,9 @@ export default function PwaProvider() {
               className="h-10 w-10 rounded-xl"
             />
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-semibold text-aguara-ink">Instalar en iPhone</p>
-              <p className="mt-1 text-xs leading-relaxed text-stone-600">
-                En Safari tocá <strong>Compartir</strong> y después{" "}
-                <strong>Agregar a inicio</strong>.
+              <p className="flex items-center gap-1.5 text-sm font-semibold text-aguara-ink">
+                Instalar en iPhone
+                <HelpHint text="En Safari tocá Compartir y después Agregar a inicio." />
               </p>
             </div>
             <button

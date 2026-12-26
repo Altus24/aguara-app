@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import {
   IconCalendar,
@@ -15,6 +15,7 @@ import {
   PanelPageHeader,
 } from "@/components/panel/ui";
 import { formatDateTime } from "@/components/tutor/ui";
+import { vacunasParaListaRecordatorio } from "@/lib/chapitas/recordatorioVisible";
 import {
   enVentanaRecordatorio,
 } from "@/lib/chapitas/recordatoriosVentana";
@@ -26,17 +27,24 @@ import {
   listarSolicitudesPerfilTutor,
 } from "@/lib/chapitas/tutorPortal";
 
-export default function DashboardSection({ tutor, onNavigate }) {
+export default function DashboardSection({
+  tutor,
+  onNavigate,
+  isActive = true,
+  refreshTick = 0,
+}) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [mascotasCount, setMascotasCount] = useState(0);
   const [citasProximas, setCitasProximas] = useState([]);
   const [recordatoriosCount, setRecordatoriosCount] = useState(0);
   const [solicitudesCount, setSolicitudesCount] = useState(0);
+  const loadedOnceRef = useRef(false);
 
   useEffect(() => {
     if (!tutor?.id) return undefined;
     let cancelled = false;
+    loadedOnceRef.current = false;
     async function load() {
       setLoading(true);
       setError("");
@@ -57,7 +65,10 @@ export default function DashboardSection({ tutor, onNavigate }) {
         if (cancelled) return;
 
         const recordatorios = [
-          ...(historial.vacunas || []).map((v) => ({
+          ...vacunasParaListaRecordatorio(
+            historial.vacunas || [],
+            historial.recordatorios || [],
+          ).map((v) => ({
             fecha: v.proxima_fecha,
           })),
           ...(historial.desparasitaciones || []).map((d) => ({
@@ -72,6 +83,7 @@ export default function DashboardSection({ tutor, onNavigate }) {
         setCitasProximas((citasData.proximas || []).slice(0, 5));
         setRecordatoriosCount(recordatorios.length);
         setSolicitudesCount((sols?.length || 0) + (shares?.length || 0));
+        loadedOnceRef.current = true;
       } catch (err) {
         if (!cancelled) {
           setError(err instanceof Error ? err.message : "No se pudo cargar el resumen.");
@@ -85,6 +97,22 @@ export default function DashboardSection({ tutor, onNavigate }) {
       cancelled = true;
     };
   }, [tutor?.id, tutor?.email]);
+
+  useEffect(() => {
+    if (!tutor?.id || !isActive || !loadedOnceRef.current) return undefined;
+    let cancelled = false;
+    (async () => {
+      try {
+        const citasData = await listarCitasTutor(tutor.id, tutor.email);
+        if (!cancelled) setCitasProximas((citasData.proximas || []).slice(0, 5));
+      } catch {
+        /* el resumen ya visible se conserva */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isActive, refreshTick, tutor?.id, tutor?.email]);
 
   if (loading) {
     return <p className="text-sm text-slate-500">Cargando resumen…</p>;

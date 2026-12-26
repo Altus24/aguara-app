@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 
+import HelpHint from "@/components/shared/HelpHint";
 import { Alert, Field, inputClass, primaryButtonClass } from "@/components/ui/form";
 import { registerFromQr } from "@/lib/actions/patients";
 import { uploadPatientPhoto } from "@/lib/storage";
@@ -105,14 +106,17 @@ export function RegisterForm({
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-8" noValidate>
       <section className="rounded-2xl border border-stone-200 bg-white p-5 sm:p-6">
-        <h2 className="text-base font-semibold text-aguara-ink">Código del QR</h2>
-        <p className="mt-1 text-sm text-stone-500">
-          Si escaneaste un tag, el código ya viene cargado. Si no, lo generamos al guardar.
-        </p>
+        <div className="flex items-center gap-1.5">
+          <h2 className="text-base font-semibold text-aguara-ink">Código del QR</h2>
+          <HelpHint
+            text={`Si escaneaste un tag, el código ya viene cargado. Si no, lo generamos al guardar. ${
+              lockedCode ? "Vinculado a este tag." : "Opcional. Ej: AG-8K2M9PQR"
+            }`}
+          />
+        </div>
         <div className="mt-5">
           <Field
             label="Código"
-            hint={lockedCode ? "Vinculado a este tag." : "Opcional. Ej: AG-8K2M9PQR"}
             error={errors.qrCode?.message}
           >
             <input
@@ -187,7 +191,11 @@ export function RegisterForm({
             />
           </Field>
           <div className="sm:col-span-2">
-            <Field label="Foto" hint="JPG, PNG o WebP. Hasta 4 MB." error={photoError ?? undefined}>
+            <label className="block">
+              <span className="mb-1.5 flex items-center gap-1.5 text-sm font-medium text-aguara-ink">
+                Foto
+                <HelpHint text="JPG, PNG o WebP. Hasta 4 MB." label="Ayuda: Foto" />
+              </span>
               <input
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
@@ -210,7 +218,10 @@ export function RegisterForm({
                   rememberFile(next);
                 }}
               />
-            </Field>
+              {photoError ? (
+                <span className="mt-1.5 block text-sm text-red-700">{photoError}</span>
+              ) : null}
+            </label>
             {preview ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
