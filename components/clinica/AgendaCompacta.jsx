@@ -1,8 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 import {
+  IconCheck,
+  IconChevronRight,
   IconFilter,
   IconPlus,
   IconSearch,
@@ -227,7 +229,171 @@ function EsperaRow({
   );
 }
 
+function normalizarBusqueda(value) {
+  return String(value || "")
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .trim();
+}
+
+function VetIcon({ emoji }) {
+  return (
+    <span aria-hidden className="inline-flex w-5 shrink-0 items-center justify-center">
+      {emoji || <span className="size-2 rounded-full bg-[#f37021]" />}
+    </span>
+  );
+}
+
+function VetSelector({ vets, vetId, onVetChange }) {
+  const listId = useId();
+  const rootRef = useRef(null);
+  const triggerRef = useRef(null);
+  const searchRef = useRef(null);
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+
+  const opciones = useMemo(
+    () =>
+      (vets || []).map((v, idx) => ({
+        id: v.id,
+        nombre: v.nombre,
+        emoji: VET_EMOJIS[idx % VET_EMOJIS.length],
+      })),
+    [vets],
+  );
+  const todos = { id: "", nombre: "Todos los vets", emoji: null };
+  const seleccionado = opciones.find((o) => o.id === vetId) || todos;
+  const q = normalizarBusqueda(query);
+  const resultados = q
+    ? opciones.filter((o) => normalizarBusqueda(o.nombre).includes(q))
+    : opciones;
+
+  useEffect(() => {
+    if (!open) return undefined;
+    searchRef.current?.focus({ preventScroll: true });
+    function onPointerDown(event) {
+      if (!rootRef.current?.contains(event.target)) setOpen(false);
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [open]);
+
+  function cerrar() {
+    setOpen(false);
+    triggerRef.current?.focus({ preventScroll: true });
+  }
+
+  function elegir(id) {
+    cerrar();
+    if (id !== (vetId || "")) onVetChange(id);
+  }
+
+  function renderOpcion(opcion) {
+    const activa = opcion.id === seleccionado.id;
+    return (
+      <li key={opcion.id || "todos"} role="none">
+        <button
+          type="button"
+          role="option"
+          aria-selected={activa}
+          onClick={() => elegir(opcion.id)}
+          className={`flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm transition ${
+            activa
+              ? "bg-[#fff4eb] font-medium text-slate-900"
+              : "text-slate-700 hover:bg-slate-50"
+          }`}
+        >
+          <VetIcon emoji={opcion.emoji} />
+          <span className="min-w-0 flex-1 truncate">{opcion.nombre}</span>
+          {activa ? <IconCheck className="h-4 w-4 shrink-0 text-[#f37021]" /> : null}
+        </button>
+      </li>
+    );
+  }
+
+  return (
+    <div
+      ref={rootRef}
+      className="relative z-20 sm:max-w-sm"
+      onKeyDown={(e) => {
+        if (open && e.key === "Escape") {
+          e.stopPropagation();
+          cerrar();
+        }
+      }}
+      onBlur={(e) => {
+        if (open && e.relatedTarget && !rootRef.current?.contains(e.relatedTarget)) {
+          setOpen(false);
+        }
+      }}
+    >
+      <button
+        ref={triggerRef}
+        type="button"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={open ? listId : undefined}
+        aria-label={`Filtrar por veterinario: ${seleccionado.nombre}`}
+        onClick={() => {
+          setQuery("");
+          setOpen((v) => !v);
+        }}
+        className={`flex h-10 w-full items-center gap-2 rounded-xl border bg-white px-3 text-left text-sm font-medium text-slate-800 shadow-sm transition ${
+          open || vetId ? "border-[#f37021]" : "border-slate-200"
+        }`}
+      >
+        <VetIcon emoji={seleccionado.emoji} />
+        <span className="min-w-0 flex-1 truncate">{seleccionado.nombre}</span>
+        <IconChevronRight
+          className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${
+            open ? "-rotate-90" : "rotate-90"
+          }`}
+        />
+      </button>
+
+      {open ? (
+        <div className="absolute inset-x-0 top-full mt-1.5 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg">
+          <div className="relative border-b border-slate-100 p-2">
+            <span className="pointer-events-none absolute inset-y-0 left-4.5 flex items-center text-slate-400">
+              <IconSearch className="h-4 w-4" />
+            </span>
+            <input
+              ref={searchRef}
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && q && resultados[0]) {
+                  e.preventDefault();
+                  elegir(resultados[0].id);
+                }
+              }}
+              placeholder="Buscar vet…"
+              aria-label="Buscar vet"
+              autoComplete="off"
+              enterKeyHint="search"
+              className="h-10 w-full rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-base text-slate-800 outline-none placeholder:text-slate-400 focus:border-[#f37021]/50 sm:text-sm"
+            />
+          </div>
+          <ul id={listId} role="listbox" aria-label="Veterinarios" className="max-h-64 overflow-y-auto overscroll-contain py-1">
+            {renderOpcion(todos)}
+            {resultados.map(renderOpcion)}
+            {q && resultados.length === 0 ? (
+              <li role="none" className="px-3 py-2.5 text-sm text-slate-400">
+                No se encontraron vets
+              </li>
+            ) : null}
+          </ul>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export default function AgendaCompacta({
+  tabActiva,
+  onTabChange,
   vets,
   vetId,
   onVetChange,
@@ -259,7 +425,6 @@ export default function AgendaCompacta({
   onOpenSlot,
   readOnly,
 }) {
-  const [tabActiva, setTabActiva] = useState("turnos");
   const [showSearch, setShowSearch] = useState(false);
   const [showFiltros, setShowFiltros] = useState(false);
 
@@ -354,7 +519,7 @@ export default function AgendaCompacta({
               id={`agenda-tab-${id}`}
               aria-selected={active}
               aria-controls={`agenda-panel-${id}`}
-              onClick={() => setTabActiva(id)}
+              onClick={() => onTabChange(id)}
               className={`inline-flex items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium transition sm:px-4 ${
                 active
                   ? "border-[#f37021] text-[#f37021]"
@@ -379,35 +544,7 @@ export default function AgendaCompacta({
         aria-labelledby="agenda-tab-turnos"
         className="space-y-3"
       >
-      <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        <button
-          type="button"
-          onClick={() => onVetChange("")}
-          className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-medium transition ${
-            !vetId
-              ? "border border-[#f37021] bg-white text-slate-800 shadow-sm"
-              : "border border-transparent bg-white text-slate-600 shadow-sm ring-1 ring-slate-200"
-          }`}
-        >
-          <span className="size-2 rounded-full bg-[#f37021]" />
-          Todos los vets
-        </button>
-        {(vets || []).map((v, idx) => (
-          <button
-            key={v.id}
-            type="button"
-            onClick={() => onVetChange(v.id)}
-            className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-medium transition ${
-              vetId === v.id
-                ? "border border-[#f37021] bg-white text-slate-800 shadow-sm"
-                : "border border-transparent bg-white text-slate-600 shadow-sm ring-1 ring-slate-200"
-            }`}
-          >
-            <span aria-hidden>{VET_EMOJIS[idx % VET_EMOJIS.length]}</span>
-            {v.nombre}
-          </button>
-        ))}
-      </div>
+      <VetSelector vets={vets} vetId={vetId} onVetChange={onVetChange} />
 
       <div className="relative flex items-center gap-2">
         <div className="flex min-w-0 flex-1 rounded-full bg-slate-100 p-1">

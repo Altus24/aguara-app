@@ -11,10 +11,18 @@ import {
   IconPlus,
   IconTrash,
 } from "@/components/panel/icons";
+import {
+  InventarioFiltroHeader,
+  InventarioResumenCompacto,
+  InventarioTabsCompactas,
+  ProductoCardCompacta,
+} from "@/components/clinica/InventarioCompacto";
+import { BuscadorMascotasMobile } from "@/components/clinica/MascotasListadoMobile";
 import ProveedoresSection from "@/components/clinica/ProveedoresSection";
 import HelpHint from "@/components/shared/HelpHint";
 import {
   PanelBadge,
+  PanelEmpty,
   PanelKpiCard,
   PanelModal,
   PanelPageHeader,
@@ -44,6 +52,7 @@ import {
   sumarStockProducto,
 } from "@/lib/chapitas/clinicas";
 import { imprimirInventarioPorCategorias } from "@/lib/chapitas/inventarioPrint";
+import { useAgendaCompacta } from "@/lib/chapitas/useAgendaCompacta";
 
 const IVA_PCT = 21;
 
@@ -63,6 +72,14 @@ const EMPTY_FORM = {
   proveedor_id: "",
   categoria_id: "",
 };
+
+function normalizarBusqueda(value) {
+  return String(value || "")
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .trim();
+}
 
 function formatFecha(iso) {
   if (!iso) return "—";
@@ -152,6 +169,8 @@ function formFromProducto(p, { modo = "existente" } = {}) {
 
 export default function InventarioSection({ clinicaId, readOnly = false }) {
   const { clinica } = useClinicAuth();
+  const compactLayout = useAgendaCompacta();
+  const [busqueda, setBusqueda] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [productos, setProductos] = useState([]);
@@ -163,6 +182,7 @@ export default function InventarioSection({ clinicaId, readOnly = false }) {
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
   const [nuevaCategoria, setNuevaCategoria] = useState("");
+  const [categoriaModalOpen, setCategoriaModalOpen] = useState(false);
   const [editCategoriaId, setEditCategoriaId] = useState(null);
   const [editCategoriaNombre, setEditCategoriaNombre] = useState("");
   const [savingCategoria, setSavingCategoria] = useState(false);
@@ -232,6 +252,18 @@ export default function InventarioSection({ clinicaId, readOnly = false }) {
     return productos;
   }, [tab, productos, bajoStock, proximosVencimientos]);
 
+  const filtrados = useMemo(() => {
+    const q = normalizarBusqueda(busqueda);
+    if (!q) return visibles;
+    return visibles.filter((p) => {
+      const proveedor = proveedoresById.get(p.proveedor_id)?.nombre;
+      const categoria = categoriasById.get(p.categoria_id)?.nombre;
+      return [p.nombre, proveedor, categoria].some((campo) =>
+        normalizarBusqueda(campo).includes(q),
+      );
+    });
+  }, [busqueda, visibles, proveedoresById, categoriasById]);
+
   const conteoPorCategoria = useMemo(() => {
     const map = new Map();
     for (const p of productos) {
@@ -269,6 +301,12 @@ export default function InventarioSection({ clinicaId, readOnly = false }) {
     setError("");
     await ensureCategorias();
     setModalOpen(true);
+  }
+
+  function openDownload() {
+    setDownloadIds(categorias.map((c) => c.id));
+    setDownloadOpen(true);
+    setError("");
   }
 
   async function onEliminar(producto) {
@@ -403,49 +441,120 @@ export default function InventarioSection({ clinicaId, readOnly = false }) {
   }
 
   return (
-    <div className="space-y-6">
+    <div className={compactLayout ? "@container space-y-4" : "space-y-6"}>
+      {compactLayout ? (
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <h1 className="whitespace-nowrap text-xl font-semibold tracking-tight text-slate-900 min-[380px]:text-[22px]">
+              Inventario
+            </h1>
+            <IconBox className="h-5 w-5 shrink-0 text-[#f37021]" />
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              className={`${panelSecondaryBtn} !h-10 !w-10 !px-0`}
+              title="Descargar inventario"
+              aria-label="Descargar inventario"
+              onClick={openDownload}
+            >
+              <IconDownload className="h-5 w-5" />
+            </button>
+            {readOnly ? null : (
+              <button
+                type="button"
+                className={`${panelPrimaryBtn} !h-10 !w-10 !px-0`}
+                title="Nuevo ítem"
+                aria-label="Nuevo ítem"
+                onClick={openModal}
+              >
+                <IconPlus className="h-5 w-5" />
+              </button>
+            )}
+          </div>
+        </div>
+      ) : (
       <PanelPageHeader
         title="Inventario"
         subtitle="Stock, costos, vencimientos y alertas de reposición"
+        actionInline
         action={
-          <div className="flex flex-wrap gap-2">
+          <div className="flex items-center gap-2">
             <button
               type="button"
-              className={panelSecondaryBtn}
-              onClick={() => {
-                setDownloadIds(categorias.map((c) => c.id));
-                setDownloadOpen(true);
-                setError("");
-              }}
+              className={`${panelSecondaryBtn} max-xl:!h-10 max-xl:!w-10 max-xl:!px-0`}
+              title="Descargar inventario"
+              aria-label="Descargar inventario"
+              onClick={openDownload}
             >
-              <IconDownload />
-              Descargar
+              <IconDownload className="h-5 w-5 xl:h-4 xl:w-4" />
+              <span className="hidden xl:inline">Descargar</span>
             </button>
             {readOnly ? null : (
-              <button type="button" className={panelPrimaryBtn} onClick={openModal}>
-                <IconPlus />
-                Nuevo ítem
+              <button
+                type="button"
+                className={`${panelPrimaryBtn} max-xl:!h-10 max-xl:!w-10 max-xl:!px-0`}
+                title="Nuevo ítem"
+                aria-label="Nuevo ítem"
+                onClick={openModal}
+              >
+                <IconPlus className="h-5 w-5 xl:h-4 xl:w-4" />
+                <span className="hidden xl:inline">Nuevo ítem</span>
               </button>
             )}
           </div>
         }
       />
+      )}
 
-      {error && !modalOpen ? (
+      {error && !modalOpen && !categoriaModalOpen ? (
         <p className="text-sm text-red-600" role="alert">
           {error}
         </p>
       ) : null}
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      {compactLayout ? (
+        <>
+          <InventarioResumenCompacto
+            total={productos.length}
+            bajo={bajoStock.length}
+            vencimientos={proximosVencimientos.length}
+            tab={tab}
+            onTab={setTab}
+          />
+          {tab === "bajo" || tab === "vencimiento" ? (
+            <InventarioFiltroHeader
+              tab={tab}
+              count={visibles.length}
+              onBack={() => setTab("todos")}
+            />
+          ) : (
+            <InventarioTabsCompactas
+              tab={tab}
+              onTab={setTab}
+              tabs={[
+                { id: "todos", label: "Ítems", count: productos.length },
+                { id: "categoria", label: "Categorías", count: categorias.length },
+                { id: "proveedores", label: "Proveedores", count: proveedores.length },
+              ]}
+            />
+          )}
+        </>
+      ) : (
+      <>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
+        <div className="col-span-2 min-w-0 sm:col-span-1">
+          <PanelKpiCard
+            centeredUntilXl
+            tone="blue"
+            label="Total de ítems"
+            value={String(productos.length)}
+            help="Productos en catálogo"
+            icon={<IconBox className="h-5 w-5" />}
+          />
+        </div>
         <PanelKpiCard
-          tone="blue"
-          label="Total de ítems"
-          value={String(productos.length)}
-          help="Productos en catálogo"
-          icon={<IconBox className="h-5 w-5" />}
-        />
-        <PanelKpiCard
+          centeredUntilXl
           tone="red"
           label="Bajo stock"
           value={String(bajoStock.length)}
@@ -453,6 +562,7 @@ export default function InventarioSection({ clinicaId, readOnly = false }) {
           icon={<IconBox className="h-5 w-5" />}
         />
         <PanelKpiCard
+          centeredUntilXl
           tone="yellow"
           label="Próximos vencimientos"
           value={String(proximosVencimientos.length)}
@@ -471,7 +581,7 @@ export default function InventarioSection({ clinicaId, readOnly = false }) {
               : "text-slate-500 hover:text-slate-800"
           }`}
         >
-          Todos
+          Ítems
         </button>
         <button
           type="button"
@@ -538,6 +648,8 @@ export default function InventarioSection({ clinicaId, readOnly = false }) {
           ) : null}
         </button>
       </div>
+      </>
+      )}
 
       {tab === "proveedores" ? (
         <ProveedoresSection
@@ -547,43 +659,22 @@ export default function InventarioSection({ clinicaId, readOnly = false }) {
         />
       ) : tab === "categoria" ? (
         <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center justify-between gap-3">
             <h2 className="text-base font-semibold text-slate-900">Categorías</h2>
-            <HelpHint text="Fármacos, Descartables y Alimentos vienen por defecto. Las marcadas como Sistema tienen un identificador fijo: podés cambiar el nombre visible. Podés agregar categorías personalizadas y editarlas o eliminarlas." />
-          </div>
-
-          <form
-            className="flex flex-wrap items-end gap-2"
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (!(await confirmGuardar(`la categoría “${nuevaCategoria.trim()}”`))) return;
-              try {
-                await crearCategoriaProducto(clinicaId, nuevaCategoria);
+            <button
+              type="button"
+              className={panelPrimaryBtn}
+              title="Agregar categoría"
+              aria-label="Agregar categoría"
+              onClick={() => {
                 setNuevaCategoria("");
-                await load();
-              } catch (err) {
-                setError(
-                  err instanceof Error ? err.message : "No se pudo crear la categoría.",
-                );
-              }
-            }}
-          >
-            <label className="min-w-[220px] flex-1 space-y-1.5">
-              <span className="text-xs font-medium text-slate-600">Agregar otra categoría</span>
-              <input
-                required
-                minLength={2}
-                className={panelField}
-                placeholder="Ej: Vacunas"
-                value={nuevaCategoria}
-                onChange={(e) => setNuevaCategoria(e.target.value)}
-              />
-            </label>
-            <button type="submit" className={panelPrimaryBtn}>
+                setError("");
+                setCategoriaModalOpen(true);
+              }}
+            >
               <IconPlus />
-              Agregar
             </button>
-          </form>
+          </div>
 
           <ul className="divide-y divide-slate-100 rounded-xl border border-slate-100">
             {categorias.length === 0 ? (
@@ -744,6 +835,54 @@ export default function InventarioSection({ clinicaId, readOnly = false }) {
               })
             )}
           </ul>
+        </section>
+      ) : compactLayout ? (
+        <section className="space-y-3">
+          <BuscadorMascotasMobile
+            value={busqueda}
+            onChange={setBusqueda}
+            label="Buscar productos por nombre, proveedor o categoría"
+            placeholder="Buscar producto, proveedor…"
+          />
+          {filtrados.length === 0 ? (
+            <PanelEmpty
+              message={
+                visibles.length > 0
+                  ? "No hay productos que coincidan con la búsqueda."
+                  : tab === "bajo"
+                    ? "No hay productos con stock bajo."
+                    : tab === "vencimiento"
+                      ? "No hay próximos vencimientos en alerta."
+                      : "El inventario está vacío. Agregá un ítem."
+              }
+            />
+          ) : (
+            <>
+              <ul className="grid gap-3 @2xl:grid-cols-2">
+                {filtrados.map((p) => {
+                  const venc = etiquetaVencimiento(p);
+                  return (
+                    <ProductoCardCompacta
+                      key={p.id}
+                      producto={p}
+                      categoria={p.categoria_id ? categoriasById.get(p.categoria_id) : null}
+                      proveedor={p.proveedor_id ? proveedoresById.get(p.proveedor_id) : null}
+                      estado={estadoStock(p)}
+                      fecha={formatFecha(p.fecha_vencimiento)}
+                      venc={venc && productoVencido(p) ? { ...venc, tone: "red" } : venc}
+                      onEditar={() => openEditar(p)}
+                      onEliminar={() => onEliminar(p)}
+                    />
+                  );
+                })}
+              </ul>
+              <p className="pt-1 text-center text-sm text-slate-500">
+                Mostrando <span className="tabular-nums">{filtrados.length}</span> de{" "}
+                <span className="tabular-nums">{visibles.length}</span> producto
+                {visibles.length === 1 ? "" : "s"}
+              </p>
+            </>
+          )}
         </section>
       ) : (
       <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
@@ -1143,6 +1282,74 @@ export default function InventarioSection({ clinicaId, readOnly = false }) {
           </div>
 
           {error && modalOpen ? (
+            <p className="text-sm text-red-600" role="alert">
+              {error}
+            </p>
+          ) : null}
+        </form>
+      </PanelModal>
+
+      <PanelModal
+        open={categoriaModalOpen}
+        title="Nueva categoría"
+        onClose={() => !savingCategoria && setCategoriaModalOpen(false)}
+        footer={
+          <>
+            <button
+              type="button"
+              className={panelSecondaryBtn}
+              disabled={savingCategoria}
+              onClick={() => setCategoriaModalOpen(false)}
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              form="v3-categoria-form"
+              className={panelPrimaryBtn}
+              disabled={savingCategoria}
+            >
+              {savingCategoria ? "Guardando…" : "Agregar"}
+            </button>
+          </>
+        }
+      >
+        <form
+          id="v3-categoria-form"
+          className="space-y-4"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!(await confirmGuardar(`la categoría “${nuevaCategoria.trim()}”`))) return;
+            setSavingCategoria(true);
+            setError("");
+            try {
+              await crearCategoriaProducto(clinicaId, nuevaCategoria);
+              setNuevaCategoria("");
+              setCategoriaModalOpen(false);
+              await load();
+            } catch (err) {
+              setError(
+                err instanceof Error ? err.message : "No se pudo crear la categoría.",
+              );
+            } finally {
+              setSavingCategoria(false);
+            }
+          }}
+        >
+          <label className="block space-y-1.5">
+            <span className="text-xs font-medium text-slate-600">Nombre</span>
+            <input
+              autoFocus
+              required
+              minLength={2}
+              disabled={savingCategoria}
+              className={panelField}
+              placeholder="Ej: Vacunas"
+              value={nuevaCategoria}
+              onChange={(e) => setNuevaCategoria(e.target.value)}
+            />
+          </label>
+          {error && categoriaModalOpen ? (
             <p className="text-sm text-red-600" role="alert">
               {error}
             </p>

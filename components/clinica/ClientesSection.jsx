@@ -16,7 +16,11 @@ import {
   detalleEliminarHistoria,
   mensajeDocumentosConsulta,
 } from "@/components/clinica/HistoriasSection";
+import { BuscadorMascotasMobile } from "@/components/clinica/MascotasListadoMobile";
 import { FichaPaciente } from "@/components/clinica/PacientesSection";
+import { TutorCardMobile } from "@/components/clinica/TutoresListadoMobile";
+import { usePanelView } from "@/context/PanelViewContext";
+import { usePanelShellMode } from "@/lib/chapitas/usePanelShellMode";
 import useHcJpegExport from "@/components/clinica/useHcJpegExport";
 import useClinicaCabeceraOptions from "@/components/clinica/useClinicaCabeceraOptions";
 import FichaTutorVista, {
@@ -71,9 +75,9 @@ import { usePanelNestedView } from "@/components/shared/PanelNavContext";
 import {
   asociarMascotaExistenteACliente,
   buscarMascotaPorIdentificador,
-  conteoPacientesPorClienteIds,
   crearCliente,
   crearPaciente,
+  actualizarEstadoPago,
   crearPago,
   eliminarCliente,
   eliminarConsulta,
@@ -87,12 +91,14 @@ import {
   listarSolicitudesPerfilClinica,
   listarVeterinarios,
   money,
+  nombresPacientesPorClienteIds,
   obtenerCliente,
   proponerOActualizarDatosTutor,
   solicitarCompartirPerfilTutor,
 } from "@/lib/chapitas/clinicaOps";
 import { obtenerAceptacionLegal } from "@/lib/chapitas/aceptacionLegal";
 import { calcularSaldo, obtenerCargosCliente } from "@/lib/chapitas/clinicaSaldo";
+import { etiquetaEstadoPago, pagoEstaSaldado } from "@/lib/chapitas/pagoClinica";
 import { listarServiciosActivos } from "@/lib/chapitas/clinicas";
 import { loadCached } from "@/lib/chapitas/clinicaCatalogCache";
 import {
@@ -128,10 +134,13 @@ export default function ClientesSection({
   const [error, setError] = useState("");
   const [clientes, setClientes] = useState([]);
   const [total, setTotal] = useState(0);
-  const [conteoMascotas, setConteoMascotas] = useState(() => new Map());
+  const [mascotasPorCliente, setMascotasPorCliente] = useState(() => new Map());
   const [busqueda, setBusqueda] = useState("");
   const [busquedaDebounced, setBusquedaDebounced] = useState("");
-  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const { vista } = usePanelView();
+  const { mode: vistaMode, useMobileShell } = usePanelShellMode(vista);
+  const [pageSizeDesktop, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const pageSize = useMobileShell ? DEFAULT_PAGE_SIZE : pageSizeDesktop;
   const [modalNuevo, setModalNuevo] = useState(false);
   const [clienteEditId, setClienteEditId] = useState(null);
   const [clienteFocusId, setClienteFocusId] = useState(null);
@@ -153,8 +162,8 @@ export default function ClientesSection({
   async function refreshConteosPara(rows, { merge = false } = {}) {
     try {
       const ids = (rows || []).map((c) => c.id).filter(Boolean);
-      const partial = await conteoPacientesPorClienteIds(clinicaId, ids);
-      setConteoMascotas((prev) => {
+      const partial = await nombresPacientesPorClienteIds(clinicaId, ids);
+      setMascotasPorCliente((prev) => {
         if (!merge) return partial;
         const next = new Map(prev);
         for (const [id, n] of partial) next.set(id, n);
@@ -227,6 +236,10 @@ export default function ClientesSection({
 
   const mostrando = clientes.length;
   const hayMas = mostrando < total;
+  const emptyMessage =
+    total === 0 && !busquedaDebounced
+      ? "Aún no hay clientes registrados en esta clínica."
+      : "No hay resultados con la búsqueda actual.";
 
   function verCliente(id) {
     setClienteFocusId(id);
@@ -292,8 +305,82 @@ export default function ClientesSection({
   }
 
   return (
-    <div className="space-y-6">
+    <div className={useMobileShell ? "space-y-4" : "space-y-6"}>
       <ClinicReadOnlyBanner show={readOnly} />
+      {useMobileShell ? (
+        <>
+          <div className="flex items-center gap-1.5">
+            <h1 className="whitespace-nowrap text-xl font-semibold tracking-tight text-slate-900 min-[380px]:text-[22px]">
+              Tutores
+            </h1>
+            <HelpHint text="Dueños, contacto y mascotas asociadas." label="Ayuda: Tutores" />
+          </div>
+          <div className="flex items-center gap-2">
+            <div className="min-w-0 flex-1">
+              <BuscadorMascotasMobile
+                value={busqueda}
+                onChange={setBusqueda}
+                label="Buscar tutores por nombre, email, teléfono o DNI"
+                placeholder="Nombre, email, teléfono o DNI…"
+              />
+            </div>
+            {readOnly ? null : (
+              <button
+                type="button"
+                className={`${panelPrimaryBtn} !h-11 !w-11 shrink-0 !px-0`}
+                title="Nuevo Cliente"
+                aria-label="Nuevo Cliente"
+                onClick={() => setModalNuevo(true)}
+              >
+                <IconPlus className="h-5 w-5" />
+              </button>
+            )}
+          </div>
+          {loading ? (
+            <p className="text-sm text-slate-500">Cargando clientes…</p>
+          ) : error ? (
+            <p className="text-sm text-red-600" role="alert">
+              {error}
+            </p>
+          ) : clientes.length === 0 ? (
+            <PanelEmpty message={emptyMessage} />
+          ) : (
+            <>
+              <ul className={`grid gap-3 ${vistaMode === "auto" ? "md:grid-cols-2" : ""}`}>
+                {clientes.map((c) => (
+                  <TutorCardMobile
+                    key={c.id}
+                    cliente={c}
+                    mascotas={mascotasPorCliente.get(String(c.id))}
+                    readOnly={readOnly}
+                    onVer={() => verCliente(c.id)}
+                    onEditar={() => editarCliente(c.id)}
+                    onMascotas={() => verMascotas(c)}
+                    onEliminar={() => void onEliminarCliente(c)}
+                  />
+                ))}
+              </ul>
+              <div className="flex flex-col items-center gap-3 pt-1">
+                <p className="text-sm text-slate-500">
+                  Mostrando <span className="tabular-nums">{mostrando}</span> de{" "}
+                  <span className="tabular-nums">{total}</span> cliente{total === 1 ? "" : "s"}
+                </p>
+                {hayMas ? (
+                  <button
+                    type="button"
+                    className={panelSecondaryBtn}
+                    disabled={loadingMore}
+                    onClick={() => void fetchPage({ offset: clientes.length, append: true })}
+                  >
+                    {loadingMore ? "Cargando…" : "Ver más clientes"}
+                  </button>
+                ) : null}
+              </div>
+            </>
+          )}
+        </>
+      ) : (
+      <>
       <PanelPageHeader
         title="Gestión de Clientes"
         subtitle="Dueños, contacto y mascotas asociadas."
@@ -342,13 +429,7 @@ export default function ClientesSection({
             {error}
           </p>
         ) : clientes.length === 0 ? (
-          <PanelEmpty
-            message={
-              total === 0 && !busquedaDebounced
-                ? "Aún no hay clientes registrados en esta clínica."
-                : "No hay resultados con la búsqueda actual."
-            }
-          />
+          <PanelEmpty message={emptyMessage} />
         ) : (
           <>
             <div className="overflow-x-auto -mx-5 sm:-mx-6">
@@ -365,7 +446,7 @@ export default function ClientesSection({
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {clientes.map((c) => {
-                    const nMascotas = conteoMascotas.get(c.id) || 0;
+                    const nMascotas = mascotasPorCliente.get(String(c.id))?.length || 0;
                     return (
                       <tr key={c.id} className="hover:bg-slate-50/80">
                         <td className="px-5 py-3 sm:px-6">
@@ -479,6 +560,8 @@ export default function ClientesSection({
           ? "Cargando…"
           : `Mostrando ${mostrando} de ${total} cliente${total === 1 ? "" : "s"}`}
       </p>
+      </>
+      )}
 
       <PanelModal
         open={modalNuevo}
@@ -1585,6 +1668,7 @@ export function FichaCliente({
     monto: "",
     concepto: "Consulta",
     metodo: "efectivo",
+    estado: "saldado",
     paciente_id: "",
   });
   const [savingPago, setSavingPago] = useState(false);
@@ -2203,12 +2287,14 @@ export function FichaCliente({
                   monto: pagoForm.monto,
                   concepto: pagoForm.concepto,
                   metodo: pagoForm.metodo,
+                  estado: pagoForm.estado,
                 });
                 if (pago) setPagos((prev) => [pago, ...(prev || [])]);
                 setPagoForm({
                   monto: "",
                   concepto: "Consulta",
                   metodo: "efectivo",
+                  estado: "saldado",
                   paciente_id: "",
                 });
                 void loadDatos();
@@ -2245,6 +2331,14 @@ export function FichaCliente({
               <option value="tarjeta">Tarjeta</option>
               <option value="otro">Otro</option>
             </OptionCombobox>
+            <OptionCombobox
+              className={fieldClass}
+              value={pagoForm.estado}
+              onChange={(e) => setPagoForm((f) => ({ ...f, estado: e.target.value }))}
+            >
+              <option value="saldado">Saldado</option>
+              <option value="pendiente">Pendiente</option>
+            </OptionCombobox>
             <button type="submit" disabled={savingPago} className={primaryBtnClass}>
               {savingPago ? "…" : "Cobrar"}
             </button>
@@ -2269,9 +2363,35 @@ export function FichaCliente({
               {pagos.map((p) => (
                 <li key={p.id} className="flex items-center justify-between gap-3 py-1.5 text-xs">
                   <span>
-                    {formatDate(p.fecha)} · {p.concepto} · {p.metodo}
+                    {formatDate(p.fecha)} · {p.concepto} · {p.metodo} ·{" "}
+                    {etiquetaEstadoPago(p.estado)}
                   </span>
-                  <strong>{money(p.monto)}</strong>
+                  <span className="flex items-center gap-2">
+                    {readOnly ? null : (
+                      <button
+                        type="button"
+                        className="text-[11px] font-medium text-slate-500 hover:text-slate-800"
+                        onClick={async () => {
+                          const next = pagoEstaSaldado(p) ? "pendiente" : "saldado";
+                          if (!(await confirmGuardar(`el pago como ${next}`))) return;
+                          try {
+                            const updated = await actualizarEstadoPago(p.id, next);
+                            setPagos((prev) =>
+                              prev.map((row) => (row.id === p.id ? { ...row, ...updated } : row)),
+                            );
+                            void loadCuenta();
+                          } catch (err) {
+                            setError(
+                              err instanceof Error ? err.message : "No se pudo actualizar el estado.",
+                            );
+                          }
+                        }}
+                      >
+                        {pagoEstaSaldado(p) ? "Marcar pendiente" : "Marcar saldado"}
+                      </button>
+                    )}
+                    <strong>{money(p.monto)}</strong>
+                  </span>
                 </li>
               ))}
             </ul>

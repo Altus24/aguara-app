@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import PushEnableControl from "@/components/chapitas/PushEnableControl";
 import {
   IconCalendar,
+  IconCard,
   IconClock,
   IconFile,
   IconGrid,
@@ -55,6 +56,9 @@ const AgendaSection = dynamic(() => import("@/components/tutor/AgendaSection"), 
 const HistorialSection = dynamic(() => import("@/components/tutor/HistorialSection"), {
   loading: SectionLoading,
 });
+const PagosSection = dynamic(() => import("@/components/tutor/PagosSection"), {
+  loading: SectionLoading,
+});
 const MascotasSection = dynamic(() => import("@/components/tutor/MascotasSection"), {
   loading: SectionLoading,
 });
@@ -94,6 +98,7 @@ const NAV = [
   { id: "mascotas", label: "Mis mascotas", icon: IconPaw },
   { id: "agenda", label: "Turnos", icon: IconCalendar },
   { id: "historial", label: "Historial", icon: IconFile },
+  { id: "pagos", label: "Pagos", icon: IconCard },
   { id: "permisos", label: "Permisos", icon: IconUsers },
   { id: "perfil", label: "Perfil", icon: IconSettings },
 ];
@@ -827,6 +832,12 @@ export default function TutorPanel() {
       {mountedTabs.has("historial") ? (
         <div hidden={tab !== "historial"}>
           {sectionCard(<HistorialSection tutor={tutor} />)}
+        </div>
+      ) : null}
+
+      {mountedTabs.has("pagos") ? (
+        <div hidden={tab !== "pagos"}>
+          <PagosSection tutor={tutor} isActive={tab === "pagos"} />
         </div>
       ) : null}
 

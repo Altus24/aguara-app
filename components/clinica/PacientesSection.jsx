@@ -8,6 +8,15 @@ import { AvisoAltaTutorClinica } from "@/components/clinica/AvisoRegistroTutor";
 import CitaForm from "@/components/clinica/CitaForm";
 import { FichaCliente } from "@/components/clinica/ClientesSection";
 import ClienteSearchField from "@/components/clinica/ClienteSearchField";
+import {
+  BuscadorMascotasMobile,
+  ESTADOS_MASCOTA,
+  FiltrosMascotasMobile,
+  MascotaCardMobile,
+  ORDENES_MASCOTA,
+} from "@/components/clinica/MascotasListadoMobile";
+import { usePanelView } from "@/context/PanelViewContext";
+import { usePanelShellMode } from "@/lib/chapitas/usePanelShellMode";
 import { ConsultaForm, DetalleConsulta, detalleEliminarHistoria } from "@/components/clinica/HistoriasSection";
 import useHcJpegExport from "@/components/clinica/useHcJpegExport";
 import useClinicaCabeceraOptions from "@/components/clinica/useClinicaCabeceraOptions";
@@ -284,7 +293,13 @@ export default function PacientesSection({
   const [busqueda, setBusqueda] = useState("");
   const [busquedaDebounced, setBusquedaDebounced] = useState("");
   const [especieFiltro, setEspecieFiltro] = useState("todas");
-  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const [estadoFiltro, setEstadoFiltro] = useState("todas");
+  const [ordenDesktop, setOrden] = useState("recientes");
+  const { vista } = usePanelView();
+  const { mode: vistaMode, useMobileShell } = usePanelShellMode(vista);
+  const [pageSizeDesktop, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const orden = useMobileShell ? "recientes" : ordenDesktop;
+  const pageSize = useMobileShell ? DEFAULT_PAGE_SIZE : pageSizeDesktop;
   const [modalNueva, setModalNueva] = useState(false);
   const [pacienteFocusId, setPacienteFocusId] = useState(null);
   const [pacienteInitialEditing, setPacienteInitialEditing] = useState(false);
@@ -310,6 +325,8 @@ export default function PacientesSection({
       const result = await listarPacientesPaginado(clinicaId, {
         q: busquedaDebounced,
         especie: especieFiltro,
+        estado: estadoFiltro,
+        orden,
         clienteId: clienteFiltroId || null,
         limit: pageSize,
         offset,
@@ -371,12 +388,20 @@ export default function PacientesSection({
   useEffect(() => {
     void fetchPage({ offset: 0, append: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clinicaId, busquedaDebounced, especieFiltro, pageSize, clienteFiltroId]);
+  }, [clinicaId, busquedaDebounced, especieFiltro, estadoFiltro, orden, pageSize, clienteFiltroId]);
 
   const especies = useMemo(() => ESPECIES_MASCOTA, []);
 
   const mostrando = pacientes.length;
   const hayMas = mostrando < total;
+  const emptyMessage =
+    total === 0 &&
+    !busquedaDebounced &&
+    especieFiltro === "todas" &&
+    estadoFiltro === "todas" &&
+    !clienteFiltroId
+      ? "Aún no hay mascotas registradas en esta clínica."
+      : "No hay resultados con los filtros actuales.";
 
   function verPaciente(id, { editing = false } = {}) {
     if (typeof onOpenPaciente === "function") {
@@ -435,11 +460,23 @@ export default function PacientesSection({
   );
 
   // Re-click en “Mascotas” del menú: volver al listado aunque falle el registro anidado.
+  const prevListNav = useRef({ tick: 0, filtro: null });
   useEffect(() => {
-    if (!listResetTick) return;
+    const prev = prevListNav.current;
+    prevListNav.current = { tick: listResetTick, filtro: clienteFiltroId };
+    if (clienteFiltroId !== prev.filtro) {
+      // Llegada desde Tutores: cerrar fichas abiertas sin perder el filtro.
+      if (clienteFiltroId) {
+        setPacienteFocusId(null);
+        setPacienteInitialEditing(false);
+        setClienteFocusId(null);
+      }
+      return;
+    }
+    if (!listResetTick || listResetTick === prev.tick) return;
     resetToList();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [listResetTick]);
+  }, [listResetTick, clienteFiltroId]);
 
   if (pacienteFocusId) {
     return (
@@ -474,8 +511,19 @@ export default function PacientesSection({
   }
 
   return (
-    <div className="space-y-6">
+    <div className={useMobileShell ? "space-y-4" : "space-y-6"}>
       <ClinicReadOnlyBanner show={readOnly} />
+      {useMobileShell ? (
+        <div className="flex items-center gap-1.5">
+          <h1 className="whitespace-nowrap text-xl font-semibold tracking-tight text-slate-900 min-[380px]:text-[22px]">
+            Gestión de Mascotas
+          </h1>
+          <HelpHint
+            text="Administra el registro de todas las mascotas."
+            label="Ayuda: Gestión de Mascotas"
+          />
+        </div>
+      ) : (
       <PanelPageHeader
         title="Gestión de Mascotas"
         subtitle="Administra el registro de todas las mascotas."
@@ -488,6 +536,7 @@ export default function PacientesSection({
           )
         }
       />
+      )}
 
       {clienteFiltroId ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#f37021]/30 bg-[#fff4eb] px-4 py-3 text-sm">
@@ -507,8 +556,86 @@ export default function PacientesSection({
         </div>
       ) : null}
 
+      {useMobileShell ? (
+        <>
+          <div className="flex items-center gap-2">
+            <div className="min-w-0 flex-1">
+              <BuscadorMascotasMobile
+                value={busqueda}
+                onChange={setBusqueda}
+                placeholder="Buscar por nombre, N° sistema, chapita o tutor…"
+              />
+            </div>
+            {readOnly ? null : (
+              <button
+                type="button"
+                className={`${panelPrimaryBtn} !h-11 !w-11 shrink-0 !px-0`}
+                title="Nueva Mascota"
+                aria-label="Nueva Mascota"
+                onClick={() => void openModalNueva()}
+              >
+                <IconPlus className="h-5 w-5" />
+              </button>
+            )}
+          </div>
+          <FiltrosMascotasMobile
+            especies={especies}
+            especie={especieFiltro}
+            onEspecie={setEspecieFiltro}
+            estado={estadoFiltro}
+            onEstado={setEstadoFiltro}
+          />
+          {loading ? (
+            <p className="text-sm text-slate-500">Cargando mascotas…</p>
+          ) : error ? (
+            <p className="text-sm text-red-600" role="alert">
+              {error}
+            </p>
+          ) : pacientes.length === 0 ? (
+            <PanelEmpty message={emptyMessage} />
+          ) : (
+            <>
+              <ul className={`grid gap-3 ${vistaMode === "auto" ? "md:grid-cols-2" : ""}`}>
+                {pacientes.map((p) => {
+                  const clienteId = clienteIdDePaciente(p);
+                  return (
+                    <MascotaCardMobile
+                      key={p.id}
+                      paciente={p}
+                      edad={edadAproximada(p.fecha_nacimiento)}
+                      clienteId={clienteId}
+                      readOnly={readOnly}
+                      onVer={() => verPaciente(p.id, { editing: false })}
+                      onEditar={() => verPaciente(p.id, { editing: true })}
+                      onTutor={() => verTutor(clienteId)}
+                      onEliminar={() => void onEliminarMascota(p)}
+                    />
+                  );
+                })}
+              </ul>
+              <div className="flex flex-col items-center gap-3 pt-1">
+                <p className="text-sm text-slate-500">
+                  Mostrando <span className="tabular-nums">{mostrando}</span> de{" "}
+                  <span className="tabular-nums">{total}</span> mascota{total === 1 ? "" : "s"}
+                </p>
+                {hayMas ? (
+                  <button
+                    type="button"
+                    className={panelSecondaryBtn}
+                    disabled={loadingMore}
+                    onClick={() => void fetchPage({ offset: pacientes.length, append: true })}
+                  >
+                    {loadingMore ? "Cargando…" : "Ver más mascotas"}
+                  </button>
+                ) : null}
+              </div>
+            </>
+          )}
+        </>
+      ) : (
+      <>
       <PanelCard>
-        <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="mb-4 flex flex-col gap-3">
           <div className="w-full max-w-md">
             <PanelSearch
               value={busqueda}
@@ -536,12 +663,36 @@ export default function PacientesSection({
               </OptionCombobox>
             </div>
             <div className="flex items-center gap-2">
+              <label htmlFor="v3-filtro-estado" className="shrink-0 text-sm text-slate-500">
+                Estado
+              </label>
+              <OptionCombobox
+                id="v3-filtro-estado"
+                className={`${panelField} !w-[10.5rem]`}
+                value={estadoFiltro}
+                options={ESTADOS_MASCOTA}
+                onChange={(e) => setEstadoFiltro(e.target.value || "todas")}
+              />
+            </div>
+            <div className="flex items-center gap-2">
+              <label htmlFor="v3-orden-mascotas" className="shrink-0 text-sm text-slate-500">
+                Ordenar por
+              </label>
+              <OptionCombobox
+                id="v3-orden-mascotas"
+                className={`${panelField} !w-[13.5rem]`}
+                value={orden}
+                options={ORDENES_MASCOTA}
+                onChange={(e) => setOrden(e.target.value || "recientes")}
+              />
+            </div>
+            <div className="flex items-center gap-2">
               <label htmlFor="v3-page-size-mascotas" className="shrink-0 text-sm text-slate-500">
                 Por página
               </label>
               <OptionCombobox
                 id="v3-page-size-mascotas"
-                className={`${panelField} w-[4.5rem]`}
+                className={`${panelField} !w-[4.5rem]`}
                 value={pageSize}
                 onChange={(e) => setPageSize(Number(e.target.value) || DEFAULT_PAGE_SIZE)}
               >
@@ -562,13 +713,7 @@ export default function PacientesSection({
             {error}
           </p>
         ) : pacientes.length === 0 ? (
-          <PanelEmpty
-            message={
-              total === 0 && !busquedaDebounced && especieFiltro === "todas" && !clienteFiltroId
-                ? "Aún no hay mascotas registradas en esta clínica."
-                : "No hay resultados con los filtros actuales."
-            }
-          />
+          <PanelEmpty message={emptyMessage} />
         ) : (
           <>
             <div className="overflow-x-auto -mx-5 sm:-mx-6">
@@ -719,6 +864,8 @@ export default function PacientesSection({
           ? "Cargando…"
           : `Mostrando ${mostrando} de ${total} mascota${total === 1 ? "" : "s"}`}
       </p>
+      </>
+      )}
 
       <PanelModal
         open={modalNueva}
@@ -756,6 +903,8 @@ export default function PacientesSection({
             const sinFiltro =
               !busquedaDebounced &&
               (!especieFiltro || especieFiltro === "todas") &&
+              estadoFiltro !== "fallecidas" &&
+              orden === "recientes" &&
               !clienteFiltroId;
             if (creado?.id && sinFiltro) {
               setPacientes((prev) => [

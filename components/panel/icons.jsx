@@ -74,6 +74,16 @@ export function IconCard({ className = "h-5 w-5" }) {
   );
 }
 
+export function IconIdCard({ className = "h-4 w-4" }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.7">
+      <rect x="2.5" y="5" width="19" height="14" rx="2" />
+      <circle cx="8.5" cy="10.5" r="1.75" />
+      <path d="M5.75 15.5c.5-1.3 1.5-2 2.75-2s2.25.7 2.75 2M14 10h4.5M14 14h3" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 export function IconBox({ className = "h-5 w-5" }) {
   return (
     <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.7">

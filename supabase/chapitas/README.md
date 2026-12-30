@@ -67,6 +67,7 @@ Solo re-ejecutá algo si falta una migración puntual. Orden original:
 100. `100_clinica_notif_canales.sql` ← preferencias de aviso de la clínica: push, WhatsApp y mail (requiere `10`)
 101. `101_cita_cargas_pendientes.sql` ← `clinica_citas.cargas_pendientes`: vacunación o desparasitación que se completa al finalizar el turno (requiere `11`)
 102. `102_consulta_pendiente_cierre.sql` ← `clinica_consultas.pendiente_cierre` y `docs_generados`: la firma deja la consulta abierta hasta “Cerrar consulta”; las ya firmadas quedan cerradas (requiere `11`)
+103. `103_clinica_pagos_estado.sql` ← `clinica_pagos.estado` (saldado / pendiente) y `token_publico` para el recibo en `/pago/[token]` (requiere `11`)
 
 Configuración de Google, redirects y plantillas: `AUTH_SETUP.md`.
 

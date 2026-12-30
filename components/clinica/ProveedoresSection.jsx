@@ -3,7 +3,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import HelpHint from "@/components/shared/HelpHint";
-import { IconPlus, IconTruck } from "@/components/panel/icons";
+import {
+  IconEdit,
+  IconExternalLink,
+  IconPlus,
+  IconTrash,
+  IconTruck,
+} from "@/components/panel/icons";
 import {
   PanelBadge,
   PanelKpiCard,
@@ -64,6 +70,7 @@ export default function ProveedoresSection({
   const [editingId, setEditingId] = useState(null);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
+  const [pedidoGenerado, setPedidoGenerado] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -163,7 +170,6 @@ export default function ProveedoresSection({
           </div>
           <button type="button" className={panelPrimaryBtn} onClick={openNuevo}>
             <IconPlus />
-            Nuevo proveedor
           </button>
         </div>
       ) : (
@@ -173,7 +179,6 @@ export default function ProveedoresSection({
           action={
             <button type="button" className={panelPrimaryBtn} onClick={openNuevo}>
               <IconPlus />
-              Nuevo proveedor
             </button>
           }
         />
@@ -205,17 +210,27 @@ export default function ProveedoresSection({
       ) : null}
 
       <section className="rounded-xl border border-amber-200 bg-amber-50/60 p-5 shadow-sm">
-        <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
+        <div
+          className={`flex flex-wrap items-center justify-between gap-2 ${pedidoGenerado ? "mb-4" : ""}`}
+        >
           <div className="flex items-center gap-1.5">
-            <h2 className="text-base font-semibold text-slate-900">Pedidos sugeridos</h2>
-            <HelpHint text="Se arman solos cuando un ítem tiene stock bajo o está cerca de vencer." />
+            <h2 className="text-base font-semibold text-slate-900">Pedido sugerido</h2>
+            <HelpHint text="Se arma con los ítems que tienen stock bajo o están cerca de vencer." />
           </div>
-          {pedidos.totalItems > 0 ? (
+          {!pedidoGenerado ? (
+            <button
+              type="button"
+              className={panelSecondaryBtn}
+              onClick={() => setPedidoGenerado(true)}
+            >
+              Generar
+            </button>
+          ) : pedidos.totalItems > 0 ? (
             <PanelBadge tone="yellow">{pedidos.totalItems} ítems</PanelBadge>
           ) : null}
         </div>
 
-        {pedidos.totalItems === 0 ? (
+        {!pedidoGenerado ? null : pedidos.totalItems === 0 ? (
           <p className="text-sm text-slate-500">
             No hay pedidos sugeridos por ahora. Asigná un proveedor a cada producto en Inventario.
           </p>
@@ -302,9 +317,9 @@ export default function ProveedoresSection({
               return (
                 <li
                   key={p.id}
-                  className="flex flex-wrap items-start justify-between gap-3 px-5 py-4"
+                  className="flex items-start justify-between gap-3 px-5 py-4"
                 >
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1 break-words">
                     <p className="font-semibold text-slate-900">{p.nombre}</p>
                     {p.direccion ? (
                       <p className="mt-1 text-sm text-slate-600">{p.direccion}</p>
@@ -312,31 +327,37 @@ export default function ProveedoresSection({
                     <p className="mt-1 text-sm text-slate-500">
                       {[p.telefono, p.sitio_web].filter(Boolean).join(" · ") || "Sin contacto"}
                     </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
                     {href ? (
                       <a
                         href={href}
                         target="_blank"
                         rel="noreferrer"
-                        className="mt-1 inline-block text-sm text-[#f37021] hover:underline"
+                        title="Abrir sitio web"
+                        aria-label={`Abrir sitio web de ${p.nombre}`}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition hover:bg-[#fff4eb] hover:text-[#f37021]"
                       >
-                        Abrir sitio web
+                        <IconExternalLink />
                       </a>
                     ) : null}
-                  </div>
-                  <div className="flex flex-wrap gap-2">
                     <button
                       type="button"
-                      className={panelSecondaryBtn}
+                      title="Editar"
+                      aria-label={`Editar ${p.nombre}`}
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition hover:bg-[#fff4eb] hover:text-[#f37021]"
                       onClick={() => openEditar(p)}
                     >
-                      Editar
+                      <IconEdit />
                     </button>
                     <button
                       type="button"
-                      className="inline-flex h-9 items-center rounded-lg px-3 text-sm text-red-600 hover:bg-red-50"
+                      title="Eliminar"
+                      aria-label={`Eliminar ${p.nombre}`}
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition hover:bg-red-50 hover:text-red-600"
                       onClick={() => onEliminar(p)}
                     >
-                      Eliminar
+                      <IconTrash />
                     </button>
                   </div>
                 </li>

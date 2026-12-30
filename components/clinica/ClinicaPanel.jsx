@@ -154,6 +154,7 @@ export default function ClinicaPanel() {
   const [tab, setTab] = useState(readStoredTab);
   const [menuOpen, setMenuOpen] = useState(false);
   const [agendaFocusPendientes, setAgendaFocusPendientes] = useState(false);
+  const [agendaFocusListaEspera, setAgendaFocusListaEspera] = useState(false);
   const [historialFocusId, setHistorialFocusId] = useState(null);
   const [historialFocusModo, setHistorialFocusModo] = useState(null);
   const [pendientes, setPendientes] = useState(0);
@@ -183,6 +184,7 @@ export default function ClinicaPanel() {
     setMascotasPacienteFocusId(null);
     setHistorialFocusId(null);
     setAgendaFocusPendientes(false);
+    setAgendaFocusListaEspera(false);
   }
 
   function selectTab(next, opts = {}) {
@@ -198,7 +200,10 @@ export default function ClinicaPanel() {
       Boolean(opts.mascotaFocusId) ||
       Boolean(opts.clienteFiltro) ||
       Boolean(opts.historialFocusId) ||
-      Boolean(opts.focusPendientes);
+      Boolean(opts.focusPendientes) ||
+      Boolean(opts.focusListaEspera);
+
+    if (!fromUrl) setAgendaFocusListaEspera(Boolean(opts.focusListaEspera));
 
     if (opts.mascotaFocusId) {
       setMascotasClienteFiltro(null);
@@ -221,6 +226,11 @@ export default function ClinicaPanel() {
       setMascotasPacienteFocusId(null);
       setHistorialFocusId(null);
       setAgendaFocusPendientes(true);
+    } else if (opts.focusListaEspera) {
+      setMascotasClienteFiltro(null);
+      setMascotasPacienteFocusId(null);
+      setHistorialFocusId(null);
+      setAgendaFocusPendientes(false);
     } else if (!fromUrl) {
       clearTabDrilldowns();
     }
@@ -233,7 +243,7 @@ export default function ClinicaPanel() {
       setTab(mapped);
       // Keep-alive: al entrar desde otra pestaña sin foco a un ítem,
       // volver al listado (no dejar la última ficha abierta).
-      if (!opts.mascotaFocusId && !opts.historialFocusId) {
+      if (!opts.mascotaFocusId && !opts.historialFocusId && !opts.clienteFiltro) {
         setNestedResetTick((k) => k + 1);
       }
     }
@@ -279,8 +289,8 @@ export default function ClinicaPanel() {
     if (useDesktopShell) setMenuOpen(false);
   }, [useDesktopShell]);
 
-  function goCitas({ focusPendientes = false } = {}) {
-    selectTab("citas", { focusPendientes });
+  function goCitas({ focusPendientes = false, focusListaEspera = false } = {}) {
+    selectTab("citas", { focusPendientes, focusListaEspera });
     requestAnimationFrame(() => {
       document.getElementById("clinica-v3-agenda")?.scrollIntoView({
         behavior: "smooth",
@@ -300,7 +310,8 @@ export default function ClinicaPanel() {
 
   function onNavigateFromDashboard(next, opts = {}) {
     if (next === "citas" || next === "agenda") {
-      goCitas({ focusPendientes: true });
+      if (opts.focusListaEspera) goCitas({ focusListaEspera: true });
+      else goCitas({ focusPendientes: true });
       return;
     }
     selectTab(next, opts);
@@ -737,6 +748,8 @@ export default function ClinicaPanel() {
             isActive={tab === "citas"}
             focusPendientes={agendaFocusPendientes}
             onFocusPendientesConsumed={() => setAgendaFocusPendientes(false)}
+            focusListaEspera={agendaFocusListaEspera}
+            onFocusListaEsperaConsumed={() => setAgendaFocusListaEspera(false)}
             onConsultaCreada={(consultaId) => goHistorial(consultaId)}
             onOpenPaciente={goPaciente}
             readOnly={readOnly}
@@ -774,7 +787,12 @@ export default function ClinicaPanel() {
 
       {acceso.canViewOps && mountedTabs.has("pagos") ? (
         <div hidden={tab !== "pagos"}>
-          <PagosSection clinicaId={clinica.id} readOnly={readOnly} />
+          <PagosSection
+            clinicaId={clinica.id}
+            clinicaNombre={clinica.nombre}
+            isActive={tab === "pagos"}
+            readOnly={readOnly}
+          />
         </div>
       ) : null}
 

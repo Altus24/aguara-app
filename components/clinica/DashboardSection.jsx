@@ -125,7 +125,11 @@ export default function DashboardSection({ clinicaId, onNavigate, isActive = tru
             (c) => c.estado === "en_espera" || c.estado === "lista_espera",
           ),
         );
-        setIngresosMes(pagosMes.reduce((acc, p) => acc + Number(p.monto || 0), 0));
+        setIngresosMes(
+          pagosMes
+            .filter((p) => String(p.estado || "saldado") !== "pendiente")
+            .reduce((acc, p) => acc + Number(p.monto || 0), 0),
+        );
         setIngresosDia(ingresoDia);
         setStockBajo(productos.filter((p) => productoStockBajo(p)).slice(0, 5));
         setProximosVencer(
@@ -180,6 +184,10 @@ export default function DashboardSection({ clinicaId, onNavigate, isActive = tru
     onNavigate?.("historiales", { historialFocusId: consultaId, historialFocusModo: "ver" });
   }
 
+  function irAListaEspera() {
+    onNavigate?.("citas", { focusListaEspera: true });
+  }
+
   if (loading) return <p className="text-sm text-slate-500">Cargando dashboard…</p>;
   if (error) {
     return (
@@ -198,6 +206,7 @@ export default function DashboardSection({ clinicaId, onNavigate, isActive = tru
       <PanelPageHeader
         title="Dashboard"
         subtitle="Resumen general de la clínica veterinaria"
+        actionInline
         action={
           <div className="flex items-center gap-2">
             <button
@@ -222,8 +231,9 @@ export default function DashboardSection({ clinicaId, onNavigate, isActive = tru
         }
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <PanelKpiCard
+          centeredUntilXl
           tone="blue"
           label="Mascotas registradas"
           value={String(pacientesCount)}
@@ -232,6 +242,7 @@ export default function DashboardSection({ clinicaId, onNavigate, isActive = tru
           onClick={() => onNavigate?.("mascotas")}
         />
         <PanelKpiCard
+          centeredUntilXl
           tone="green"
           label="Consultas hoy"
           value={String(citas.length)}
@@ -240,20 +251,22 @@ export default function DashboardSection({ clinicaId, onNavigate, isActive = tru
           onClick={() => onNavigate?.("citas")}
         />
         <PanelKpiCard
+          centeredUntilXl
           tone="yellow"
           label="Lista de espera"
           value={String(espera.length)}
           hint={
             <>
-              <span className="block xl:inline">{enSala} en sala</span>
-              <span className="hidden xl:inline"> · </span>
-              <span className="block xl:inline">{enLista} en lista</span>
+              <span className="block sm:inline">{enSala} en sala</span>
+              <span className="hidden sm:inline"> · </span>
+              <span className="block sm:inline">{enLista} en lista</span>
             </>
           }
           icon={<IconPaw className="h-5 w-5" />}
-          onClick={() => onNavigate?.("citas")}
+          onClick={irAListaEspera}
         />
         <PanelKpiCard
+          centeredUntilXl
           tone="purple"
           label="Ingresos del mes"
           value={money(ingresosMes)}
@@ -340,7 +353,7 @@ export default function DashboardSection({ clinicaId, onNavigate, isActive = tru
             <button
               type="button"
               className="text-sm font-medium text-[#f37021] hover:underline"
-              onClick={() => onNavigate("citas")}
+              onClick={irAListaEspera}
             >
               Gestionar turnos
             </button>
@@ -355,20 +368,29 @@ export default function DashboardSection({ clinicaId, onNavigate, isActive = tru
                 const dueño = cita.clinica_clientes?.nombre_completo || "—";
                 const hora = formatTime(cita.hora || cita.inicio);
                 return (
-                  <li key={cita.id} className="flex items-center gap-3 py-3">
-                    <span className="grid h-10 w-10 place-items-center rounded-full bg-amber-50 text-amber-700">
-                      <IconPaw className="h-4 w-4" />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-semibold text-slate-900">{mascota}</p>
-                      <p className="truncate text-xs text-slate-500">
-                        {dueño}
-                        {hora ? ` · ${hora}` : ""}
-                      </p>
-                    </div>
-                    <PanelBadge tone={badgeTone(cita.estado)}>
-                      {etiquetaEstado(cita.estado)}
-                    </PanelBadge>
+                  <li key={cita.id}>
+                    <button
+                      type="button"
+                      onClick={irAListaEspera}
+                      title="Ver lista de espera del turnero"
+                      className="-mx-2 flex w-[calc(100%+1rem)] cursor-pointer items-center gap-3 rounded-lg px-2 py-3 text-left transition hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-[#f37021]"
+                    >
+                      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-amber-50 text-amber-700">
+                        <IconPaw className="h-4 w-4" />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-semibold text-slate-900">
+                          {mascota}
+                        </span>
+                        <span className="block truncate text-xs text-slate-500">
+                          {dueño}
+                          {hora ? ` · ${hora}` : ""}
+                        </span>
+                      </span>
+                      <PanelBadge tone={badgeTone(cita.estado)}>
+                        {etiquetaEstado(cita.estado)}
+                      </PanelBadge>
+                    </button>
                   </li>
                 );
               })}
@@ -449,7 +471,7 @@ export default function DashboardSection({ clinicaId, onNavigate, isActive = tru
         )}
       </PanelCard>
 
-      <p className="flex items-center gap-1.5 text-xs text-emerald-600">
+      <p className="flex items-center justify-center gap-1.5 text-xs text-emerald-600 xl:justify-start">
         <IconTrend className="h-3.5 w-3.5" />
         Datos en vivo de tu clínica Aguará
       </p>

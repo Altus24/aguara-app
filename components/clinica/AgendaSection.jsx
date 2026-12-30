@@ -350,6 +350,8 @@ export default function AgendaSection({
   clinicaId,
   focusPendientes = false,
   onFocusPendientesConsumed,
+  focusListaEspera = false,
+  onFocusListaEsperaConsumed,
   onConsultaCreada,
   onOpenPaciente,
   compactHeader = false,
@@ -383,6 +385,10 @@ export default function AgendaSection({
   const [guardandoConsultaCita, setGuardandoConsultaCita] = useState(false);
   const [defaultDay, setDefaultDay] = useState(() => new Date());
   const compactLayout = useAgendaCompacta();
+  const [tabCompacta, setTabCompacta] = useState("turnos");
+  const [resaltarEspera, setResaltarEspera] = useState(false);
+  const [focoAplicado, setFocoAplicado] = useState(null);
+  const listaEsperaRef = useRef(null);
   const [vistaTurnos, setVistaTurnos] = useState("todos"); // todos | hoy | semana | mensual
   const [selectedDay, setSelectedDay] = useState(() => {
     const d = new Date();
@@ -672,6 +678,22 @@ export default function AgendaSection({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [compactLayout]);
 
+  const focoPedido = focusListaEspera ? "espera" : focusPendientes ? "turnos" : null;
+  if (focoPedido !== focoAplicado) {
+    setFocoAplicado(focoPedido);
+    if (focoPedido) setTabCompacta(focoPedido);
+    if (focoPedido === "espera") {
+      setSelectedCita(null);
+      setShowForm(false);
+      setEditing(null);
+      setResaltarEspera(true);
+      if (!compactLayout) {
+        setEstadosFiltro([]);
+        setBusquedaTurno("");
+      }
+    }
+  }
+
   useEffect(() => {
     if (!focusPendientes) return;
     let cancelled = false;
@@ -706,6 +728,25 @@ export default function AgendaSection({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusPendientes, clinicaId]);
+
+  useEffect(() => {
+    if (!focusListaEspera) return;
+    if (!loading) queueMicrotask(() => void reloadAgenda(weekStart, vetId, { silent: true }));
+    onFocusListaEsperaConsumed?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusListaEspera]);
+
+  useEffect(() => {
+    if (!resaltarEspera || loading) return undefined;
+    const frame = requestAnimationFrame(() => {
+      listaEsperaRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    });
+    const timer = window.setTimeout(() => setResaltarEspera(false), 2000);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+    };
+  }, [resaltarEspera, loading]);
 
   function shiftWeek(deltaWeeks) {
     const next = addDaysISO(weekStart, deltaWeeks * 7);
@@ -1458,6 +1499,8 @@ export default function AgendaSection({
       {compactLayout ? (
         <>
           <AgendaCompacta
+            tabActiva={tabCompacta}
+            onTabChange={setTabCompacta}
             vets={vets}
             vetId={vetId}
             onVetChange={(id) => {
@@ -2555,7 +2598,12 @@ export default function AgendaSection({
       </div>
 
       {/* Panel lista de espera al costado del calendario */}
-      <aside className="flex w-full shrink-0 flex-col overflow-hidden rounded-2xl border border-violet-200 bg-gradient-to-b from-violet-50 to-white xl:w-80 xl:sticky xl:top-4 xl:max-h-[calc(100vh-6rem)]">
+      <aside
+        ref={listaEsperaRef}
+        className={`flex w-full shrink-0 flex-col overflow-hidden rounded-2xl border border-violet-200 bg-gradient-to-b from-violet-50 to-white transition-shadow xl:w-80 xl:sticky xl:top-4 xl:max-h-[calc(100vh-6rem)] ${
+          resaltarEspera ? "ring-2 ring-violet-400" : ""
+        }`}
+      >
         <div className="border-b border-violet-100 px-4 py-3">
           <div className="flex items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2">

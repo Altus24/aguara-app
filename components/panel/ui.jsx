@@ -118,11 +118,18 @@ export function PanelKpiCard({
   icon,
   children,
   onClick,
+  centeredUntilXl = false,
 }) {
   const styles = KPI_TONE[tone] || KPI_TONE.blue;
   const iconNode = icon ?? children;
   const clickable = typeof onClick === "function";
   const Comp = clickable ? "button" : "div";
+  // Achica montos largos para que entren en una tarjeta de media pantalla.
+  const valueChars = Math.max(String(value ?? "").length, 6);
+  // Mantiene el ícono de ayuda pegado a la última palabra del rótulo.
+  const labelCut = typeof label === "string" ? label.lastIndexOf(" ") + 1 : 0;
+  const labelHead = labelCut ? label.slice(0, labelCut) : null;
+  const labelTail = labelCut ? label.slice(labelCut) : label;
 
   return (
     <Comp
@@ -136,9 +143,55 @@ export function PanelKpiCard({
           : null,
       )}
     >
+      {centeredUntilXl ? (
+        <div className="flex h-full flex-col items-center gap-2 p-3 text-center sm:p-5 xl:hidden">
+          <div
+            className={merge(
+              "flex h-10 w-10 shrink-0 items-center justify-center rounded-full sm:h-11 sm:w-11",
+              styles.icon,
+            )}
+            aria-hidden={!icon}
+          >
+            {iconNode}
+          </div>
+          <p
+            className="max-w-full font-semibold tabular-nums leading-none tracking-tight break-words text-slate-900"
+            style={{ fontSize: `clamp(0.875rem, ${(140 / valueChars).toFixed(2)}cqi, 1.5rem)` }}
+          >
+            {value}
+          </p>
+          <div className="w-full min-w-0">
+            <p className="text-[13px] font-medium leading-snug break-words text-slate-700 sm:text-sm">
+              {help ? (
+                <>
+                  {labelHead}
+                  <span className="whitespace-nowrap">
+                    {labelTail}
+                    <HelpHint
+                      text={help}
+                      label={`Ayuda: ${label}`}
+                      className="-my-1 ml-0.5 align-middle"
+                    />
+                  </span>
+                </>
+              ) : (
+                label
+              )}
+            </p>
+            {hint ? (
+              <p className="mt-1 text-xs leading-snug break-words text-slate-500">{hint}</p>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
       {/* Muy angosta: ícono y número arriba, texto a ancho completo.
           Angosta: ícono + número apilados. Ancha: número a la derecha. */}
-      <div className="flex h-full flex-col gap-2 p-3 @min-[12rem]:flex-row @min-[12rem]:items-center @min-[12rem]:gap-2.5 @min-[22rem]:gap-4 @min-[22rem]:p-5">
+      <div
+        className={merge(
+          "h-full flex-col gap-2 p-3 @min-[12rem]:flex-row @min-[12rem]:items-center @min-[12rem]:gap-2.5 @min-[22rem]:gap-4 @min-[22rem]:p-5",
+          centeredUntilXl ? "hidden xl:flex" : "flex",
+        )}
+      >
         <div className="flex items-center justify-between gap-2 @min-[12rem]:min-w-10 @min-[12rem]:shrink-0 @min-[12rem]:flex-col @min-[12rem]:items-center @min-[12rem]:gap-1 @min-[22rem]:min-w-11">
           {iconNode ? (
             <div
