@@ -55,7 +55,13 @@ export function useTabHistory(homeTab = "dashboard") {
   };
 }
 
-export function PanelNavProvider({ value, children, resetTick = 0, homeTab = "dashboard" }) {
+export function PanelNavProvider({
+  value,
+  children,
+  resetTick = 0,
+  homeTab = "dashboard",
+  urlSynced = true,
+}) {
   const nestedResetRef = useRef(null);
   const nestedGenRef = useRef(0);
   const [hasNestedView, setHasNestedView] = useState(false);
@@ -105,7 +111,7 @@ export function PanelNavProvider({ value, children, resetTick = 0, homeTab = "da
   }, [resetNestedView, value]);
 
   // Atrás nativo del teléfono: cerrar ficha antes de salir del panel.
-  usePanelNestedHistoryGuard(hasNestedView, () => resetNestedView());
+  usePanelNestedHistoryGuard(hasNestedView, () => resetNestedView(), urlSynced);
 
   // Ficha con Volver propio → ocultar chrome. Sección (listado) → chrome al dashboard.
   const showChromeBack = hasNestedView ? chromeBack : offHome;

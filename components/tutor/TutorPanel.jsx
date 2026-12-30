@@ -845,7 +845,7 @@ export default function TutorPanel() {
             registroPendiente={registroPendiente}
             diasRestantes={registro.diasRestantes}
             onRegistroCompletado={() => setRegistro({ id: tutor.id, pendiente: false })}
-            perfilFocus={perfilFocus}
+            perfilFocus={(TAB_ALIASES[urlTab] || urlTab) === "perfil" ? perfilFocus : null}
           />
         </div>
       ) : null}

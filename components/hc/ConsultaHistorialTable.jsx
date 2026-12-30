@@ -5,7 +5,7 @@ import { PanelAvatar, PanelBadge } from "@/components/panel/ui";
 import { IconDownload, IconEye, IconTrash } from "@/components/panel/icons";
 import ArchivoConsultaDownloadButton from "@/components/hc/ArchivoConsultaDownloadButton";
 import { archivosConsultaPorTipo } from "@/components/hc/ConsultaHistorialUi";
-import { estadoConsultaUi } from "@/lib/chapitas/clinicaOps";
+import { estadoConsultaClinica, estadoConsultaUi } from "@/lib/chapitas/clinicaOps";
 
 function especieRaza(paciente) {
   const especie = paciente?.especie?.trim() || "";
@@ -67,7 +67,7 @@ function CampoClinico({ label, value }) {
 const accionIconClass =
   "grid size-8 place-items-center rounded-lg text-slate-500 transition hover:bg-[#FFF1E8] hover:text-[#F26419]";
 
-function AccionesConsulta({ consulta, archivos, clinicaId, onOpen, onDownload, onDelete }) {
+export function AccionesConsulta({ consulta, archivos, clinicaId, onOpen, onDownload, onDelete }) {
   const propia = !clinicaId || !consulta?.clinica_id || consulta.clinica_id === clinicaId;
   const recetas = archivosConsultaPorTipo(archivos, consulta.id, ["receta"]);
   const estudios = archivosConsultaPorTipo(archivos, consulta.id, [
@@ -183,7 +183,9 @@ export function ConsultaHistorialTable({
         </thead>
         <tbody className="divide-y divide-slate-100">
           {consultas.map((c) => {
-            const estado = estadoConsultaUi(c, clinicaId ?? c.clinica_id);
+            const estado = clinicaId
+              ? estadoConsultaClinica(c, clinicaId)
+              : estadoConsultaUi(c, c.clinica_id);
             return (
               <tr key={c.id} className="transition hover:bg-slate-50/80">
                 <td className="px-4 py-3 sm:px-5">

@@ -114,6 +114,7 @@ export default function PerfilSection({
   const [error, setError] = useState("");
   const [editing, setEditing] = useState(false);
   const [registroAbierto, setRegistroAbierto] = useState(false);
+  const [perfilCargado, setPerfilCargado] = useState(false);
   const savingRef = useRef(false);
   /** Mientras edita, no pisar el form local con un reload (HMR / re-fetch). */
   const editingRef = useRef(editing);
@@ -170,6 +171,7 @@ export default function PerfilSection({
         // No pisar dirección/datos que el tutor está cargando en el formulario.
         if (!editingRef.current) setForm(emptyTutorPerfilForm(profile));
         refreshTutor({ ...tutor, ...profile });
+        setPerfilCargado(true);
       } catch (err) {
         if (!cancelled) {
           setError(err instanceof Error ? err.message : "No se pudo cargar el perfil.");
@@ -247,15 +249,17 @@ export default function PerfilSection({
     setEditing(true);
   }
 
+  // Esperar el perfil completo antes de editar: el formulario abierto no se actualiza después.
+  const esperandoPerfil = Boolean(perfilFocus?.editarPerfil) && !perfilCargado;
   useEffect(() => {
-    if (!perfilFocus?.tick || !isActive) return;
+    if (!perfilFocus?.tick || !isActive || esperandoPerfil) return;
     if (perfilFocus.legal && registroPendiente) {
       setRegistroAbierto(true);
       return;
     }
     if (perfilFocus.editarPerfil) editar();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [perfilFocus?.tick, isActive]);
+  }, [perfilFocus?.tick, isActive, esperandoPerfil]);
 
   async function descargarConsulta(c) {
     const nombre = c.mascota_nombre || c.clinica_pacientes?.nombre || "Mascota";

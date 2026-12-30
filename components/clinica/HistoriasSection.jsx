@@ -21,6 +21,8 @@ import {
   IconCalendar,
   IconDownload,
   IconEdit,
+  IconFile,
+  IconFileEdit,
   IconList,
   IconPlus,
   IconSearch,
@@ -43,9 +45,14 @@ import MascotaRegistroFields, {
   validateMascotaRegistroForm,
 } from "@/components/mascotas/MascotaRegistroFields";
 import { normalizeHorarios } from "@/components/mascotas/MedicacionExtrasFields";
+import DocumentoPreviewFit from "@/components/clinica/DocumentoPreviewFit";
+import EditarPedidoEstudioModal from "@/components/clinica/EditarPedidoEstudioModal";
+import EditarRecetaModal from "@/components/clinica/EditarRecetaModal";
+import HistoriasMobile from "@/components/clinica/HistoriasMobile";
 import PedidoEstudioDocumento from "@/components/clinica/PedidoEstudioDocumento";
 import RecetaDocumento, { exportRecetaJpeg } from "@/components/clinica/RecetaDocumento";
 import useHcJpegExport from "@/components/clinica/useHcJpegExport";
+import useRecetaConsulta from "@/components/clinica/useRecetaConsulta";
 import { recetaConfigDeClinica } from "@/lib/chapitas/recetaConfig";
 import { descargarBlobLocal } from "@/lib/chapitas/downloadFile";
 import {
@@ -64,7 +71,9 @@ import {
   actualizarConsulta,
   cerrarConsulta,
   consultaPendienteCompletar,
-  estadoConsultaUi,
+  consultaCerrada,
+  estadoConsultaClinica,
+  verificarCierreConsultaDisponible,
   crearArchivosDesdeFiles,
   crearConsulta,
   crearPaciente,
@@ -86,14 +95,15 @@ import {
   MASCOTA_PHOTO_TYPES,
   prepareMascotaPhotoFile,
 } from "@/lib/chapitas/mascotasTutor";
+import { usePanelShellMode } from "@/lib/chapitas/usePanelShellMode";
+import { usePanelView } from "@/context/PanelViewContext";
 import { confirmEliminar, confirmGuardar } from "@/lib/confirmAction";
 import { formatDate, parseAppDate } from "@/lib/dateFormat";
 
 const HIST_TABS = [
-  { id: "todos", label: "Todos" },
-  { id: "pendientes", label: "Por completar" },
-  { id: "borradores", label: "Borradores" },
-  { id: "firmadas", label: "Firmadas" },
+  { id: "todos", label: "Todas" },
+  { id: "borradores", label: "Borrador" },
+  { id: "cerradas", label: "Cerradas" },
 ];
 
 const FECHA_TABS = [
@@ -132,6 +142,7 @@ function consultaDateKey(consulta) {
 export default function HistoriasSection({
   clinicaId,
   focusConsultaId = null,
+  focusConsultaModo = null,
   onFocusConsultaConsumed,
   onOpenPaciente,
   readOnly = false,
@@ -155,14 +166,16 @@ export default function HistoriasSection({
   });
   const [selectedId, setSelectedId] = useState(null);
   const [nuevoOpen, setNuevoOpen] = useState(false);
-  /** null | string | string[] */
-  const [autoOpenDoc, setAutoOpenDoc] = useState(null);
+  const [avisoDetalle, setAvisoDetalle] = useState(null);
   const [startEditingDetalle, setStartEditingDetalle] = useState(false);
+  const [detalleKey, setDetalleKey] = useState(0);
   const {
     descargarConsulta,
     hcExportHost,
     hcExportBusy,
   } = useHcJpegExport(clinicaId);
+  const { vista } = usePanelView();
+  const { useMobileShell } = usePanelShellMode(vista);
 
   const loadCatalogos = useCallback(async () => {
     const [p, cl, v] = await Promise.all([
@@ -211,12 +224,21 @@ export default function HistoriasSection({
     load();
   }, [load]);
 
+  const wasActiveRef = useRef(isActive);
+  useEffect(() => {
+    if (isActive && !wasActiveRef.current) void loadConsultas().catch(() => {});
+    wasActiveRef.current = isActive;
+  }, [isActive, loadConsultas]);
+
   useEffect(() => {
     if (!focusConsultaId) return;
     let cancelled = false;
-    setTab("pendientes");
+    const soloVer = focusConsultaModo === "ver";
+    setTab(soloVer ? "todos" : "borradores");
     setVistaFecha("todos");
-    setStartEditingDetalle(true);
+    setAvisoDetalle(null);
+    setStartEditingDetalle(soloVer ? "auto" : true);
+    if (soloVer) setDetalleKey((k) => k + 1);
     setSelectedId(focusConsultaId);
     const yaEsta = consultas.some((c) => String(c.id) === String(focusConsultaId));
     if (yaEsta) {
@@ -258,27 +280,19 @@ export default function HistoriasSection({
     return consultas.filter((c) => keys.has(consultaDateKey(c)));
   }, [consultas, vistaFecha, diaActivo, weekDays]);
 
-  const pendientes = useMemo(
-    () => porFecha.filter((c) => estadoConsultaUi(c, clinicaId).key === "por_completar"),
-    [porFecha, clinicaId],
-  );
   const borradores = useMemo(
-    () => porFecha.filter((c) => estadoConsultaUi(c, clinicaId).key === "borrador"),
-    [porFecha, clinicaId],
+    () => porFecha.filter((c) => !consultaCerrada(c)),
+    [porFecha],
   );
-  const firmadas = useMemo(
-    () => porFecha.filter((c) => estadoConsultaUi(c, clinicaId).key === "firmada"),
-    [porFecha, clinicaId],
-  );
+  const cerradas = useMemo(() => porFecha.filter((c) => consultaCerrada(c)), [porFecha]);
 
   const filtrados = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
     return [...porFecha]
       .filter((c) => {
-        const estado = estadoConsultaUi(c, clinicaId);
-        if (tab === "pendientes" && estado.key !== "por_completar") return false;
+        const estado = estadoConsultaClinica(c, clinicaId);
         if (tab === "borradores" && estado.key !== "borrador") return false;
-        if (tab === "firmadas" && estado.key !== "firmada") return false;
+        if (tab === "cerradas" && estado.key !== "cerrada") return false;
         if (!q) return true;
         const haystack = [
           c.clinica_pacientes?.nombre,
@@ -309,9 +323,8 @@ export default function HistoriasSection({
 
   const tabCounts = {
     todos: porFecha.length,
-    pendientes: pendientes.length,
     borradores: borradores.length,
-    firmadas: firmadas.length,
+    cerradas: cerradas.length,
   };
 
   function shiftFecha(dir) {
@@ -331,7 +344,7 @@ export default function HistoriasSection({
 
   function closeDetalle() {
     setSelectedId(null);
-    setAutoOpenDoc(null);
+    setAvisoDetalle(null);
     setStartEditingDetalle(false);
   }
 
@@ -342,7 +355,7 @@ export default function HistoriasSection({
   });
 
   function openConsulta(c) {
-    const estado = estadoConsultaUi(c, clinicaId);
+    const estado = estadoConsultaClinica(c, clinicaId);
     setStartEditingDetalle(Boolean(estado.pendiente && estado.propia));
     setSelectedId(c.id);
   }
@@ -359,6 +372,11 @@ export default function HistoriasSection({
           : "No se pudo descargar la historia clínica.",
       );
     }
+  }
+
+  function elegirDia(dia) {
+    setDiaActivo(dia);
+    setVistaFecha("hoy");
   }
 
   async function handleEliminarConsulta(c) {
@@ -380,12 +398,26 @@ export default function HistoriasSection({
     }
   }
 
+  const emptyMessage =
+    consultas.length === 0
+      ? "Todavía no hay historias clínicas. Creá la primera con +."
+      : vistaFecha === "hoy"
+        ? "No hay historias clínicas en este día."
+        : "No hay resultados con los filtros actuales.";
+
   return (
     <div className="space-y-5">
-      <PanelPageHeader
-        title="Historias clínicas"
-        subtitle="Diagnósticos, evolución y documentación"
-      />
+      {useMobileShell ? (
+        <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight text-slate-900">
+          Historias clínicas
+          <IconFile className="h-5 w-5 text-[#f37021]" />
+        </h1>
+      ) : (
+        <PanelPageHeader
+          title="Historias clínicas"
+          subtitle="Diagnósticos, evolución y documentación"
+        />
+      )}
       {readOnly ? (
         <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
           Modo solo lectura: podés consultar, pero no crear ni modificar.
@@ -398,6 +430,32 @@ export default function HistoriasSection({
         </p>
       ) : null}
 
+      {useMobileShell ? (
+        <HistoriasMobile
+          clinicaId={clinicaId}
+          consultas={filtrados}
+          archivos={archivos}
+          loading={loading}
+          emptyMessage={emptyMessage}
+          readOnly={readOnly}
+          busqueda={busqueda}
+          onBusqueda={setBusqueda}
+          tab={tab}
+          tabCounts={tabCounts}
+          onTab={setTab}
+          vistaFecha={vistaFecha}
+          diaActivo={diaActivo}
+          fechaLabel={fechaLabel}
+          onVistaFecha={setVistaFechaTab}
+          onShiftFecha={shiftFecha}
+          onPickDay={elegirDia}
+          onNueva={() => setNuevoOpen(true)}
+          onOpen={openConsulta}
+          onDownload={handleDescargarConsulta}
+          onDelete={readOnly ? null : handleEliminarConsulta}
+        />
+      ) : (
+      <>
       <div className="flex flex-nowrap items-center gap-2 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-2.5 shadow-sm sm:gap-3 sm:p-3">
         <div className="flex shrink-0 items-center gap-1">
           {FECHA_TABS.map(({ id, label, Icon }) => {
@@ -492,11 +550,7 @@ export default function HistoriasSection({
               >
                 {item.label}
                 <span
-                  className={`ml-2 rounded-full px-2 py-0.5 text-xs ${
-                    item.id === "pendientes"
-                      ? "bg-orange-100 text-orange-800"
-                      : "bg-slate-100 text-slate-600"
-                  }`}
+                  className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600"
                 >
                   {count}
                 </span>
@@ -509,15 +563,7 @@ export default function HistoriasSection({
           {loading ? (
             <p className="py-8 text-center text-sm text-slate-500">Cargando historiales…</p>
           ) : filtrados.length === 0 ? (
-            <PanelEmpty
-              message={
-                consultas.length === 0
-                  ? "Todavía no hay historias clínicas. Creá la primera con +."
-                  : vistaFecha === "hoy"
-                    ? "No hay historias clínicas en este día."
-                    : "No hay resultados con los filtros actuales."
-              }
-            />
+            <PanelEmpty message={emptyMessage} />
           ) : (
             <div className="-mx-4 sm:-mx-5">
               <ConsultaHistorialTable
@@ -533,6 +579,8 @@ export default function HistoriasSection({
           )}
         </div>
       </section>
+      </>
+      )}
 
       <PanelModal
         open={nuevoOpen}
@@ -554,14 +602,7 @@ export default function HistoriasSection({
             mergeConsultaEnLista(saved);
             if (saved?.id) {
               setSelectedId(saved.id);
-              const docs =
-                Array.isArray(meta?.abrirDocs) && meta.abrirDocs.length
-                  ? meta.abrirDocs
-                  : [
-                      meta?.abrirReceta ? "receta" : null,
-                      meta?.abrirPedido ? "pedido" : null,
-                    ].filter(Boolean);
-              if (docs.length) setAutoOpenDoc(docs);
+              setAvisoDetalle(meta || null);
             }
             void loadConsultas();
           }}
@@ -577,7 +618,7 @@ export default function HistoriasSection({
       >
         {selectedId ? (
           <DetalleConsulta
-            key={selectedId}
+            key={`${selectedId}-${detalleKey}`}
             clinicaId={clinicaId}
             consultaId={selectedId}
             vets={vets}
@@ -585,8 +626,7 @@ export default function HistoriasSection({
             readOnly={readOnly}
             onBack={closeDetalle}
             startEditing={readOnly ? false : startEditingDetalle}
-            autoOpenDoc={autoOpenDoc}
-            onAutoOpenDocConsumed={() => setAutoOpenDoc(null)}
+            aviso={avisoDetalle}
             onOpenPaciente={onOpenPaciente}
             onDeleted={(deleted) => {
               const id = deleted?.id || selectedId;
@@ -629,6 +669,29 @@ export function detalleEliminarHistoria(consulta) {
   return motivo
     ? `la historia clínica “${motivo}” de ${mascota}`
     : `la historia clínica de ${mascota}`;
+}
+
+export function mensajeDocumentosConsulta(meta) {
+  if (meta?.docsError) {
+    const estado = meta.finalizada ? "firmada" : "guardada";
+    return `Historia clínica ${estado}, pero no se pudieron descargar los documentos: ${meta.docsError}`;
+  }
+  if (meta?.cerrada) {
+    return meta.generados
+      ? "Consulta cerrada. Se actualizaron y descargaron los documentos modificados."
+      : "Consulta cerrada.";
+  }
+  if (meta?.finalizada) {
+    return meta.generados
+      ? "Historia clínica firmada y documentos descargados."
+      : "Historia clínica firmada.";
+  }
+  if (meta?.generados) {
+    return meta.yaCerrada
+      ? "Cambios guardados y documentos actualizados."
+      : "Borrador guardado y documentos descargados.";
+  }
+  return "";
 }
 
 export function ConsultaForm({
@@ -675,7 +738,10 @@ export function ConsultaForm({
     return parsed.length ? parsed : [emptyPedidoEstudioItem()];
   });
   const [saving, setSaving] = useState(false);
-  const [finalizando, setFinalizando] = useState(false);
+  const [accion, setAccion] = useState("guardar");
+  const { generarDocumentos, cerrarConDocumentos, recetaHost, recetaBusyId } =
+    useRecetaConsulta(clinicaId);
+  const puedeCerrar = Boolean(initial?.cerrada && initial?.pendiente_cierre);
   const [error, setError] = useState("");
   const [showNuevoCliente, setShowNuevoCliente] = useState(false);
   const [showNuevaMascota, setShowNuevaMascota] = useState(false);
@@ -857,18 +923,18 @@ export function ConsultaForm({
         return;
       }
     }
-    const submitter = event.nativeEvent?.submitter;
-    const quiereFinalizar = submitter?.dataset?.action === "finalizar";
-    setFinalizando(quiereFinalizar);
+    if (saving) return;
+    const action = event.nativeEvent?.submitter?.dataset?.action || "guardar";
+    const quiereFinalizar = action === "firmar" && !initial?.cerrada;
+    const quiereCerrar = action === "cerrar" && puedeCerrar;
+    setAccion(action);
     if (quiereFinalizar) {
       const vet = (vets || []).find((v) => v.id === form.veterinario_id);
       if (!form.veterinario_id || !vet) {
-        setFinalizando(false);
-        setError("Elegí el veterinario para finalizar la historia clínica.");
+        setError("Elegí el veterinario para firmar la historia clínica.");
         return;
       }
       if (!vet.firma_digital) {
-        setFinalizando(false);
         setError(
           "Ese veterinario no tiene firma digital. Cargala en Configuración → Veterinarios.",
         );
@@ -877,19 +943,21 @@ export function ConsultaForm({
     }
     if (
       !(await confirmGuardar(
-        quiereFinalizar
-          ? "la consulta (guardar y firmar)"
-          : initial?.id
-            ? "los cambios de la historia clínica"
-            : "la nueva historia clínica",
+        quiereCerrar
+          ? "la consulta y cerrarla"
+          : quiereFinalizar
+            ? "la consulta (guardar y firmar)"
+            : initial?.id
+              ? "los cambios de la historia clínica"
+              : "la nueva historia clínica",
       ))
     ) {
-      setFinalizando(false);
       return;
     }
     setSaving(true);
     setError("");
     try {
+      if (quiereFinalizar) await verificarCierreConsultaDisponible();
       const paciente = pacientesLocal.find((p) => p.id === form.paciente_id);
       const medicacionTexto = serializeHcMedicacion(medItems);
       const payload = {
@@ -975,25 +1043,42 @@ export function ConsultaForm({
           firmaImagen: vet.firma_digital,
           clinicaId,
         });
-        const docs = [];
-        if (formatHcMedicacionLines(saved.medicacion).length > 0) docs.push("receta");
-        const pedidosGuardados = parsePedidosEstudio(saved);
-        for (let i = 0; i < pedidosGuardados.length; i += 1) {
-          docs.push(`pedido:${i}`);
+        meta = { finalizada: true, generados: 0 };
+        try {
+          const result = await generarDocumentos(saved);
+          if (result) {
+            saved = result.consulta;
+            meta.generados = result.generados;
+          }
+        } catch (err) {
+          meta.docsError =
+            err instanceof Error ? err.message : "No se pudieron generar los documentos.";
         }
-        meta = {
-          finalizada: true,
-          abrirReceta: docs.includes("receta"),
-          abrirPedido: docs.some((d) => String(d).startsWith("pedido")),
-          abrirDocs: docs,
-        };
+      } else if (quiereCerrar && saved?.id) {
+        const result = await cerrarConDocumentos(saved);
+        if (result) {
+          saved = result.consulta;
+          meta = { cerrada: true, generados: result.generados };
+        }
+      } else if (saved?.id) {
+        meta.docsRevisados = true;
+        meta.yaCerrada = consultaCerrada(saved);
+        try {
+          const result = await generarDocumentos(saved, initial?.id ? initial : null);
+          if (result) {
+            saved = result.consulta;
+            meta.generados = result.generados;
+          }
+        } catch (err) {
+          meta.docsError =
+            err instanceof Error ? err.message : "No se pudieron generar los documentos.";
+        }
       }
       await onSaved?.(saved, meta);
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo guardar.");
     } finally {
       setSaving(false);
-      setFinalizando(false);
     }
   }
 
@@ -1014,7 +1099,13 @@ export function ConsultaForm({
             </h3>
           )}
           {initial?.cerrada ? (
-            <HelpHint text="Historia firmada: los cambios se guardan y podés regenerar receta o pedido desde el detalle." />
+            <HelpHint
+              text={
+                puedeCerrar
+                  ? "Historia firmada: al guardar o cerrar la consulta se actualizan la receta y los pedidos de estudio que hayan cambiado."
+                  : "Consulta cerrada: al guardar se actualizan la receta y los pedidos de estudio que hayan cambiado."
+              }
+            />
           ) : null}
         </div>
       )}
@@ -1528,10 +1619,12 @@ export function ConsultaForm({
           type="submit"
           data-action="guardar"
           disabled={saving || showNuevaMascota || showNuevoCliente || !form.paciente_id}
-          className={initial?.cerrada ? primaryBtnClass : secondaryBtnClass}
+          className={consultaCerrada(initial) ? primaryBtnClass : secondaryBtnClass}
         >
-          {saving && !finalizando
-            ? "Guardando…"
+          {saving && accion === "guardar"
+            ? recetaBusyId
+              ? "Descargando documentos…"
+              : "Guardando…"
             : initial?.cerrada
               ? "Guardar cambios"
               : "Guardar borrador"}
@@ -1539,24 +1632,34 @@ export function ConsultaForm({
         {!initial?.cerrada ? (
           <button
             type="submit"
-            data-action="finalizar"
-            disabled={
-              saving ||
-              showNuevaMascota ||
-              showNuevoCliente ||
-              !form.paciente_id ||
-              !form.veterinario_id
-            }
+            data-action="firmar"
+            disabled={saving || showNuevaMascota || showNuevoCliente || !form.paciente_id}
             className={primaryBtnClass}
-            onClick={() => setFinalizando(true)}
+            title="Guarda y firma la historia clínica y descarga la receta y los pedidos de estudio."
           >
-            {saving && finalizando ? "Finalizando…" : "Finalizar y firmar"}
+            {saving && accion === "firmar"
+              ? recetaBusyId
+                ? "Descargando documentos…"
+                : "Firmando…"
+              : "Firmar"}
+          </button>
+        ) : null}
+        {puedeCerrar ? (
+          <button
+            type="submit"
+            data-action="cerrar"
+            disabled={saving || !form.paciente_id}
+            className={primaryBtnClass}
+            title="Cierra la consulta y actualiza la receta y los pedidos de estudio que hayan cambiado."
+          >
+            {saving && accion === "cerrar" ? "Cerrando consulta…" : "Cerrar consulta"}
           </button>
         ) : null}
         <button type="button" className={secondaryBtnClass} onClick={onCancel}>
           Cancelar
         </button>
       </div>
+      {recetaHost}
     </form>
   );
 }
@@ -1569,8 +1672,7 @@ export function DetalleConsulta({
   onChanged,
   onDeleted,
   hideBack = false,
-  autoOpenDoc = null,
-  onAutoOpenDocConsumed,
+  aviso = null,
   startEditing = false,
   onOpenPaciente,
   readOnly = false,
@@ -1578,15 +1680,22 @@ export function DetalleConsulta({
   const [consulta, setConsulta] = useState(null);
   const [paciente, setPaciente] = useState(null);
   const [clienteTutor, setClienteTutor] = useState(null);
-  const [editing, setEditing] = useState(Boolean(startEditing));
+  const [editing, setEditing] = useState(startEditing === "auto" ? false : Boolean(startEditing));
+  const autoEditingRef = useRef(startEditing === "auto");
   const [pacientes, setPacientes] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [firmaVetId, setFirmaVetId] = useState("");
   const [busy, setBusy] = useState(false);
   const [eliminando, setEliminando] = useState(false);
-  const [fichaMsg, setFichaMsg] = useState("");
-  const [fichaErr, setFichaErr] = useState("");
+  const [fichaMsg, setFichaMsg] = useState(() =>
+    aviso?.docsError ? "" : mensajeDocumentosConsulta(aviso),
+  );
+  const [fichaErr, setFichaErr] = useState(() =>
+    aviso?.docsError ? mensajeDocumentosConsulta(aviso) : "",
+  );
+  const { generarDocumentos, cerrarConDocumentos, recetaHost, recetaBusyId } =
+    useRecetaConsulta(clinicaId);
   const [busyFicha, setBusyFicha] = useState(false);
   const [openAdd, setOpenAdd] = useState(null); // archivo
   const [archivoForm, setArchivoForm] = useState({ tipo: "estudio", files: [] });
@@ -1597,6 +1706,8 @@ export function DetalleConsulta({
     hcExportBusy,
   } = useHcJpegExport(clinicaId);
   const [recetaOpen, setRecetaOpen] = useState(false);
+  const [editarRecetaOpen, setEditarRecetaOpen] = useState(false);
+  const [editarPedidoOpen, setEditarPedidoOpen] = useState(false);
   /** "" | "abrir" | "guardar" | "descargar" */
   const [recetaBusy, setRecetaBusy] = useState("");
   const [recetaError, setRecetaError] = useState("");
@@ -1610,20 +1721,11 @@ export function DetalleConsulta({
   const [pedidoError, setPedidoError] = useState("");
   const [pedidoClinica, setPedidoClinica] = useState(null);
   const [pedidoCliente, setPedidoCliente] = useState(null);
-  /** Cola de documentos a abrir tras finalizar: "receta" | "pedido:N" */
-  const [docQueue, setDocQueue] = useState([]);
-  const docGateRef = useRef(false);
   /** Evita doble upload por remount / Strict Mode: keys `${consultaId}:receta|pedido`. */
   const autoSaveLockRef = useRef(new Set());
   const archivoInputRef = useRef(null);
   const recetaRef = useRef(null);
   const pedidoRef = useRef(null);
-
-  function enqueueDocs(docs) {
-    const list = Array.isArray(docs) ? docs.filter(Boolean) : docs ? [docs] : [];
-    if (!list.length) return;
-    setDocQueue((prev) => [...prev, ...list.filter((d) => !prev.includes(d))]);
-  }
 
   function cerrarRecetaModal() {
     setRecetaOpen(false);
@@ -1717,6 +1819,11 @@ export function DetalleConsulta({
     try {
       const c = await obtenerConsulta(consultaId);
       setConsulta(c);
+      if (autoEditingRef.current) {
+        autoEditingRef.current = false;
+        const estado = estadoConsultaClinica(c, clinicaId);
+        setEditing(Boolean(estado.pendiente && estado.propia));
+      }
       setFirmaVetId(c.veterinario_id || "");
 
       if (c.paciente_id) {
@@ -1923,48 +2030,30 @@ export function DetalleConsulta({
     };
   }, [editing, clinicaId, pacientes.length]);
 
-  useEffect(() => {
-    if (!autoOpenDoc) return;
-    if (Array.isArray(autoOpenDoc)) enqueueDocs(autoOpenDoc);
-    else if (autoOpenDoc === "receta" || String(autoOpenDoc).startsWith("pedido")) {
-      enqueueDocs([autoOpenDoc === "pedido" ? "pedido:0" : autoOpenDoc]);
-    }
-    onAutoOpenDocConsumed?.();
-  }, [autoOpenDoc, onAutoOpenDocConsumed]);
+  function mostrarAviso(meta) {
+    const mensaje = mensajeDocumentosConsulta(meta);
+    if (!mensaje) return;
+    if (meta?.docsError) setFichaErr(mensaje);
+    else setFichaMsg(mensaje);
+  }
 
-  useEffect(() => {
-    if (recetaOpen || pedidoOpen) {
-      docGateRef.current = false;
-      return;
+  async function aplicarAccionDocumentos(task) {
+    setBusy(true);
+    setFichaMsg("");
+    setFichaErr("");
+    try {
+      const { saved, meta } = await task();
+      if (saved) setConsulta((prev) => ({ ...prev, ...saved }));
+      else await load();
+      await loadArchivosConsulta(consulta.paciente_id, consulta.id);
+      void onChanged?.(saved || consulta);
+      mostrarAviso(meta);
+    } catch (err) {
+      setFichaErr(err instanceof Error ? err.message : "No se pudo completar la acción.");
+    } finally {
+      setBusy(false);
     }
-    if (docGateRef.current) return;
-    if (!docQueue.length || editing || loading || !consulta?.cerrada) return;
-
-    docGateRef.current = true;
-    const next = docQueue[0];
-    setDocQueue((q) => q.slice(1));
-    void (async () => {
-      let opened = false;
-      if (next === "receta") {
-        opened = await abrirReceta();
-      } else if (String(next).startsWith("pedido")) {
-        const idx = Number(String(next).split(":")[1] || 0);
-        opened = await abrirPedidoEstudio(Number.isFinite(idx) ? idx : 0);
-      }
-      if (!opened) {
-        docGateRef.current = false;
-      }
-    })();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    docQueue,
-    editing,
-    loading,
-    consulta?.id,
-    consulta?.cerrada,
-    recetaOpen,
-    pedidoOpen,
-  ]);
+  }
 
   useEffect(() => {
     if (!recetaOpen || !consulta?.id) return;
@@ -2009,18 +2098,11 @@ export function DetalleConsulta({
           if (saved) setConsulta((prev) => ({ ...prev, ...saved }));
           else await load();
           void onChanged?.(saved);
-          const docs =
-            Array.isArray(meta?.abrirDocs) && meta.abrirDocs.length
-              ? meta.abrirDocs
-              : [
-                  meta?.abrirReceta ? "receta" : null,
-                  meta?.abrirPedido ? "pedido:0" : null,
-                ].filter(Boolean);
-          if (docs.length) enqueueDocs(docs);
-          else if (meta?.finalizada) {
-            setFichaMsg(
-              "Historia clínica firmada. Podés generar la receta o el pedido de estudio abajo.",
-            );
+          setFichaMsg("");
+          setFichaErr("");
+          if (meta?.finalizada || meta?.cerrada || meta?.docsRevisados) {
+            void loadArchivosConsulta(saved?.paciente_id || consulta.paciente_id, consulta.id);
+            mostrarAviso(meta);
           }
         }}
       />
@@ -2050,6 +2132,10 @@ export function DetalleConsulta({
   const medicacionTxt = formatHcMedicacionDisplay(consulta.medicacion) || "";
   const propia = consulta.clinica_id === clinicaId;
   const porCompletar = consultaPendienteCompletar(consulta);
+  const pacienteDocumento =
+    paciente && consulta.peso != null ? { ...paciente, peso: consulta.peso } : paciente;
+  const puedeCerrar =
+    propia && !readOnly && Boolean(consulta.cerrada && consulta.pendiente_cierre);
   const recetasGuardadas = (archivosConsulta || []).filter(
     (a) => String(a.tipo || "").toLowerCase() === "receta",
   );
@@ -2060,6 +2146,13 @@ export function DetalleConsulta({
   const tieneMedicacion =
     formatHcMedicacionLines(consulta.medicacion).length > 0;
   const mostrarCrearReceta = tieneMedicacion && recetasGuardadas.length === 0;
+  const mostrarEditarReceta =
+    propia && !readOnly && Boolean(paciente) && (tieneMedicacion || recetasGuardadas.length > 0);
+  const mostrarEditarPedido =
+    propia &&
+    !readOnly &&
+    Boolean(paciente) &&
+    pedidosConsulta.some((p) => String(p.texto || "").trim());
   const mostrarCrearPedido =
     pedidosConsulta.length > 0 && pedidosGuardados.length < pedidosConsulta.length;
   const pesoParam =
@@ -2126,16 +2219,12 @@ export function DetalleConsulta({
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                {consulta.cerrada ? (
+                {consultaCerrada(consulta) ? (
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-[#f37021]/25 bg-[#fff4eb] px-3 py-1 text-xs font-semibold text-[#f37021]">
                     <span className="grid size-4 place-items-center rounded-full border border-[#f37021]">
                       <HcIconCheck className="h-2.5 w-2.5" />
                     </span>
-                    Firmada
-                  </span>
-                ) : propia && porCompletar ? (
-                  <span className="inline-flex rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-900">
-                    Por completar
+                    Cerrada
                   </span>
                 ) : !propia ? (
                   <span className="inline-flex rounded-full bg-stone-100 px-3 py-1 text-xs font-semibold text-stone-700">
@@ -2458,8 +2547,32 @@ export function DetalleConsulta({
                 </p>
               ) : null}
             </div>
-            {propia && paciente && (mostrarCrearReceta || mostrarCrearPedido) ? (
-              <div className="flex flex-wrap gap-2">
+            {propia && paciente && (mostrarCrearReceta || mostrarCrearPedido || mostrarEditarReceta || mostrarEditarPedido || puedeCerrar) ? (
+              <div className="flex flex-wrap items-center gap-2">
+                {mostrarEditarReceta ? (
+                  <button
+                    type="button"
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-emerald-800 transition hover:bg-white hover:text-[#f37021] disabled:opacity-50"
+                    disabled={Boolean(recetaBusy) || Boolean(pedidoBusy)}
+                    title="Editar receta"
+                    onClick={() => setEditarRecetaOpen(true)}
+                  >
+                    <IconFileEdit />
+                    Editar receta
+                  </button>
+                ) : null}
+                {mostrarEditarPedido ? (
+                  <button
+                    type="button"
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-emerald-800 transition hover:bg-white hover:text-[#f37021] disabled:opacity-50"
+                    disabled={Boolean(recetaBusy) || Boolean(pedidoBusy)}
+                    title="Editar estudio"
+                    onClick={() => setEditarPedidoOpen(true)}
+                  >
+                    <IconFileEdit />
+                    Editar estudio
+                  </button>
+                ) : null}
                 {mostrarCrearReceta ? (
                   <button
                     type="button"
@@ -2494,6 +2607,25 @@ export function DetalleConsulta({
                       </button>
                     ))
                   : null}
+                {puedeCerrar ? (
+                  <button
+                    type="button"
+                    className={panelPrimaryBtn}
+                    disabled={busy || Boolean(recetaBusy) || Boolean(pedidoBusy)}
+                    onClick={async () => {
+                      if (!(await confirmGuardar("la consulta y cerrarla"))) return;
+                      await aplicarAccionDocumentos(async () => {
+                        const result = await cerrarConDocumentos(consulta);
+                        return {
+                          saved: result?.consulta,
+                          meta: { cerrada: true, generados: result?.generados || 0 },
+                        };
+                      });
+                    }}
+                  >
+                    {busy ? "Cerrando consulta…" : "Cerrar consulta"}
+                  </button>
+                ) : null}
               </div>
             ) : null}
           </div>
@@ -2539,27 +2671,34 @@ export function DetalleConsulta({
                       disabled={busy}
                       className={panelPrimaryBtn}
                       onClick={async () => {
-                        setBusy(true);
-                        try {
+                        if (!(await confirmGuardar("la consulta (firmar)"))) return;
+                        await aplicarAccionDocumentos(async () => {
                           const firmadoPor = `${vet.nombre}${
                             vet.matricula ? ` · Mat. ${vet.matricula}` : ""
                           }`;
-                          const closed = await cerrarConsulta(consulta.id, {
+                          let saved = await cerrarConsulta(consulta.id, {
                             firmadoPor,
                             firmaImagen: vet.firma_digital,
                             clinicaId,
                           });
-                          if (closed) setConsulta((prev) => ({ ...prev, ...closed }));
-                          else await load();
-                          void onChanged?.(closed || consulta);
-                        } catch (err) {
-                          setError(err instanceof Error ? err.message : "No se pudo cerrar.");
-                        } finally {
-                          setBusy(false);
-                        }
+                          const meta = { finalizada: true, generados: 0 };
+                          try {
+                            const result = await generarDocumentos(saved);
+                            if (result) {
+                              saved = result.consulta;
+                              meta.generados = result.generados;
+                            }
+                          } catch (err) {
+                            meta.docsError =
+                              err instanceof Error
+                                ? err.message
+                                : "No se pudieron generar los documentos.";
+                          }
+                          return { saved, meta };
+                        });
                       }}
                     >
-                      Cerrar / firmar consulta
+                      {busy ? (recetaBusyId ? "Descargando documentos…" : "Firmando…") : "Firmar"}
                     </button>
                   </div>
                 );
@@ -2609,8 +2748,8 @@ export function DetalleConsulta({
       </div>
 
       {recetaOpen ? (
-        <div className="fixed inset-0 z-[60] flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 sm:p-8">
-          <div className="w-full max-w-4xl rounded-2xl border border-slate-200 bg-white shadow-xl">
+        <div className="fixed inset-0 z-[60] flex items-start justify-center overflow-y-auto bg-slate-900/50 p-2 sm:p-8">
+          <div className="w-full min-w-0 max-w-4xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-4 py-3 sm:px-5">
               <div>
                 <p className="text-sm font-medium text-[#f37021]">Vista previa</p>
@@ -2657,12 +2796,12 @@ export function DetalleConsulta({
                 </button>
               </div>
             ) : null}
-            <div className="overflow-x-auto bg-slate-100 p-4 sm:p-6">
-              <div className="mx-auto w-fit shadow-md">
+            <div className="bg-slate-100 p-2 sm:p-6">
+              <DocumentoPreviewFit>
                 <RecetaDocumento
                   ref={recetaRef}
                   clinica={recetaClinica}
-                  paciente={paciente}
+                  paciente={pacienteDocumento}
                   cliente={recetaCliente}
                   medicacion={consulta.medicacion}
                   diagnostico={
@@ -2678,15 +2817,15 @@ export function DetalleConsulta({
                     ),
                   }}
                 />
-              </div>
+              </DocumentoPreviewFit>
             </div>
           </div>
         </div>
       ) : null}
 
       {pedidoOpen ? (
-        <div className="fixed inset-0 z-[60] flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 sm:p-8">
-          <div className="w-full max-w-4xl rounded-2xl border border-slate-200 bg-white shadow-xl">
+        <div className="fixed inset-0 z-[60] flex items-start justify-center overflow-y-auto bg-slate-900/50 p-2 sm:p-8">
+          <div className="w-full min-w-0 max-w-4xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-4 py-3 sm:px-5">
               <div>
                 <p className="text-sm font-medium text-[#f37021]">Vista previa</p>
@@ -2740,12 +2879,12 @@ export function DetalleConsulta({
                 </button>
               </div>
             ) : null}
-            <div className="overflow-x-auto bg-slate-100 p-4 sm:p-6">
-              <div className="mx-auto w-fit shadow-md">
+            <div className="bg-slate-100 p-2 sm:p-6">
+              <DocumentoPreviewFit>
                 <PedidoEstudioDocumento
                   ref={pedidoRef}
                   clinica={pedidoClinica}
-                  paciente={paciente}
+                  paciente={pacienteDocumento}
                   cliente={pedidoCliente}
                   texto={pedidoActivo()?.texto || ""}
                   diagnostico={
@@ -2756,12 +2895,51 @@ export function DetalleConsulta({
                   fechaHoy={formatDate(new Date())}
                   config={recetaConfigDeClinica(pedidoClinica)}
                 />
-              </div>
+              </DocumentoPreviewFit>
             </div>
           </div>
         </div>
       ) : null}
+      {editarPedidoOpen ? (
+        <EditarPedidoEstudioModal
+          clinicaId={clinicaId}
+          consulta={consulta}
+          onClose={() => setEditarPedidoOpen(false)}
+          onSaved={(saved, generados) => {
+            setConsulta((prev) => ({ ...prev, ...saved }));
+            if (generados != null) {
+              void loadArchivosConsulta(consulta.paciente_id, consulta.id);
+              setFichaErr("");
+              setFichaMsg(
+                generados
+                  ? "Pedido de estudio actualizado y descargado."
+                  : "Pedido de estudio guardado.",
+              );
+            }
+            void onChanged?.(saved);
+          }}
+        />
+      ) : null}
+      {editarRecetaOpen ? (
+        <EditarRecetaModal
+          clinicaId={clinicaId}
+          consulta={consulta}
+          onClose={() => setEditarRecetaOpen(false)}
+          onSaved={(saved, archivo) => {
+            setConsulta((prev) => ({ ...prev, ...saved }));
+            if (archivo?.id) {
+              setArchivosConsulta((prev) => [
+                archivo,
+                ...(prev || []).filter((row) => String(row.id) !== String(archivo.id)),
+              ]);
+              setFichaMsg("Receta actualizada y descargada.");
+            }
+            void onChanged?.(saved);
+          }}
+        />
+      ) : null}
       {hcExportHost}
+      {recetaHost}
     </div>
   );
 }

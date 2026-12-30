@@ -48,6 +48,9 @@ function placePopover(anchor) {
 }
 
 /** Icono de ayuda junto al título: hover en desktop, toque en mobile y tablet. */
+/**
+ * @param {{ text?: import("react").ReactNode, children?: import("react").ReactNode, label?: string, className?: string }} props
+ */
 export default function HelpHint({ text, children, label = "Ayuda", className = "" }) {
   const content = children ?? text;
   const tooltipId = useId();
@@ -199,6 +202,9 @@ export default function HelpHint({ text, children, label = "Ayuda", className = 
   );
 }
 
+/**
+ * @param {{ as?: import("react").ElementType, title?: import("react").ReactNode, help?: import("react").ReactNode, className?: string, titleClassName?: string, children?: import("react").ReactNode }} props
+ */
 export function TitleWithHelp({
   as: Tag = "h3",
   title,

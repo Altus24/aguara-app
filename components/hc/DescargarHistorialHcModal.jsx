@@ -25,6 +25,7 @@ export default function DescargarHistorialHcModal({
   mascotaNombre = "Mascota",
   tutorNombre = "",
   onError,
+  vistaClinica = false,
 }) {
   const sorted = useMemo(() => {
     return [...(consultas || [])].sort((a, b) => {
@@ -179,9 +180,9 @@ export default function DescargarHistorialHcModal({
                           {hora}
                         </span>
                       ) : null}
-                      {c.cerrada ? (
+                      {c.cerrada && !(vistaClinica && c.pendiente_cierre) ? (
                         <span className="ml-2 rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800">
-                          Firmada
+                          {vistaClinica ? "Cerrada" : "Firmada"}
                         </span>
                       ) : (
                         <span className="ml-2 rounded-full bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900">

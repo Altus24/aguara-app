@@ -259,11 +259,11 @@ const OptionCombobox = forwardRef(function OptionCombobox(
           <div
             ref={listRef}
             data-aguara-popover=""
-            className="overflow-hidden rounded-md border border-stone-200 bg-white shadow-lg"
+            className="flex flex-col overflow-hidden rounded-md border border-stone-200 bg-white shadow-lg"
             style={popoverBox}
           >
             {mobileSearch ? (
-              <div className="border-b border-stone-100 p-2">
+              <div className="shrink-0 border-b border-stone-100 p-2">
                 <input
                   ref={searchRef}
                   type="search"
@@ -286,12 +286,7 @@ const OptionCombobox = forwardRef(function OptionCombobox(
             <ul
               id={listId}
               role="listbox"
-              className="overflow-auto py-1"
-              style={{
-                maxHeight: mobileSearch
-                  ? Math.max(120, (popoverBox.maxHeight || 280) - 58)
-                  : popoverBox.maxHeight,
-              }}
+              className="min-h-0 flex-auto touch-pan-y overflow-y-auto overscroll-contain py-1"
             >
               {filtered.length === 0 ? (
                 <li className="px-3 py-2 text-sm text-stone-500">{emptyLabel}</li>
@@ -316,8 +311,9 @@ const OptionCombobox = forwardRef(function OptionCombobox(
                           : "text-stone-800"
                       } ${isSelected ? "font-medium" : ""}`}
                       onMouseEnter={() => setHighlight(index)}
-                      onPointerDown={(e) => {
-                        e.preventDefault();
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={(e) => {
+                        e.stopPropagation();
                         if (!item.disabled) selectValue(item.value);
                       }}
                     >

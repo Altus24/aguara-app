@@ -1124,7 +1124,7 @@ export function FichaPaciente({
   const [showCitaForm, setShowCitaForm] = useState(false);
   const [showHcForm, setShowHcForm] = useState(false);
   const [selectedConsultaId, setSelectedConsultaId] = useState(null);
-  const [autoOpenDoc, setAutoOpenDoc] = useState(null);
+  const [avisoConsulta, setAvisoConsulta] = useState(null);
   const [fichaTab, setFichaTab] = useState("vacunas");
   const [vigenciaDesparasDias, setVigenciaDesparasDias] = useState(
     DESPARASITACION_VIGENCIA_DIAS,
@@ -1366,6 +1366,17 @@ export function FichaPaciente({
     }
   }
 
+  const wasPanelActiveRef = useRef(panelActive);
+  useEffect(() => {
+    if (panelActive && !wasPanelActiveRef.current) {
+      void reloadFicha({ parts: ["consultas", "archivos"], waitSecondary: false }).catch(
+        () => {},
+      );
+    }
+    wasPanelActiveRef.current = panelActive;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [panelActive]);
+
   function cancelEditPerfil() {
     setEditForm(formFromPaciente(paciente));
     setEditing(false);
@@ -1605,7 +1616,7 @@ export function FichaPaciente({
       await eliminarConsulta(c.id, { clinicaId });
       if (String(selectedConsultaId) === String(c.id)) {
         setSelectedConsultaId(null);
-        setAutoOpenDoc(null);
+        setAvisoConsulta(null);
       }
       setConsultas((prev) => (prev || []).filter((row) => String(row.id) !== String(c.id)));
       setArchivos((prev) =>
@@ -2179,16 +2190,9 @@ export function FichaPaciente({
                 ...(prev || []).filter((c) => String(c.id) !== String(consulta.id)),
               ]);
             }
-            void reloadFicha({ parts: ["consultas"], waitSecondary: false });
+            void reloadFicha({ parts: ["consultas", "archivos"], waitSecondary: false });
             if (consulta?.id) {
-              const docs =
-                Array.isArray(meta?.abrirDocs) && meta.abrirDocs.length
-                  ? meta.abrirDocs
-                  : [
-                      meta?.abrirReceta ? "receta" : null,
-                      meta?.abrirPedido ? "pedido" : null,
-                    ].filter(Boolean);
-              if (docs.length) setAutoOpenDoc(docs);
+              setAvisoConsulta(meta || null);
               setFichaTab("consultas");
               setSelectedConsultaId(consulta.id);
             }
@@ -3112,7 +3116,7 @@ export function FichaPaciente({
         }
         onClose={() => {
           setSelectedConsultaId(null);
-          setAutoOpenDoc(null);
+          setAvisoConsulta(null);
         }}
       >
         {selectedConsultaId ? (
@@ -3123,11 +3127,10 @@ export function FichaPaciente({
             vets={vets}
             hideBack
             readOnly={readOnly}
-            autoOpenDoc={autoOpenDoc}
-            onAutoOpenDocConsumed={() => setAutoOpenDoc(null)}
+            aviso={avisoConsulta}
             onBack={() => {
               setSelectedConsultaId(null);
-              setAutoOpenDoc(null);
+              setAvisoConsulta(null);
             }}
             onDeleted={(deleted) => {
               const id = deleted?.id || selectedConsultaId;
@@ -3138,7 +3141,7 @@ export function FichaPaciente({
                 (prev || []).filter((row) => String(row.consulta_id) !== String(id)),
               );
               setSelectedConsultaId(null);
-              setAutoOpenDoc(null);
+              setAvisoConsulta(null);
               void reloadFicha({ parts: ["consultas", "archivos"], waitSecondary: false });
             }}
             onChanged={async (saved) => {
@@ -3155,6 +3158,7 @@ export function FichaPaciente({
         ) : null}
       </PanelModal>
       <DescargarHistorialHcModal
+        vistaClinica
         open={showPdfHistorialModal}
         onClose={() => setShowPdfHistorialModal(false)}
         consultas={consultas || []}

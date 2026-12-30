@@ -10,7 +10,12 @@ import {
 } from "@/components/clinica/AvisoRegistroTutor";
 import CargosSinPrecio from "@/components/clinica/CargosSinPrecio";
 import CitaForm from "@/components/clinica/CitaForm";
-import { ConsultaForm, DetalleConsulta, detalleEliminarHistoria } from "@/components/clinica/HistoriasSection";
+import {
+  ConsultaForm,
+  DetalleConsulta,
+  detalleEliminarHistoria,
+  mensajeDocumentosConsulta,
+} from "@/components/clinica/HistoriasSection";
 import { FichaPaciente } from "@/components/clinica/PacientesSection";
 import useHcJpegExport from "@/components/clinica/useHcJpegExport";
 import useClinicaCabeceraOptions from "@/components/clinica/useClinicaCabeceraOptions";
@@ -2044,9 +2049,11 @@ export function FichaCliente({
                   }}
                   onCancel={() => setShowConsultaForm(false)}
                   onPacientesChange={setMascotas}
-                  onSaved={async () => {
+                  onSaved={async (_saved, meta) => {
                     setShowConsultaForm(false);
-                    setMessage("Consulta / historia clínica creada.");
+                    setMessage(
+                      mensajeDocumentosConsulta(meta) || "Consulta / historia clínica creada.",
+                    );
                     void loadDatos();
                   }}
                 />

@@ -65,6 +65,8 @@ Solo re-ejecutá algo si falta una migración puntual. Orden original:
 98. `98_auth_estado_tras_registro.sql` ← tras registrarse con contraseña, `tiene_auth` queda verdadero aunque `auth_user_id` todavía no esté vinculado; el vínculo busca el email en `auth.users` si el JWT no lo trae (requiere `92`)
 99. `99_aceptacion_legal_clinica.sql` ← `terms_version` / `accepted_at` en `clinicas` + historial `clinica_aceptaciones_legales`; ejecutar **antes** de publicar las casillas de registro de clínica (requiere `10` y `96`)
 100. `100_clinica_notif_canales.sql` ← preferencias de aviso de la clínica: push, WhatsApp y mail (requiere `10`)
+101. `101_cita_cargas_pendientes.sql` ← `clinica_citas.cargas_pendientes`: vacunación o desparasitación que se completa al finalizar el turno (requiere `11`)
+102. `102_consulta_pendiente_cierre.sql` ← `clinica_consultas.pendiente_cierre` y `docs_generados`: la firma deja la consulta abierta hasta “Cerrar consulta”; las ya firmadas quedan cerradas (requiere `11`)
 
 Configuración de Google, redirects y plantillas: `AUTH_SETUP.md`.
 

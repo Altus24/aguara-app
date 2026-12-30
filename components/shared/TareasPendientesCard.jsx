@@ -99,13 +99,14 @@ export default function TareasPendientesCard({
                 {tarea.label}
               </span>
               {!tarea.hecha ? <span className="text-slate-400">→</span> : null}
-              {!tarea.hecha && tarea.accion ? (
+              {!tarea.hecha ? (
                 <button
                   type="button"
                   className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-700 shadow-sm hover:border-[#f37021]/40 hover:text-[#f37021]"
+                  aria-label={`Ir: ${tarea.label}`}
                   onClick={() => onAccion?.(tarea)}
                 >
-                  {tarea.accion}
+                  Ir
                 </button>
               ) : null}
             </li>

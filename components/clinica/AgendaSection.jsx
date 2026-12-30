@@ -4,7 +4,10 @@ import OptionCombobox from "@/components/ui/OptionCombobox";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import AgendaCompacta from "@/components/clinica/AgendaCompacta";
 import CitaForm from "@/components/clinica/CitaForm";
+import HistoriaClinicaTurnoField from "@/components/clinica/HistoriaClinicaTurnoField";
+import { CargasPendientesCitaModal } from "@/components/clinica/VacunacionTurnoField";
 import {
   IconCalendar,
   IconCheck,
@@ -33,6 +36,7 @@ import {
   esCitaPasada,
   etiquetaEstado,
   actualizarCita,
+  crearConsulta,
   liberarHorarioCitaCancelada,
   etiquetaConsultaParaTurno,
   listarArchivosPorCitaId,
@@ -61,6 +65,8 @@ import {
   listarServiciosActivos,
 } from "@/lib/chapitas/clinicas";
 import { listarSlotsSegunDisponibilidad } from "@/lib/chapitas/tutorPortal";
+import { useAgendaCompacta } from "@/lib/chapitas/useAgendaCompacta";
+import { leerCargasPendientesCita } from "@/lib/chapitas/vacunacionTurno";
 import { confirmAccion, confirmGuardar } from "@/lib/confirmAction";
 
 const SLOT_MINUTES = 30;
@@ -88,6 +94,19 @@ function startOfWeekMonday(date = new Date()) {
 
 function weekDaysFrom(monday) {
   return Array.from({ length: 7 }, (_, i) => addDaysISO(monday, i));
+}
+
+function rangoCargaAgenda(weekMonday, compactMode, day) {
+  const weekEnd = addDaysISO(weekMonday, 6);
+  if (!compactMode) {
+    return { desde: weekMonday, hasta: weekEnd };
+  }
+  const anchor = day || weekMonday;
+  const monthStart = new Date(anchor.getFullYear(), anchor.getMonth(), 1, 12, 0, 0, 0);
+  const monthEnd = new Date(anchor.getFullYear(), anchor.getMonth() + 1, 0, 12, 0, 0, 0);
+  const desde = weekMonday.getTime() < monthStart.getTime() ? weekMonday : monthStart;
+  const hasta = weekEnd.getTime() > monthEnd.getTime() ? weekEnd : monthEnd;
+  return { desde, hasta };
 }
 
 function parseMinutes(value) {
@@ -353,15 +372,23 @@ export default function AgendaSection({
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState(null);
   const [selectedCita, setSelectedCita] = useState(null);
+  const [cargasPendientes, setCargasPendientes] = useState(null);
+  const [cargasCitaFinalizada, setCargasCitaFinalizada] = useState(null);
   const [ordenMedicaArchivos, setOrdenMedicaArchivos] = useState([]);
   const [loadingOrdenMedica, setLoadingOrdenMedica] = useState(false);
   const [consultaVinculada, setConsultaVinculada] = useState(null);
   const [consultasAsignables, setConsultasAsignables] = useState([]);
-  const [consultaAsignarId, setConsultaAsignarId] = useState("");
+  const [errorConsultaCita, setErrorConsultaCita] = useState("");
   const [loadingConsultaCita, setLoadingConsultaCita] = useState(false);
   const [guardandoConsultaCita, setGuardandoConsultaCita] = useState(false);
   const [defaultDay, setDefaultDay] = useState(() => new Date());
-  const [vistaTurnos, setVistaTurnos] = useState("todos"); // todos | hoy | semana
+  const compactLayout = useAgendaCompacta();
+  const [vistaTurnos, setVistaTurnos] = useState("todos"); // todos | hoy | semana | mensual
+  const [selectedDay, setSelectedDay] = useState(() => {
+    const d = new Date();
+    d.setHours(12, 0, 0, 0);
+    return d;
+  });
   const [busquedaTurno, setBusquedaTurno] = useState("");
   const [estadosFiltro, setEstadosFiltro] = useState([]); // vacío = todos
   const [showFiltros, setShowFiltros] = useState(false);
@@ -379,6 +406,14 @@ export default function AgendaSection({
   const [agendaHeaderH, setAgendaHeaderH] = useState(76);
   const dragAutoScrollRafRef = useRef(null);
   const dragPointerRef = useRef({ x: 0, y: 0 });
+  const compactLayoutRef = useRef(compactLayout);
+  const vistaTurnosRef = useRef(vistaTurnos);
+  const selectedDayRef = useRef(selectedDay);
+  useEffect(() => {
+    compactLayoutRef.current = compactLayout;
+    vistaTurnosRef.current = vistaTurnos;
+    selectedDayRef.current = selectedDay;
+  }, [compactLayout, vistaTurnos, selectedDay]);
 
   useEffect(() => {
     const id = window.setInterval(() => setNowTick(Date.now()), 60_000);
@@ -430,6 +465,17 @@ export default function AgendaSection({
     return [...all].sort();
   }, [slotsByDayKey]);
 
+  const selectedDayKey = toDateKey(selectedDay);
+  const slotsDelDiaSeleccionado = useMemo(() => {
+    const fromWeek = slotsByDayKey.get(selectedDayKey);
+    if (fromWeek) return fromWeek;
+    return new Set(slotsDelDiaEnCalendario(horarios, selectedDay, vetId));
+  }, [slotsByDayKey, selectedDayKey, horarios, selectedDay, vetId]);
+  const timeAxisDia = useMemo(
+    () => [...slotsDelDiaSeleccionado].sort(),
+    [slotsDelDiaSeleccionado],
+  );
+
   const sinHorariosConfigurados = !(horarios || []).some((h) => h.activo !== false);
 
   const todayKey = toDateKey(new Date());
@@ -454,11 +500,13 @@ export default function AgendaSection({
   const citasFiltradas = useMemo(() => {
     const hoy = toDateKey(new Date());
     return (citas || []).filter((cita) => {
-      if (vistaTurnos === "hoy" && citaDateKey(cita) !== hoy) return false;
+      if (!compactLayout && vistaTurnos === "hoy" && citaDateKey(cita) !== hoy) {
+        return false;
+      }
       if (estadosFiltro.length && !estadosFiltro.includes(cita.estado)) return false;
       return citaCoincideBusqueda(cita, busquedaTurno);
     });
-  }, [citas, vistaTurnos, estadosFiltro, busquedaTurno]);
+  }, [citas, vistaTurnos, estadosFiltro, busquedaTurno, compactLayout]);
 
   const citasByDayTime = useMemo(() => {
     const map = new Map();
@@ -488,19 +536,23 @@ export default function AgendaSection({
       (espera || [])
         .filter((c) => esWalkIn(c))
         .filter((cita) => {
+          // En la vista compacta la lista de espera tiene su propia pestaña, sin estos filtros.
+          if (compactLayout) return true;
           if (estadosFiltro.length && !estadosFiltro.includes(cita.estado)) return false;
           return citaCoincideBusqueda(cita, busquedaTurno);
         }),
-    [espera, estadosFiltro, busquedaTurno],
+    [espera, estadosFiltro, busquedaTurno, compactLayout],
   );
 
   /** Ya tienen horario y están en sala (también aparecen en el calendario). */
   const enSala = useMemo(
     () =>
       (espera || []).filter(
-        (c) => c.estado === "en_espera" && citaCoincideBusqueda(c, busquedaTurno),
+        (c) =>
+          c.estado === "en_espera" &&
+          (compactLayout || citaCoincideBusqueda(c, busquedaTurno)),
       ),
-    [espera, busquedaTurno],
+    [espera, busquedaTurno, compactLayout],
   );
 
   const atendidosHoy = useMemo(() => {
@@ -543,12 +595,16 @@ export default function AgendaSection({
     if (!silent) setLoading(true);
     setError("");
     try {
-      const weekEnd = addDaysISO(currentWeekStart, 6);
+      const { desde, hasta } = rangoCargaAgenda(
+        currentWeekStart,
+        compactLayoutRef.current,
+        selectedDayRef.current,
+      );
       const [c, e, pend] = await Promise.all([
         listarCitasRango(
           clinicaId,
-          startOfDayISO(currentWeekStart),
-          endOfDayISO(weekEnd),
+          startOfDayISO(desde),
+          endOfDayISO(hasta),
           currentVet || undefined,
         ),
         listarEspera(clinicaId),
@@ -610,6 +666,13 @@ export default function AgendaSection({
   }, [clinicaId]);
 
   useEffect(() => {
+    if (!clinicaId) return;
+    void reloadAgenda(weekStart, vetId, { silent: true });
+    // Recarga el rango (semana o mes) al pasar de escritorio a compacto.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [compactLayout]);
+
+  useEffect(() => {
     if (!focusPendientes) return;
     let cancelled = false;
     (async () => {
@@ -650,6 +713,54 @@ export default function AgendaSection({
     void reloadAgenda(next, vetId);
   }
 
+  function shiftAgendaCompacta(delta) {
+    if (vistaTurnos === "mensual") {
+      const next = new Date(selectedDay);
+      next.setMonth(next.getMonth() + delta);
+      next.setHours(12, 0, 0, 0);
+      const monday = startOfWeekMonday(next);
+      setSelectedDay(next);
+      setWeekStart(monday);
+      selectedDayRef.current = next;
+      void reloadAgenda(monday, vetId);
+      return;
+    }
+    const nextWeek = addDaysISO(weekStart, delta * 7);
+    const nextDay = addDaysISO(selectedDay, delta * 7);
+    nextDay.setHours(12, 0, 0, 0);
+    setWeekStart(nextWeek);
+    setSelectedDay(nextDay);
+    selectedDayRef.current = nextDay;
+    void reloadAgenda(nextWeek, vetId);
+  }
+
+  function selectAgendaDay(day, { goHoy = false } = {}) {
+    const d = new Date(day);
+    d.setHours(12, 0, 0, 0);
+    const monday = startOfWeekMonday(d);
+    const monthChanged =
+      d.getMonth() !== selectedDay.getMonth() ||
+      d.getFullYear() !== selectedDay.getFullYear();
+    const weekChanged = toDateKey(monday) !== toDateKey(weekStart);
+    setSelectedDay(d);
+    setDefaultDay(d);
+    selectedDayRef.current = d;
+    if (weekChanged) setWeekStart(monday);
+    if (goHoy) setVistaTurnos("hoy");
+    if (weekChanged || (compactLayout && monthChanged)) {
+      void reloadAgenda(monday, vetId);
+    }
+  }
+
+  function onVistaCompacta(id) {
+    setVistaTurnos(id);
+    if (id === "hoy") {
+      const today = new Date();
+      today.setHours(12, 0, 0, 0);
+      selectAgendaDay(today);
+    }
+  }
+
   async function onEstado(id, estado, { veterinarioId } = {}) {
     try {
       const result = await cambiarEstadoCita(id, estado, { veterinarioId });
@@ -679,6 +790,42 @@ export default function AgendaSection({
     }
   }
 
+  async function onRealizada(cita) {
+    try {
+      const cargas = await leerCargasPendientesCita(cita);
+      if (cargas.length) {
+        setCargasPendientes({ cita, cargas, finalizar: true });
+        return;
+      }
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "No se pudieron revisar los datos pendientes.",
+      );
+      return;
+    }
+    await onEstado(cita.id, "finalizada");
+  }
+
+  const citaFinalizadaId =
+    selectedCita?.estado === "finalizada" && selectedCita.paciente_id && !readOnly
+      ? selectedCita.id
+      : null;
+  useEffect(() => {
+    if (!citaFinalizadaId) return undefined;
+    let cancelled = false;
+    leerCargasPendientesCita(selectedCita)
+      .then((cargas) => {
+        if (!cancelled) setCargasCitaFinalizada({ citaId: citaFinalizadaId, cargas });
+      })
+      .catch(() => {
+        if (!cancelled) setCargasCitaFinalizada(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [citaFinalizadaId]);
+
   async function onConfirmarCita(cita) {
     if (!cita?.id) return;
     if (!cita.veterinario_id) {
@@ -692,43 +839,77 @@ export default function AgendaSection({
     await onEstado(cita.id, "confirmada");
   }
 
-  async function onVincularConsultaCita() {
-    if (!selectedCita?.id || !selectedCita.paciente_id || readOnly) return;
-    const actualId = consultaVinculada?.id || "";
-    if (String(consultaAsignarId || "") === String(actualId)) return;
-    const nombre = selectedCita.clinica_pacientes?.nombre || "este turno";
-    const label = consultaAsignarId
-      ? `la historia clínica de “${nombre}”`
-      : `el vínculo de historia clínica de “${nombre}”`;
-    if (!(await confirmGuardar(label))) return;
+  async function guardarVinculoConsultaCita(cita, consultaId) {
+    const vinculada = await vincularConsultaACita({
+      clinicaId,
+      citaId: cita.id,
+      consultaId: consultaId || null,
+      pacienteId: cita.paciente_id,
+    });
+    setConsultaVinculada(vinculada);
+    const asignables = await listarConsultasParaVincularCita(
+      clinicaId,
+      cita.paciente_id,
+      cita.id,
+    );
+    setConsultasAsignables(asignables);
+    setMessage(
+      vinculada
+        ? "Historia clínica vinculada al turno."
+        : "Se quitó la historia clínica del turno.",
+    );
+  }
+
+  async function onVincularConsultaCita({ consultaId, nueva }) {
+    const cita = selectedCita;
+    if (!cita?.id || !cita.paciente_id || readOnly) return false;
+    if (!nueva && String(consultaId || "") === String(consultaVinculada?.id || "")) {
+      return true;
+    }
+    const nombre = cita.clinica_pacientes?.nombre || "este turno";
+    const label = nueva
+      ? `la nueva historia clínica de “${nombre}”`
+      : `la historia clínica de “${nombre}”`;
+    if (!(await confirmGuardar(label))) return false;
     setGuardandoConsultaCita(true);
-    setError("");
+    setErrorConsultaCita("");
     setMessage("");
     try {
-      const vinculada = await vincularConsultaACita({
-        clinicaId,
-        citaId: selectedCita.id,
-        consultaId: consultaAsignarId || null,
-        pacienteId: selectedCita.paciente_id,
-      });
-      setConsultaVinculada(vinculada);
-      setConsultaAsignarId(vinculada?.id || "");
-      const asignables = await listarConsultasParaVincularCita(
-        clinicaId,
-        selectedCita.paciente_id,
-        selectedCita.id,
-      );
-      setConsultasAsignables(asignables);
-      setMessage(
-        vinculada
-          ? "Historia clínica vinculada al turno."
-          : "Se quitó la historia clínica del turno.",
-      );
+      let destinoId = consultaId;
+      if (nueva) {
+        const creada = await crearConsulta(clinicaId, {
+          paciente_id: cita.paciente_id,
+          cliente_id: cita.cliente_id || cita.clinica_clientes?.id || null,
+          veterinario_id: cita.veterinario_id || vetAsignarId || null,
+          fecha: cita.inicio || new Date().toISOString(),
+          motivo: nueva.motivo,
+          anamnesis: nueva.anamnesis || null,
+          diagnostico: nueva.diagnostico || null,
+        });
+        destinoId = creada.id;
+      }
+      await guardarVinculoConsultaCita(cita, destinoId);
+      return true;
+    } finally {
+      setGuardandoConsultaCita(false);
+    }
+  }
+
+  async function onDesvincularConsultaCita() {
+    const cita = selectedCita;
+    if (!cita?.id || !cita.paciente_id || readOnly || !consultaVinculada) return;
+    const nombre = cita.clinica_pacientes?.nombre || "este turno";
+    if (!(await confirmGuardar(`el vínculo de historia clínica de “${nombre}”`))) return;
+    setGuardandoConsultaCita(true);
+    setErrorConsultaCita("");
+    setMessage("");
+    try {
+      await guardarVinculoConsultaCita(cita, null);
     } catch (err) {
-      setError(
+      setErrorConsultaCita(
         err instanceof Error
           ? err.message
-          : "No se pudo vincular la historia clínica.",
+          : "No se pudo quitar la historia clínica.",
       );
     } finally {
       setGuardandoConsultaCita(false);
@@ -763,8 +944,12 @@ export default function AgendaSection({
     setError("");
     setShowFiltros(false);
     setOrdenMedicaArchivos([]);
-    if (cita?.inicio) {
-      const monday = startOfWeekMonday(new Date(cita.inicio));
+    if (cita?.inicio && !esWalkIn(cita)) {
+      const inicio = new Date(cita.inicio);
+      inicio.setHours(12, 0, 0, 0);
+      setSelectedDay(inicio);
+      selectedDayRef.current = inicio;
+      const monday = startOfWeekMonday(inicio);
       if (toDateKey(monday) !== toDateKey(weekStart)) {
         setWeekStart(monday);
         void reloadAgenda(monday, vetId);
@@ -806,9 +991,10 @@ export default function AgendaSection({
       if (!selectedCita?.id || !selectedCita.paciente_id || !clinicaId) {
         setConsultaVinculada(null);
         setConsultasAsignables([]);
-        setConsultaAsignarId("");
+        setErrorConsultaCita("");
         return;
       }
+      setErrorConsultaCita("");
       setLoadingConsultaCita(true);
       try {
         const [vinculada, asignables] = await Promise.all([
@@ -822,12 +1008,10 @@ export default function AgendaSection({
         if (cancelled) return;
         setConsultaVinculada(vinculada);
         setConsultasAsignables(asignables);
-        setConsultaAsignarId(vinculada?.id || "");
       } catch {
         if (!cancelled) {
           setConsultaVinculada(null);
           setConsultasAsignables([]);
-          setConsultaAsignarId("");
         }
       } finally {
         if (!cancelled) setLoadingConsultaCita(false);
@@ -1114,7 +1298,7 @@ export default function AgendaSection({
     const start = new Date(day);
     start.setHours(hh, mm, 0, 0);
     const oldStart = cita.inicio ? new Date(cita.inicio) : null;
-    if (oldStart && start.getTime() === oldStart.getTime()) return;
+    if (oldStart && !esWalkIn(cita) && start.getTime() === oldStart.getTime()) return;
 
     const end = new Date(start.getTime() + citaDurationMs(cita));
     const nombre = cita.clinica_pacientes?.nombre || "el turno";
@@ -1184,9 +1368,11 @@ export default function AgendaSection({
 
   function openAsignarWalkIn(cita) {
     if (!cita?.id) return;
-    const start = new Date();
+    const referencia = cita.inicio ? new Date(cita.inicio) : null;
+    const start =
+      referencia && referencia.getTime() > Date.now() ? referencia : new Date();
     start.setMinutes(Math.ceil(start.getMinutes() / SLOT_MINUTES) * SLOT_MINUTES, 0, 0);
-    const end = new Date(start.getTime() + SLOT_MINUTES * 60 * 1000);
+    const end = new Date(start.getTime() + citaDurationMs(cita));
     setSelectedCita(cita);
     setEditing({
       ...cita,
@@ -1200,8 +1386,11 @@ export default function AgendaSection({
   }
 
   function openNuevoWalkIn() {
+    const ahora = new Date();
+    ahora.setSeconds(0, 0);
     setSelectedCita(null);
-    setEditing({ estado: "lista_espera" });
+    setEditing({ estado: "lista_espera", inicio: ahora.toISOString() });
+    setDefaultDay(ahora);
     setShowForm(true);
   }
 
@@ -1266,6 +1455,60 @@ export default function AgendaSection({
 
   return (
     <div className="space-y-5">
+      {compactLayout ? (
+        <>
+          <AgendaCompacta
+            vets={vets}
+            vetId={vetId}
+            onVetChange={(id) => {
+              setVetId(id);
+              void reloadAgenda(weekStart, id);
+            }}
+            vistaTurnos={vistaTurnos === "todos" ? "hoy" : vistaTurnos}
+            onVistaChange={onVistaCompacta}
+            weekDays={weekDays}
+            days={days}
+            selectedDay={selectedDay}
+            onSelectDay={selectAgendaDay}
+            onShift={shiftAgendaCompacta}
+            monthAnchor={selectedDay}
+            citasFiltradas={citasFiltradas}
+            timeAxis={timeAxisDia}
+            loading={loading}
+            sinHorariosConfigurados={sinHorariosConfigurados}
+            pendientesFiltrados={pendientesFiltrados}
+            walkIns={walkIns}
+            enSala={enSala}
+            busquedaTurno={busquedaTurno}
+            onBusquedaChange={setBusquedaTurno}
+            onBuscarSubmit={() => void irAlTurnoDesdeBusqueda()}
+            estadosFiltro={estadosFiltro}
+            onToggleEstado={(id) => {
+              setEstadosFiltro((prev) =>
+                prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+              );
+            }}
+            onClearEstados={() => setEstadosFiltro([])}
+            estadosDisponibles={ESTADOS_FILTRO_AGENDA}
+            onSelectCita={selectCita}
+            onNuevoTurno={() => {
+              setShowFiltros(false);
+              setEditing(null);
+              setDefaultDay(selectedDay);
+              setShowForm(true);
+            }}
+            onNuevoWalkIn={openNuevoWalkIn}
+            onOpenSlot={openNewAt}
+            readOnly={readOnly}
+          />
+          {error ? (
+            <p className="text-sm text-red-700" role="alert">
+              {error}
+            </p>
+          ) : null}
+          {message ? <p className="text-sm text-emerald-700">{message}</p> : null}
+        </>
+      ) : (
       <div className="space-y-4">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex min-w-0 shrink-0 items-center gap-1.5">
@@ -1464,8 +1707,9 @@ export default function AgendaSection({
           ) : null}
         </div>
       </div>
+      )}
 
-      {pendientesFiltrados.length > 0 ? (
+      {!compactLayout && pendientesFiltrados.length > 0 ? (
         <div className="rounded-2xl border border-yellow-300 bg-yellow-50 px-4 py-3">
           <p className="text-sm font-semibold text-yellow-950">
             {pendientesFiltrados.length} turno
@@ -1625,59 +1869,36 @@ export default function AgendaSection({
 
             {selectedCita.paciente_id ? (
               <div className="rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-3">
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-stone-400">
-                  Historia clínica
-                </p>
-                {loadingConsultaCita ? (
-                  <p className="mt-2 text-sm text-stone-500">Buscando historia clínica…</p>
-                ) : (
+                {readOnly ? (
                   <>
-                    {consultaVinculada ? (
-                      <p className="mt-2 text-sm text-stone-700">
-                        {etiquetaConsultaParaTurno(consultaVinculada)}
-                      </p>
-                    ) : (
-                      <p className="mt-2 text-sm text-stone-500">
-                        Este turno todavía no tiene historia clínica vinculada.
-                      </p>
-                    )}
-                    {readOnly ? null : (
-                      <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center">
-                        <OptionCombobox
-                          className="h-10 w-full rounded-lg border border-stone-300 bg-white px-3 text-sm text-stone-800"
-                          value={consultaAsignarId}
-                          onChange={(e) => setConsultaAsignarId(e.target.value)}
-                          disabled={guardandoConsultaCita}
-                        >
-                          <option value="">Sin historia vinculada</option>
-                          {consultasAsignables.map((consulta) => (
-                            <option key={consulta.id} value={consulta.id}>
-                              {etiquetaConsultaParaTurno(consulta)}
-                            </option>
-                          ))}
-                        </OptionCombobox>
-                        <button
-                          type="button"
-                          className={btnSecondaryClass}
-                          disabled={
-                            guardandoConsultaCita ||
-                            String(consultaAsignarId || "") ===
-                              String(consultaVinculada?.id || "")
-                          }
-                          onClick={() => void onVincularConsultaCita()}
-                        >
-                          {guardandoConsultaCita ? "Guardando…" : "Vincular"}
-                        </button>
-                      </div>
-                    )}
-                    {!readOnly && consultasAsignables.length === 0 && !consultaVinculada ? (
-                      <p className="mt-2 text-xs text-stone-500">
-                        No hay historias clínicas libres de esta mascota. Podés crear una
-                        en Historias clínicas y después vincularla acá.
-                      </p>
-                    ) : null}
+                    <p className="text-[11px] font-semibold uppercase tracking-wide text-stone-400">
+                      Historia clínica
+                    </p>
+                    <p className="mt-2 text-sm text-stone-500">
+                      {loadingConsultaCita
+                        ? "Buscando historia clínica…"
+                        : consultaVinculada
+                          ? etiquetaConsultaParaTurno(consultaVinculada)
+                          : "Este turno todavía no tiene historia clínica vinculada."}
+                    </p>
                   </>
+                ) : (
+                  <HistoriaClinicaTurnoField
+                    key={selectedCita.id}
+                    id="cita-detalle-hc"
+                    consultas={consultasAsignables}
+                    loading={loadingConsultaCita}
+                    disabled={guardandoConsultaCita}
+                    consultaId={consultaVinculada?.id || ""}
+                    consultaVinculada={consultaVinculada}
+                    motivoSugerido={selectedCita.motivo || ""}
+                    onVincular={onVincularConsultaCita}
+                    onDesvincular={onDesvincularConsultaCita}
+                  />
                 )}
+                {errorConsultaCita ? (
+                  <p className="mt-2 text-xs text-red-700">{errorConsultaCita}</p>
+                ) : null}
               </div>
             ) : null}
 
@@ -1721,7 +1942,9 @@ export default function AgendaSection({
 
             {selectedCita.inicio &&
             esCitaPasada(selectedCita) &&
-            !["finalizada", "no_asistio", "cancelada"].includes(selectedCita.estado) ? (
+            !["finalizada", "no_asistio", "cancelada", "lista_espera"].includes(
+              selectedCita.estado,
+            ) ? (
               <div className="flex gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-sm text-amber-950">
                 <span className="mt-0.5 shrink-0 text-amber-600" aria-hidden>
                   <svg viewBox="0 0 20 20" className="h-4 w-4" fill="currentColor">
@@ -1740,6 +1963,33 @@ export default function AgendaSection({
               </div>
             ) : null}
 
+            {citaFinalizadaId &&
+            cargasCitaFinalizada?.citaId === citaFinalizadaId &&
+            cargasCitaFinalizada.cargas.length ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-sm text-amber-950">
+                <p>
+                  Falta cargar{" "}
+                  {cargasCitaFinalizada.cargas
+                    .map((c) => (c === "vacunacion" ? "la vacunación" : "la desparasitación"))
+                    .join(" y ")}{" "}
+                  de este turno.
+                </p>
+                <button
+                  type="button"
+                  className={btnPrimaryClass}
+                  onClick={() =>
+                    setCargasPendientes({
+                      cita: selectedCita,
+                      cargas: cargasCitaFinalizada.cargas,
+                      finalizar: false,
+                    })
+                  }
+                >
+                  Completar datos
+                </button>
+              </div>
+            ) : null}
+
             {/* Acciones agrupadas */}
             {(() => {
               const puedeConfirmar = selectedCita.estado === "pendiente";
@@ -1753,7 +2003,9 @@ export default function AgendaSection({
               const puedeResolver =
                 selectedCita.inicio &&
                 esCitaPasada(selectedCita) &&
-                !["finalizada", "no_asistio", "cancelada"].includes(selectedCita.estado);
+                !["finalizada", "no_asistio", "cancelada", "lista_espera"].includes(
+                  selectedCita.estado,
+                );
               const puedeReabrir = ["cancelada", "no_asistio"].includes(
                 selectedCita.estado,
               );
@@ -1804,7 +2056,7 @@ export default function AgendaSection({
                             <button
                               type="button"
                               className={btnPrimaryClass}
-                              onClick={() => onEstado(selectedCita.id, "finalizada")}
+                              onClick={() => onRealizada(selectedCita)}
                             >
                               <IconCheck className="h-4 w-4" />
                               Realizada
@@ -1899,6 +2151,34 @@ export default function AgendaSection({
         ) : null}
       </PanelModal>
 
+      {cargasPendientes ? (
+        <CargasPendientesCitaModal
+          key={cargasPendientes.cita.id}
+          clinicaId={clinicaId}
+          cita={cargasPendientes.cita}
+          cargas={cargasPendientes.cargas}
+          finalizar={cargasPendientes.finalizar}
+          paciente={pacientes.find((p) => p.id === cargasPendientes.cita.paciente_id)}
+          onClose={() => setCargasPendientes(null)}
+          onFinalizar={async () => {
+            const { id } = cargasPendientes.cita;
+            setCargasPendientes(null);
+            await onEstado(id, "finalizada");
+          }}
+          onGuardado={async (motivo) => {
+            const { cita, finalizar } = cargasPendientes;
+            setCargasPendientes(null);
+            setCargasCitaFinalizada(null);
+            applyCitaLocal({ id: cita.id, motivo: motivo || null });
+            if (finalizar) {
+              await onEstado(cita.id, "finalizada");
+              return;
+            }
+            setMessage("Datos registrados en la ficha de la mascota.");
+          }}
+        />
+      ) : null}
+
       <PanelModal
         open={showForm}
         size="xl"
@@ -1928,6 +2208,7 @@ export default function AgendaSection({
           omitirPendiente={!editing?.id}
           hideTitle
           simplificarHorario={Boolean(editing?.id)}
+          asignarListaEspera={Boolean(editing?.id) && esWalkIn(selectedCita)}
           initial={
             editing?.id
               ? editing
@@ -1957,13 +2238,16 @@ export default function AgendaSection({
         />
       </PanelModal>
 
-      {error ? (
+      {!compactLayout && error ? (
         <p className="text-sm text-red-700" role="alert">
           {error}
         </p>
       ) : null}
-      {message ? <p className="text-sm text-emerald-700">{message}</p> : null}
+      {!compactLayout && message ? (
+        <p className="text-sm text-emerald-700">{message}</p>
+      ) : null}
 
+      {!compactLayout ? (
       <div className="flex flex-col gap-4 xl:flex-row xl:items-start">
       <div
         ref={agendaScrollRef}
@@ -2276,7 +2560,7 @@ export default function AgendaSection({
           <div className="flex items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2">
               <h3 className="text-sm font-semibold text-violet-950">Lista de espera</h3>
-              <HelpHint text="En clínica · sin horario fijo. Arrastrá al calendario para asignar horario." />
+              <HelpHint text="En espera · el horario es de referencia y no ocupa la agenda. Arrastrá al calendario para asignar un turno." />
               {walkIns.length > 0 ? (
                 <span className="inline-flex size-5 items-center justify-center rounded-full bg-violet-600 text-[11px] font-semibold text-white">
                   {walkIns.length}
@@ -2347,6 +2631,11 @@ export default function AgendaSection({
                               </span>
                             ) : null}
                           </p>
+                          {cita.inicio ? (
+                            <p className="mt-0.5 text-[11px] font-medium leading-snug text-violet-900">
+                              {citaHorarioLabel(cita)}
+                            </p>
+                          ) : null}
                           <p className="mt-0.5 text-[11px] leading-snug text-violet-700/70">
                             {llegada || cita.motivo || "Sin horario asignado"}
                           </p>
@@ -2415,6 +2704,7 @@ export default function AgendaSection({
         </div>
       </aside>
       </div>
+      ) : null}
     </div>
   );
 }

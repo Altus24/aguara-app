@@ -48,6 +48,7 @@ import {
   clinicaEstaRechazada,
 } from "@/lib/chapitas/clinicaRegistro";
 import { panelShellClassName } from "@/lib/chapitas/panelViewPrefs";
+import { useAgendaCompacta } from "@/lib/chapitas/useAgendaCompacta";
 import { usePanelShellMode } from "@/lib/chapitas/usePanelShellMode";
 import { usePanelTabUrl } from "@/lib/chapitas/usePanelTabUrl";
 import { formatDate } from "@/lib/dateFormat";
@@ -148,11 +149,13 @@ export default function ClinicaPanel() {
   const { vista } = usePanelView();
   useBindPanelView("clinica", clinica?.id);
   const { useMobileShell, useDesktopShell } = usePanelShellMode(vista);
+  const agendaCompacta = useAgendaCompacta();
   const router = useRouter();
   const [tab, setTab] = useState(readStoredTab);
   const [menuOpen, setMenuOpen] = useState(false);
   const [agendaFocusPendientes, setAgendaFocusPendientes] = useState(false);
   const [historialFocusId, setHistorialFocusId] = useState(null);
+  const [historialFocusModo, setHistorialFocusModo] = useState(null);
   const [pendientes, setPendientes] = useState(0);
   const [notifs, setNotifs] = useState([]);
   const [alertDismissed, setAlertDismissed] = useState(false);
@@ -212,6 +215,7 @@ export default function ClinicaPanel() {
       setMascotasPacienteFocusId(null);
       setAgendaFocusPendientes(false);
       setHistorialFocusId(opts.historialFocusId);
+      setHistorialFocusModo(opts.historialFocusModo || null);
     } else if (opts.focusPendientes) {
       setMascotasClienteFiltro(null);
       setMascotasPacienteFocusId(null);
@@ -240,7 +244,7 @@ export default function ClinicaPanel() {
     }
   }
 
-  usePanelTabUrl({
+  const { urlSynced } = usePanelTabUrl({
     basePath: "/clinica",
     tab,
     defaultTab: DEFAULT_TAB,
@@ -294,12 +298,12 @@ export default function ClinicaPanel() {
     selectTab("mascotas", { mascotaFocusId: String(pacienteId) });
   }
 
-  function onNavigateFromDashboard(next) {
+  function onNavigateFromDashboard(next, opts = {}) {
     if (next === "citas" || next === "agenda") {
       goCitas({ focusPendientes: true });
       return;
     }
-    selectTab(next);
+    selectTab(next, opts);
   }
 
   const pendienteRegistro = clinicaEstaPendiente(clinica);
@@ -721,7 +725,11 @@ export default function ClinicaPanel() {
         <div
           hidden={tab !== "citas"}
           id="clinica-v3-agenda"
-          className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
+          className={
+            agendaCompacta
+              ? "border-0 bg-transparent p-0 shadow-none"
+              : "rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
+          }
         >
           <AgendaSection
             clinicaId={clinica.id}
@@ -742,6 +750,7 @@ export default function ClinicaPanel() {
             clinicaId={clinica.id}
             isActive={tab === "historiales"}
             focusConsultaId={historialFocusId}
+            focusConsultaModo={historialFocusModo}
             onFocusConsultaConsumed={() => setHistorialFocusId(null)}
             onOpenPaciente={goPaciente}
             readOnly={readOnly}
@@ -891,6 +900,7 @@ export default function ClinicaPanel() {
         value={panelNavValue}
         resetTick={nestedResetTick}
         homeTab={DEFAULT_TAB}
+        urlSynced={urlSynced}
       >
         {shell}
       </PanelNavProvider>

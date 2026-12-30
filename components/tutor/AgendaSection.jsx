@@ -31,7 +31,11 @@ import {
   secondaryBtnClass,
 } from "@/components/tutor/ui";
 import { confirmAccion, confirmGuardar } from "@/lib/confirmAction";
-import { etiquetaEstado } from "@/lib/chapitas/clinicaOps";
+import {
+  esHorarioCitaPasado,
+  etiquetaEstado,
+  etiquetaEstadoCitaTutor,
+} from "@/lib/chapitas/clinicaOps";
 import {
   coordsDesdeMapsUrl,
   distanciaKm,
@@ -271,8 +275,10 @@ function DireccionClinicaLink({ clinica, className = "text-sm text-slate-600" })
 
 function EstadoTurnoBadge({ estado, label }) {
   const text = label || etiquetaEstado(estado) || estado;
-  const confirmed = estado === "confirmada";
-  const pending = estado === "pendiente" || estado === "lista_espera";
+  const porConfirmarAsistencia = text === "Por confirmar asistencia";
+  const confirmed = estado === "confirmada" && !porConfirmarAsistencia;
+  const pending =
+    porConfirmarAsistencia || estado === "pendiente" || estado === "lista_espera";
   const tone = confirmed
     ? "bg-emerald-50 text-emerald-700 ring-emerald-600/15"
     : pending
@@ -293,6 +299,10 @@ function EstadoTurnoBadge({ estado, label }) {
       {text}
     </span>
   );
+}
+
+function citaAccionableTutor(cita) {
+  return ESTADOS_ACCIONABLES_TUTOR.has(cita?.estado) && !esHorarioCitaPasado(cita);
 }
 
 function PetAvatar({ nombre, fotoUrl, size = "lg" }) {
@@ -414,7 +424,7 @@ function TurnoProximoCard({
                 <IconPaw className="h-3.5 w-3.5 shrink-0 text-[#F26419]" />
               </p>
             </div>
-            <EstadoTurnoBadge estado={cita.estado} label={etiquetaEstado(cita.estado)} />
+            <EstadoTurnoBadge estado={cita.estado} label={etiquetaEstadoCitaTutor(cita)} />
           </div>
 
           <div className="mt-2 space-y-1">
@@ -482,6 +492,8 @@ export default function AgendaSection({
   refreshTick = 0,
 }) {
   const [proximas, setProximas] = useState([]);
+  const [pasadas, setPasadas] = useState([]);
+  const [histExpandido, setHistExpandido] = useState(false);
   const [mascotas, setMascotas] = useState([]);
   const [clinicas, setClinicas] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -568,9 +580,14 @@ export default function AgendaSection({
       if (citasOnly && loadedOnceRef.current) {
         const citas = await listarCitasTutor(tutor.id, tutor.email);
         setProximas(citas.proximas);
+        setPasadas(citas.pasadas);
         setDetalleCita((prev) => {
           if (!prev) return prev;
-          return (citas.proximas || []).find((c) => c.id === prev.id) || null;
+          return (
+            [...(citas.proximas || []), ...(citas.pasadas || [])].find(
+              (c) => c.id === prev.id,
+            ) || null
+          );
         });
         return;
       }
@@ -582,6 +599,7 @@ export default function AgendaSection({
         listarClinicasParaTurnos(),
       ]);
       setProximas(citas.proximas);
+      setPasadas(citas.pasadas);
       setMascotas(pets.mascotas);
       setClinicas(clinics);
       loadedOnceRef.current = true;
@@ -711,7 +729,7 @@ export default function AgendaSection({
         ) : (
           <ul className="space-y-3">
             {proximas.map((cita) => {
-              const accionable = ESTADOS_ACCIONABLES_TUTOR.has(cita.estado);
+              const accionable = citaAccionableTutor(cita);
               const pet = petFromCita(cita, petsByPacienteId);
               const clinica = clinicaFromCita(cita, clinicasById);
               return (
@@ -733,6 +751,48 @@ export default function AgendaSection({
         )}
       </section>
 
+      {!loading && pasadas.length > 0 ? (
+        <section className="space-y-3">
+          <div>
+            <h3 className="text-base font-semibold text-slate-900">Historial de turnos</h3>
+            <p className="mt-1 text-sm text-slate-500">
+              El resultado (Realizada / No asistió / Cancelada) lo define la clínica.
+            </p>
+          </div>
+          <ul className="space-y-3">
+            {(histExpandido ? pasadas : pasadas.slice(0, 3)).map((cita) => {
+              const pet = petFromCita(cita, petsByPacienteId);
+              const clinica = clinicaFromCita(cita, clinicasById);
+              return (
+                <li key={cita.id}>
+                  <TurnoProximoCard
+                    cita={cita}
+                    pet={pet}
+                    clinica={clinica}
+                    accionable={false}
+                    busy={false}
+                    onDetalles={() => setDetalleCita(cita)}
+                    onModificar={() => {}}
+                    onCancelar={() => {}}
+                  />
+                </li>
+              );
+            })}
+          </ul>
+          {pasadas.length > 3 ? (
+            <button
+              type="button"
+              className="text-sm font-medium text-[#F26419] hover:underline"
+              onClick={() => setHistExpandido((v) => !v)}
+            >
+              {histExpandido
+                ? "Ver menos"
+                : `Ver más (${pasadas.length - 3} anterior${pasadas.length - 3 === 1 ? "" : "es"})`}
+            </button>
+          ) : null}
+        </section>
+      ) : null}
+
       {detalleCita && detallePet && detalleClinica ? (
         <PanelModal
           open
@@ -748,7 +808,7 @@ export default function AgendaSection({
               >
                 Cerrar
               </button>
-              {ESTADOS_ACCIONABLES_TUTOR.has(detalleCita.estado) ? (
+              {citaAccionableTutor(detalleCita) ? (
                 <>
                   <button
                     type="button"
@@ -786,7 +846,7 @@ export default function AgendaSection({
               </div>
               <EstadoTurnoBadge
                 estado={detalleCita.estado}
-                label={etiquetaEstado(detalleCita.estado)}
+                label={etiquetaEstadoCitaTutor(detalleCita)}
               />
             </div>
             <dl className="grid gap-3 sm:grid-cols-2">

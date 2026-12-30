@@ -18,7 +18,7 @@ import {
 } from "@/components/panel/icons";
 import { formatTime } from "@/components/clinica/ui";
 import {
-  estadoConsultaUi,
+  estadoConsultaClinica,
   etiquetaEstado,
   ingresosHoy,
   listarCitasHoy,
@@ -27,6 +27,7 @@ import {
   listarPacientes,
   listarPagos,
   money,
+  obtenerConsultaPorCitaId,
 } from "@/lib/chapitas/clinicaOps";
 import {
   diasHastaVencimiento,
@@ -63,7 +64,7 @@ function consultaComoAtencionHoy(consulta) {
     clinica_id: consulta.clinica_id,
     clinica_pacientes: consulta.clinica_pacientes,
     clinica_clientes: {
-      nombre_completo: String(consulta.motivo || "").trim() || "Sin turno asociado",
+      nombre_completo: String(consulta.motivo || "").trim() || "Sin motivo",
     },
     consulta,
   };
@@ -79,6 +80,8 @@ export default function DashboardSection({ clinicaId, onNavigate, isActive = tru
   const [ingresosDia, setIngresosDia] = useState(0);
   const [stockBajo, setStockBajo] = useState([]);
   const [proximosVencer, setProximosVencer] = useState([]);
+  const [abriendoId, setAbriendoId] = useState(null);
+  const [avisoConsulta, setAvisoConsulta] = useState(null);
 
   useEffect(() => {
     if (!isActive) return undefined;
@@ -86,6 +89,7 @@ export default function DashboardSection({ clinicaId, onNavigate, isActive = tru
     async function load() {
       setLoading(true);
       setError("");
+      setAvisoConsulta(null);
       try {
         const hoy = new Date().toISOString().slice(0, 10);
         const [
@@ -147,6 +151,35 @@ export default function DashboardSection({ clinicaId, onNavigate, isActive = tru
     };
   }, [clinicaId, isActive]);
 
+  async function abrirHistoriaClinica(cita) {
+    if (abriendoId) return;
+    setAvisoConsulta(null);
+    let consultaId = cita.consultaId || null;
+    if (!consultaId) {
+      setAbriendoId(cita.id);
+      try {
+        const consulta = await obtenerConsultaPorCitaId(cita.id);
+        consultaId = consulta?.id || null;
+      } catch (err) {
+        setAvisoConsulta({
+          id: cita.id,
+          texto: err instanceof Error ? err.message : "No se pudo abrir la historia clínica.",
+        });
+        return;
+      } finally {
+        setAbriendoId(null);
+      }
+    }
+    if (!consultaId) {
+      setAvisoConsulta({
+        id: cita.id,
+        texto: "Esta consulta todavía no tiene una historia clínica vinculada.",
+      });
+      return;
+    }
+    onNavigate?.("historiales", { historialFocusId: consultaId, historialFocusModo: "ver" });
+  }
+
   if (loading) return <p className="text-sm text-slate-500">Cargando dashboard…</p>;
   if (error) {
     return (
@@ -200,7 +233,7 @@ export default function DashboardSection({ clinicaId, onNavigate, isActive = tru
         />
         <PanelKpiCard
           tone="green"
-          label="Turnos hoy"
+          label="Consultas hoy"
           value={String(citas.length)}
           hint={`${completadas} completadas`}
           icon={<IconCalendar className="h-5 w-5" />}
@@ -232,7 +265,7 @@ export default function DashboardSection({ clinicaId, onNavigate, isActive = tru
 
       <div className="grid gap-4 lg:grid-cols-2">
         <PanelCard
-          title="Turnos de hoy"
+          title="Consultas de hoy"
           action={
             <button
               type="button"
@@ -244,35 +277,56 @@ export default function DashboardSection({ clinicaId, onNavigate, isActive = tru
           }
         >
           {citas.length === 0 ? (
-            <PanelEmpty message="No hay turnos ni consultas para hoy." />
+            <PanelEmpty message="No hay consultas para hoy." />
           ) : (
             <ul className="divide-y divide-slate-100">
               {citas.slice(0, 6).map((cita) => {
                 const mascota = cita.clinica_pacientes?.nombre || "Paciente";
                 const dueño = cita.sinTurno
-                  ? cita.motivo || "Sin turno asociado"
+                  ? cita.motivo || "Sin motivo"
                   : cita.clinica_clientes?.nombre_completo || "—";
                 const hora = formatTime(cita.hora || cita.inicio) || "—";
                 const estadoUi = cita.sinTurno
-                  ? estadoConsultaUi(cita.consulta || cita, clinicaId)
+                  ? estadoConsultaClinica(cita.consulta || cita, clinicaId)
                   : null;
+                const abriendo = abriendoId === cita.id;
                 return (
-                  <li key={cita.id} className="flex items-center gap-3 py-3">
-                    <span className="grid h-10 w-10 place-items-center rounded-full bg-[#fff4eb] text-[#f37021]">
-                      <IconPaw className="h-4 w-4" />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-semibold text-slate-900">{mascota}</p>
-                      <p className="truncate text-xs text-slate-500">{dueño}</p>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-sm font-medium tabular-nums text-slate-700">{hora}</p>
-                      <div className="mt-1 flex justify-end">
-                        <PanelBadge tone={estadoUi?.tone || badgeTone(cita.estado)}>
-                          {estadoUi?.label || etiquetaEstado(cita.estado)}
-                        </PanelBadge>
-                      </div>
-                    </div>
+                  <li key={cita.id}>
+                    <button
+                      type="button"
+                      onClick={() => abrirHistoriaClinica(cita)}
+                      disabled={Boolean(abriendoId)}
+                      aria-busy={abriendo}
+                      title={`Ver historia clínica de ${mascota}`}
+                      className={`-mx-2 flex w-[calc(100%+1rem)] cursor-pointer items-center gap-3 rounded-lg px-2 py-3 text-left transition hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-[#f37021] disabled:cursor-wait ${
+                        abriendo ? "opacity-60" : ""
+                      }`}
+                    >
+                      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#fff4eb] text-[#f37021]">
+                        <IconPaw className="h-4 w-4" />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-semibold text-slate-900">
+                          {mascota}
+                        </span>
+                        <span className="block truncate text-xs text-slate-500">{dueño}</span>
+                      </span>
+                      <span className="text-right">
+                        <span className="block text-sm font-medium tabular-nums text-slate-700">
+                          {hora}
+                        </span>
+                        <span className="mt-1 flex justify-end">
+                          <PanelBadge tone={estadoUi?.tone || badgeTone(cita.estado)}>
+                            {estadoUi?.label || etiquetaEstado(cita.estado)}
+                          </PanelBadge>
+                        </span>
+                      </span>
+                    </button>
+                    {avisoConsulta?.id === cita.id ? (
+                      <p className="pb-3 text-xs text-amber-700" role="status">
+                        {avisoConsulta.texto}
+                      </p>
+                    ) : null}
                   </li>
                 );
               })}

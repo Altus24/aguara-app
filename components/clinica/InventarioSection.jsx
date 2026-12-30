@@ -549,7 +549,7 @@ export default function InventarioSection({ clinicaId, readOnly = false }) {
         <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
           <div className="flex items-center gap-1.5">
             <h2 className="text-base font-semibold text-slate-900">Categorías</h2>
-            <HelpHint text="Fármacos, Accesorios Descartables y Alimentos vienen por defecto. Las marcadas como Sistema tienen un identificador fijo: podés cambiar el nombre visible. Podés agregar categorías personalizadas y editarlas o eliminarlas." />
+            <HelpHint text="Fármacos, Descartables y Alimentos vienen por defecto. Las marcadas como Sistema tienen un identificador fijo: podés cambiar el nombre visible. Podés agregar categorías personalizadas y editarlas o eliminarlas." />
           </div>
 
           <form
